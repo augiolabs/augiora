@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": ["Bash(npm run check)", "Bash(npm run lint)", "Bash(npm run typecheck)", "Bash(npm test)", "Bash(npx vitest run *)"],
+    "ask": ["Bash(npm run deploy:dev)", "Bash(npm run migrate:dev)", "Bash(npm run publish *)", "Bash(npx wrangler deploy *)", "Bash(npx wrangler secret *)"],
+    "deny": ["Bash(npm run deploy:prod)", "Bash(npm run migrate:prod)", "Read(./.dev.vars)", "Read(./.env*)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/lint-edited.mjs" }]
+      }
+    ]
+  }
+}
