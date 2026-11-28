@@ -93,8 +93,8 @@ function ff(bin: string, args: string[]): string {
   }
 }
 
-/** Size and duration from ffmpeg's own report (works without ffprobe). */
-export function probe(bin: string, file: string): { width: number; height: number; duration: number } {
+/** Size, duration and whether an audio stream is present, from ffmpeg's own report (works without ffprobe). */
+export function probe(bin: string, file: string): { width: number; height: number; duration: number; audio: boolean } {
   let text = "";
   try {
     execFileSync(bin, ["-hide_banner", "-i", file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -108,6 +108,7 @@ export function probe(bin: string, file: string): { width: number; height: numbe
     width: Number(v[1]),
     height: Number(v[2]),
     duration: Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]),
+    audio: /^\s*Stream\b.*\bAudio:/m.test(text),
   };
 }
 
@@ -124,6 +125,8 @@ export type EncodeOptions = {
   webm?: boolean;
   maxWidth?: number;
   source?: string;
+  /** Keep the recording's own audio on the mp4 (a talking-head take). Screen recordings omit it and stay silent. */
+  audio?: boolean;
   /** record-web: address strips (PNG, `height` input px) laid over a band added above the frames, each from `from` s. */
   urlStrip?: { height: number; strips: { png: string; from: number }[] };
 };
@@ -159,9 +162,15 @@ export function encodeClip(o: EncodeOptions, bin = ffmpegBin()): ClipMeta {
     "-i",
     o.input,
   ];
+  if (o.audio && (o.concat || o.urlStrip)) throw new Error("only a plain video file can keep its audio");
+  if (o.audio && !probe(bin, o.input).audio) {
+    throw new Error(`${o.input} has no audio track; record with a microphone or drop --audio`);
+  }
   const mp4 = `${o.name}.mp4`;
   const webm = `${o.name}.webm`;
   const poster = `${o.name}.jpg`;
+  // AAC on the mp4 only. The webm is a silent picture fallback; the player mutes every video and plays an extract.
+  const audioArgs = o.audio ? ["-c:a", "aac", "-b:a", "128k", "-ac", "1", "-shortest"] : ["-an"];
   const graph = o.urlStrip?.strips.length
     ? [
         ...o.urlStrip.strips.flatMap((st) => ["-i", st.png]),
@@ -174,7 +183,7 @@ export function encodeClip(o: EncodeOptions, bin = ffmpegBin()): ClipMeta {
   ff(bin, [
     ...input,
     ...graph,
-    "-an",
+    ...audioArgs,
     "-c:v",
     "libx264",
     "-preset",
@@ -223,6 +232,7 @@ export function encodeClip(o: EncodeOptions, bin = ffmpegBin()): ClipMeta {
     poster,
     ...(o.fontPx !== undefined ? { fontPx: o.fontPx } : {}),
     ...(o.source ? { source: o.source } : {}),
+    ...(o.audio ? { audio: true } : {}),
   };
   writeFileSync(join(o.outDir, `${o.name}.json`), JSON.stringify(meta, null, 2) + "\n");
   return meta;
@@ -732,7 +742,7 @@ function nums(v: string | undefined, n: number, what: string): number[] | undefi
 
 const USAGE = `usage:
   npm run clip -- import <file.mov|mp4> --slug <slug> --name <name> [--kind terminal|browser|other] [--font-px <n>]
-                 [--crop x,y,w,h] [--trim start,end] [--no-webm] [--max-width ${MAX_WIDTH}]
+                 [--crop x,y,w,h] [--trim start,end] [--audio] [--no-webm] [--max-width ${MAX_WIDTH}]
   npm run clip -- record-web <script.mjs> --slug <slug> --name <name> [--viewport 1280x800] [--dsf 2] [--mobile]
   npm run clip -- sheet --slug <slug> --name <name>
   (--dir <folder> instead of --slug writes the clip and its frame sheets to that folder)`;
@@ -775,6 +785,9 @@ async function run(root: string, argv: string[]) {
     if (fontPx !== undefined && !(fontPx > 0)) throw new Error("--font-px must be a positive number");
     const maxWidth = Number(arg(argv, "--max-width")) || MAX_WIDTH;
     const common = { outDir: clipsDir, name, kind, fontPx, maxWidth, webm: !argv.includes("--no-webm") };
+    if (argv.includes("--audio") && cmd !== "import") {
+      throw new Error("--audio is only for import; record-web quotes a page and stays silent");
+    }
     if (cmd === "import") {
       const crop = nums(arg(argv, "--crop"), 4, "--crop") as [number, number, number, number] | undefined;
       const trim = nums(arg(argv, "--trim"), 2, "--trim") as [number, number] | undefined;
@@ -784,7 +797,10 @@ async function run(root: string, argv: string[]) {
       const outW = Math.min(crop ? crop[2] : srcSize.width, maxWidth);
       const scaled =
         fontPx === undefined ? undefined : Math.round(((fontPx * outW) / (crop ? crop[2] : srcSize.width)) * 10) / 10;
-      meta = encodeClip({ ...common, fontPx: scaled, input, crop, trim, source: basename(input) }, bin);
+      meta = encodeClip(
+        { ...common, fontPx: scaled, input, crop, trim, source: basename(input), audio: argv.includes("--audio") },
+        bin,
+      );
     } else {
       const mobile = argv.includes("--mobile");
       const def = mobile ? MOBILE_VIEWPORT : { width: 1280, height: 800 };
@@ -796,7 +812,7 @@ async function run(root: string, argv: string[]) {
   }
   const sheets = await clipSheet(meta, clipsDir, sheetDir, bin);
   console.log(
-    `${dir ? join(dir, name) : `content/${slug}/clips/${name}`}: ${meta.width}x${meta.height}, ${meta.duration} s, ${meta.kind}${meta.fontPx ? `, text ${meta.fontPx} px` : ""}`,
+    `${dir ? join(dir, name) : `content/${slug}/clips/${name}`}: ${meta.width}x${meta.height}, ${meta.duration} s, ${meta.kind}${meta.audio ? ", with audio" : ""}${meta.fontPx ? `, text ${meta.fontPx} px` : ""}`,
   );
   if (meta.web) console.log(`web: ${meta.web.url} (${meta.web.recorded})`);
   if (meta.events?.length) console.log(`events: ${meta.events.map((e) => `${e.label}@${e.t}s`).join(", ")}`);

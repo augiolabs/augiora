@@ -68,9 +68,9 @@ export type ClipCameraKey = {
 /** One screen recording, by its name in content/<slug>/clips/<src>.json. */
 export type ClipPane = {
   src: string;
-  /** Seconds into the recording where playback starts when the element appears. */
+  /** Seconds into the recording where playback starts when the element appears. A speech clip must leave this at 0. */
   from?: number;
-  /** Playback speed relative to the narration clock. */
+  /** Playback speed relative to the narration clock. A speech clip must leave this at 1: its time is the part's time. */
   speed?: number;
   camera?: ClipCameraKey[];
 };
@@ -117,11 +117,16 @@ export type FollowupMeta = {
   sources: { title: string; url: string }[];
 };
 
+/** The part's sound is this clip's own voice, and `narration` is the transcript of that recording. */
+export type PartSpeech = { clip: string };
+
 export type AuthoredPart = {
   title: string;
   narration: string;
   scenes: AuthoredScene[];
   followup?: FollowupMeta;
+  /** Set when a talking-head recording, not synthesized narration, is the part's sound. */
+  speech?: PartSpeech;
 };
 
 export type ValidationResult = { ok: true; part: AuthoredPart } | { ok: false; errors: string[] };
@@ -147,7 +152,14 @@ export type ClipSource = {
   /** Web recordings: the credit line drawn under the frame ("Source: <site>, page as of <date>"). */
   credit?: string;
 };
-export type TimedClipPane = ClipSource & { src: string; from: number; speed: number; camera: TimedCameraKey[] };
+export type TimedClipPane = ClipSource & {
+  src: string;
+  from: number;
+  speed: number;
+  camera: TimedCameraKey[];
+  /** This pane's recording is the part's speech: clip time equals part time, and the player keeps it in lip sync. */
+  speech?: boolean;
+};
 
 /** Who made a photo and under which free licence; required on screen and in the feed (CC BY / BY-SA). */
 export type PhotoCredit = {
@@ -215,4 +227,6 @@ export type TimedPart = {
   followup?: FollowupMeta;
   /** Full credits of the photos the part shows, for the player's credits list. */
   credits?: (PhotoCredit & { photo: string })[];
+  /** Set when the part's sound is this clip's own voice, not synthesized narration. */
+  speechClip?: string;
 };

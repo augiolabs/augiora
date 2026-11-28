@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { parseNarration } from "../../src/scene/narration";
-import type { AuthoredPart, PhotoSource, TimedPart } from "../../src/scene/types";
+import type { AuthoredPart, PhotoSource, TimedElement, TimedPart } from "../../src/scene/types";
 import { FakeTts } from "../../src/tts/fake";
 import type { TtsProvider } from "../../src/tts/types";
 import { mediaUrl } from "../../worker/augio";
+import { clipPlayback } from "../../src/render/frame";
 import { compileVersion, parseAugioConfig } from "../../worker/publish-compile";
 import { ReplayTts, textSha256, type SpeechFile } from "../../worker/replay-tts";
 
@@ -371,6 +372,111 @@ describe("compileVersion", () => {
     const u = await uploadOf("stand-in");
     u.files.set("thread.json", enc("{not json"));
     await expectRefused("stand-in", u, /thread\.json is not valid JSON/);
+  });
+
+  it("compiles a clip-audio part from the uploaded speech file and keeps clip time equal to part time", async () => {
+    const narration = "[hi] Hello there.";
+    const spoken = parseNarration(narration).spoken;
+    const durationSec = 2;
+    const words = [
+      { word: "Hello", start: 0.33, end: 0.6, charStart: 0, charEnd: 5 },
+      { word: "there.", start: 0.6, end: 1.1, charStart: 6, charEnd: 12 },
+    ];
+    const thread = [
+      {
+        title: "To camera",
+        narration,
+        speech: { clip: "face" },
+        scenes: [
+          {
+            at: "hi",
+            elements: [{ type: "clip", at: "s", layout: "single", panes: [{ src: "face" }] }],
+          },
+        ],
+      },
+    ];
+    const speech: SpeechFile = {
+      textSha256: await textSha256(spoken),
+      mime: "audio/wav",
+      durationSec,
+      words,
+      audio: "audio/part-1.wav",
+    };
+    const clip = {
+      name: "face",
+      kind: "other",
+      width: 1080,
+      height: 1920,
+      duration: durationSec,
+      fps: 30,
+      mp4: "face.mp4",
+      poster: "face.jpg",
+      audio: true,
+    };
+    const files = new Map<string, Uint8Array>([
+      ["augio.json", enc(JSON.stringify(GOOD_AUGIO))],
+      ["thread.json", enc(JSON.stringify(thread))],
+      ["speech/part-1.json", enc(JSON.stringify(speech))],
+      ["clips/face.json", enc(JSON.stringify(clip))],
+    ]);
+    const paths = new Set([...files.keys(), "audio/part-1.wav", "clips/face.mp4", "clips/face.jpg"]);
+    const r = await compileVersion({ handle: HANDLE, slug: "face", version: VERSION, files, paths });
+    expect(r.ok, r.ok ? "" : r.errors.join("\n")).toBe(true);
+    if (!r.ok) return;
+    const part = r.feed.parts[0]!;
+    expect(part.audioUrl).toBe(`/m/${HANDLE}/face/${VERSION}/audio/part-1.wav`);
+    expect(part.speechClip).toBe("face");
+    expect(part.captions[0]!.t0).toBeCloseTo(0.33);
+    const el = part.elements[0] as Extract<TimedElement, { type: "clip" }>;
+    expect(el.t0).toBe(0);
+    expect(el.t1).toBe(durationSec);
+    expect(el.panes[0]).toMatchObject({ speech: true, from: 0, speed: 1 });
+    expect(clipPlayback(part, 1)[0]!.time).toBeCloseTo(1);
+
+    const drifted = structuredClone(speech);
+    drifted.durationSec = durationSec + 1;
+    files.set("speech/part-1.json", enc(JSON.stringify(drifted)));
+    const bad = await compileVersion({ handle: HANDLE, slug: "face", version: VERSION, files, paths });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.join("\n")).toMatch(/part 1: part speech is .* but clip "face"/);
+
+    const retargeted = structuredClone(speech);
+    retargeted.audio = "clips/face.mp4";
+    files.set("speech/part-1.json", enc(JSON.stringify(retargeted)));
+    const pointed = await compileVersion({ handle: HANDLE, slug: "face", version: VERSION, files, paths });
+    expect(pointed.ok).toBe(false);
+    if (!pointed.ok) expect(pointed.errors.join("\n")).toMatch(/audio must be audio\/part-1\.wav/);
+
+    files.set("speech/part-1.json", enc(JSON.stringify(speech)));
+    const edited = JSON.parse(new TextDecoder().decode(files.get("thread.json")!)) as { narration: string }[];
+    edited[0]!.narration = "[hi] Hello their.";
+    files.set("thread.json", enc(JSON.stringify(edited)));
+    const stale = await compileVersion({ handle: HANDLE, slug: "face", version: VERSION, files, paths });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.errors.join("\n")).toMatch(/made for different text/);
+  });
+
+  it("refuses a clip whose audio flag is not a boolean", async () => {
+    const u = await uploadOf("stand-in");
+    // stand-in has no clips; a shape error has to come from a clip JSON in the upload.
+    u.files.set(
+      "clips/face.json",
+      enc(
+        JSON.stringify({
+          name: "face",
+          width: 10,
+          height: 10,
+          duration: 1,
+          mp4: "face.mp4",
+          poster: "face.jpg",
+          audio: "yes",
+        }),
+      ),
+    );
+    u.paths.add("clips/face.json");
+    u.paths.add("clips/face.mp4");
+    u.paths.add("clips/face.jpg");
+    await expectRefused("stand-in", u, /clips\/face\.json: audio must be true or false/);
   });
 
   it("refuses audio that only paths would cover, when paths is omitted", async () => {

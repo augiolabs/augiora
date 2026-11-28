@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { compilePart } from "../src/scene/compile";
+import { compilePart, type ClipSpeechInput } from "../src/scene/compile";
 import { parseNarration } from "../src/scene/narration";
 import { validatePart } from "../src/scene/validate";
 import { LocalWhisperAligner, RestAligner } from "../src/tts/align";
@@ -9,11 +9,12 @@ import { AlignedTts } from "../src/tts/aligned";
 import { ElevenLabsTts } from "../src/tts/elevenlabs";
 import { FakeTts } from "../src/tts/fake";
 import { DEFAULT_GEMINI_VOICE, DEFAULT_VOICE_STYLE, GEMINI_TTS_MODEL, GeminiTts } from "../src/tts/gemini";
-import type { TtsProvider, TtsResult } from "../src/tts/types";
+import type { Aligner, TtsProvider, TtsResult } from "../src/tts/types";
 import { webCredit, type ClipEvent, type ClipLibrary } from "../src/scene/clip";
 import type { AuthoredPart, ClipSource, PhotoSource, TimedPart } from "../src/scene/types";
 import { loadClips } from "./clip";
-import { Mp3Tts } from "./mp3-tts";
+import { extractClipWav } from "./clip-speech";
+import { encodeMp3, Mp3Tts } from "./mp3-tts";
 import { copyPhotos, loadPhotos } from "./photo";
 import type { PhotoLibrary } from "../src/scene/photo";
 import { DEFAULT_SLUG, contentPaths } from "./thread-check";
@@ -28,6 +29,10 @@ export type BuildOptions = {
   photosDir?: string;
   /** URL path under which `outDir` is served; default /feed. */
   urlBase?: string;
+  /** Required for a part whose speech is a clip's own audio. Never called for a synthesized part. */
+  aligner?: Aligner;
+  /** BCP-47 primary tag passed to `aligner`. Default `en`. */
+  language?: string;
 };
 
 /** Characters a paid voice may spend in one run without --force. */
@@ -56,6 +61,8 @@ export async function buildThread({
   clipsDir,
   photosDir,
   urlBase = "/feed",
+  aligner,
+  language,
 }: BuildOptions): Promise<{ parts: TimedPart[]; version: number; photos?: Record<string, PhotoSource> }> {
   const dir = clipsDir ?? join(dirname(threadPath), "clips");
   const lib = loadClips(dir);
@@ -68,9 +75,16 @@ export async function buildThread({
   // The whole library goes into the feed: follow-ups may show any of its photos, not only the ones the thread uses.
   const photos = copyPhotos(pics.photos, picDir, join(outDir, "photos"), `${urlBase}/photos`);
   const parts: TimedPart[] = [];
+  const alignLanguage = optsLanguage(language);
   for (const [i, part] of authored.entries()) {
     const n = i + 1;
-    const { timed, audio, mime } = await compilePart(part, tts, n, "", sources, photos);
+    const clipSpeech = speechInput(part, n, lib.clips, dir, aligner, alignLanguage);
+    let { timed, audio, mime } = await compilePart(part, tts, n, "", sources, photos, clipSpeech);
+    if (part.speech) {
+      // The aligner heard the WAV. The player gets the same mono MP3 a synthesized part ships.
+      audio = encodeMp3(audio);
+      mime = "audio/mpeg";
+    }
     const ext = EXT[mime];
     if (!ext) throw new Error(`part ${n}: unsupported audio type ${mime}`);
     const file = `part-${n}.${ext}`;
@@ -165,12 +179,64 @@ export class CachedTts implements TtsProvider {
   }
 }
 
-/** Characters the cache does not hold yet, i.e. what a build would spend. */
+/** How many parts of the thread declare `speech` (their sound is a clip, not a voice). Invalid JSON throws. */
+export function speechPartCount(threadPath: string): number {
+  const raw = JSON.parse(readFileSync(threadPath, "utf8")) as unknown;
+  if (!Array.isArray(raw)) return 0;
+  return raw.filter((p) => typeof p === "object" && p !== null && "speech" in p && p.speech !== undefined).length;
+}
+
+/** Characters the cache does not hold yet, i.e. what a build would spend. Clip-audio parts are not voiced. */
 export function charsToSpend(threadPath: string, cache: CachedTts): number {
   return readParts(threadPath)
+    .filter((p) => p.speech === undefined)
     .map((p) => parseNarration(p.narration).spoken)
     .filter((t) => !cache.has(t))
     .reduce((n, t) => n + t.length, 0);
+}
+
+const BCP47 = /^[a-z]{2,3}$/;
+
+function optsLanguage(language: string | undefined): string {
+  return language && BCP47.test(language) ? language : "en";
+}
+
+/** The extracted WAV of a clip-audio part, or undefined for a part the voice synthesizes. */
+function speechInput(
+  part: AuthoredPart,
+  n: number,
+  clips: ClipLibrary,
+  clipsDir: string,
+  aligner: Aligner | undefined,
+  language: string,
+): ClipSpeechInput | undefined {
+  if (!part.speech) return undefined;
+  const name = part.speech.clip;
+  if (!aligner) {
+    throw new Error(`part ${n}: clip ${JSON.stringify(name)}'s audio needs an aligner; TTS is not used for this part`);
+  }
+  const meta = clips[name];
+  if (!meta) throw new Error(`part ${n}: clip ${JSON.stringify(name)} is not in the library`);
+  return { aligner, audio: extractClipWav(join(clipsDir, meta.mp4)), mime: "audio/wav", language };
+}
+
+/** `--aligner cloudflare|local`. On a configuration error prints the message, sets exit code 2 and returns null. */
+export function alignerFor(root: string, argv: string[], which: string): Aligner | null {
+  if (which === "cloudflare") {
+    const cf = [".env.cloudflare"];
+    const accountId = readVar(root, "CF_ACCOUNT_ID", cf);
+    const token = readVar(root, "CF_AI_TOKEN", cf);
+    if (!accountId || !token) {
+      console.error("CF_ACCOUNT_ID and CF_AI_TOKEN must be set (env or .env.cloudflare), or use --aligner local");
+      process.exitCode = 2;
+      return null;
+    }
+    return new RestAligner({ accountId, token });
+  }
+  if (which === "local") return new LocalWhisperAligner(process.env.LOCAL_WHISPER_URL ?? "http://127.0.0.1:8792/words");
+  console.error(`unknown aligner ${JSON.stringify(which)}; use cloudflare or local`);
+  process.exitCode = 2;
+  return null;
 }
 
 /** A setting from the environment, else from the first of `files` that sets it (read only by the CLI scripts, never logged). */
@@ -200,7 +266,15 @@ export function arg(argv: string[], name: string): string | undefined {
 export type VoiceOverride = { voice?: string; model?: string; style?: string; language?: string };
 
 /** The voice `selectVoice` settled on: the provider to synthesize with, the paid-voice cache when there is one, and its label. */
-export type SelectedVoice = { tts: TtsProvider; cache?: CachedTts; label: string };
+export type SelectedVoice = {
+  tts: TtsProvider;
+  cache?: CachedTts;
+  label: string;
+  /** Set when `--aligner` was passed, or when Gemini's default aligner was built. Clip-audio parts need it. */
+  aligner?: Aligner;
+  /** BCP-47 primary tag for alignment. Gemini validates it; other voices pass `--lang` or `en` through. */
+  language: string;
+};
 
 /**
  * The voice block of `main`, shared with `npm run publish`: `--voice fake|gemini|elevenlabs` (default fake, or
@@ -215,7 +289,21 @@ export async function selectVoice(
   over: VoiceOverride = {},
 ): Promise<SelectedVoice | null> {
   const voice = arg(argv, "--voice") ?? process.env.AGU_VOICE ?? "fake";
-  if (voice === "fake") return { tts: new FakeTts(), label: "fake" }; // the scripted fake voice: nothing to set up
+  const language = arg(argv, "--lang") ?? over.language ?? (process.env.AGU_LANGUAGE || "en");
+  const which = arg(argv, "--aligner");
+  // Fake and ElevenLabs only build an aligner when asked. Gemini always does (it has no word times of its own).
+  let aligner: Aligner | undefined;
+  if ((voice === "fake" || voice === "elevenlabs") && which) {
+    if (!BCP47.test(language)) {
+      console.error(`--lang must be a BCP-47 primary tag such as en, hu or es, not ${JSON.stringify(language)}`);
+      process.exitCode = 2;
+      return null;
+    }
+    const built = alignerFor(root, argv, which);
+    if (!built) return null;
+    aligner = built;
+  }
+  if (voice === "fake") return { tts: new FakeTts(), label: "fake", language, aligner };
   if (voice === "elevenlabs") {
     const apiKey = readVar(root, "ELEVENLABS_API_KEY");
     const voiceId = readVar(root, "ELEVENLABS_VOICE_ID");
@@ -225,7 +313,7 @@ export async function selectVoice(
       return null;
     }
     const el = new ElevenLabsTts({ apiKey, voiceId });
-    return { tts: new CachedTts(el, join(root, ".cache/tts"), el.identity), label: "ElevenLabs" };
+    return { tts: new CachedTts(el, join(root, ".cache/tts"), el.identity), label: "ElevenLabs", language, aligner };
   }
   if (voice !== "gemini") {
     console.error(`unknown voice ${JSON.stringify(voice)}; use fake, gemini or elevenlabs`);
@@ -238,31 +326,13 @@ export async function selectVoice(
     process.exitCode = 2;
     return null;
   }
-  const language = arg(argv, "--lang") ?? over.language ?? (process.env.AGU_LANGUAGE || "en");
-  if (!/^[a-z]{2,3}$/.test(language)) {
+  if (!BCP47.test(language)) {
     console.error(`--lang must be a BCP-47 primary tag such as en, hu or es, not ${JSON.stringify(language)}`);
     process.exitCode = 2;
     return null;
   }
-  const which = arg(argv, "--aligner") ?? "cloudflare";
-  let aligner;
-  if (which === "cloudflare") {
-    const cf = [".env.cloudflare"];
-    const accountId = readVar(root, "CF_ACCOUNT_ID", cf);
-    const token = readVar(root, "CF_AI_TOKEN", cf);
-    if (!accountId || !token) {
-      console.error("CF_ACCOUNT_ID and CF_AI_TOKEN must be set (env or .env.cloudflare), or use --aligner local");
-      process.exitCode = 2;
-      return null;
-    }
-    aligner = new RestAligner({ accountId, token });
-  } else if (which === "local") {
-    aligner = new LocalWhisperAligner(process.env.LOCAL_WHISPER_URL ?? "http://127.0.0.1:8792/words");
-  } else {
-    console.error(`unknown aligner ${JSON.stringify(which)}; use cloudflare or local`);
-    process.exitCode = 2;
-    return null;
-  }
+  const geminiAligner = alignerFor(root, argv, arg(argv, "--aligner") ?? "cloudflare");
+  if (!geminiAligner) return null;
   const aligned = new AlignedTts(
     new GeminiTts({
       apiKey,
@@ -270,11 +340,11 @@ export async function selectVoice(
       model: over.model ?? readVar(root, "GEMINI_TTS_MODEL") ?? GEMINI_TTS_MODEL,
       style: over.style ?? process.env.AGU_VOICE_STYLE ?? DEFAULT_VOICE_STYLE,
     }),
-    aligner,
+    geminiAligner,
     language,
   );
   const cache = new CachedTts(aligned, join(root, ".cache/tts"), aligned.identity);
-  return { tts: new Mp3Tts(cache), cache, label: "Gemini" }; // WAV is cached, the feed gets MP3
+  return { tts: new Mp3Tts(cache), cache, label: "Gemini", language, aligner: geminiAligner }; // WAV is cached, the feed gets MP3
 }
 
 /**
@@ -285,6 +355,8 @@ export async function selectVoice(
  * `--aligner local` calls `npm run whisper:local` (LOCAL_WHISPER_URL, default http://127.0.0.1:8792/words). `--lang` (or AGU_LANGUAGE,
  * default en) is the narration language. Voice: GEMINI_VOICE (default Sulafat), GEMINI_TTS_MODEL, AGU_VOICE_STYLE.
  * `--dry` with a paid voice only prints the characters a build would spend.
+ * A part with `speech.clip` is not voiced: pass `--aligner cloudflare|local`. A thread of only such parts does not
+ * call a TTS voice at all.
  */
 export async function main(root: string, argv = process.argv.slice(2)) {
   const slug = arg(argv, "--slug") ?? (process.env.AGU_SLUG || DEFAULT_SLUG);
@@ -302,13 +374,47 @@ export async function main(root: string, argv = process.argv.slice(2)) {
     return;
   }
   const voice = arg(argv, "--voice") ?? process.env.AGU_VOICE ?? "fake";
+  const clipAudio = speechPartCount(threadPath);
+  const partCount = (JSON.parse(readFileSync(threadPath, "utf8")) as unknown[]).length;
+  // Every part carries its own voice: align the recordings and do not set up a TTS provider.
+  if (partCount > 0 && clipAudio === partCount) {
+    const which = arg(argv, "--aligner");
+    if (!which) {
+      console.error(
+        `content/${slug}: every part uses a clip's own audio; pass --aligner cloudflare or --aligner local. No voice is synthesized.`,
+      );
+      process.exitCode = 2;
+      return;
+    }
+    const aligner = alignerFor(root, argv, which);
+    if (!aligner) return;
+    const language = arg(argv, "--lang") ?? process.env.AGU_LANGUAGE ?? "en";
+    if (!BCP47.test(language)) {
+      console.error(`--lang must be a BCP-47 primary tag such as en, hu or es, not ${JSON.stringify(language)}`);
+      process.exitCode = 2;
+      return;
+    }
+    if (argv.includes("--dry")) {
+      console.log(`content/${slug}: a build would align ${clipAudio} clip-audio part(s) and spend 0 voice characters`);
+      return;
+    }
+    const outDir = resolve(root, arg(argv, "--out") ?? "public/feed");
+    const feed = await buildThread({ threadPath, outDir, tts: new FakeTts(), aligner, language });
+    console.log(
+      `wrote ${relative(root, join(outDir, "feed.json"))} from content/${slug}: ${feed.parts.length} parts, version ${feed.version}, voice clip-audio`,
+    );
+    return;
+  }
   const selected = await selectVoice(root, argv);
   if (!selected) return; // selectVoice already said what is missing
   const { tts, cache, label } = selected;
   if (cache) {
     const toSpend = charsToSpend(threadPath, cache);
     if (argv.includes("--dry")) {
-      console.log(`content/${slug}: a build would spend ${toSpend} ${label} characters (cached parts cost nothing)`);
+      const extra = clipAudio ? `; ${clipAudio} part(s) use a clip's audio and are aligned, not voiced` : "";
+      console.log(
+        `content/${slug}: a build would spend ${toSpend} ${label} characters (cached parts cost nothing)${extra}`,
+      );
       return;
     }
     if (toSpend > CHAR_GUARD && !argv.includes("--force")) {
@@ -317,10 +423,23 @@ export async function main(root: string, argv = process.argv.slice(2)) {
       return;
     }
   }
+  if (clipAudio > 0 && !selected.aligner) {
+    console.error(
+      `content/${slug}: a part uses a clip's own audio; pass --aligner cloudflare or --aligner local. TTS is not used for that part.`,
+    );
+    process.exitCode = 2;
+    return;
+  }
   const outDir = resolve(root, arg(argv, "--out") ?? "public/feed");
-  const feed = await buildThread({ threadPath, outDir, tts });
+  const feed = await buildThread({
+    threadPath,
+    outDir,
+    tts,
+    aligner: selected.aligner,
+    language: selected.language,
+  });
   console.log(
-    `wrote ${relative(root, join(outDir, "feed.json"))} from content/${slug}: ${feed.parts.length} parts, version ${feed.version}, voice ${voice}`,
+    `wrote ${relative(root, join(outDir, "feed.json"))} from content/${slug}: ${feed.parts.length} parts, version ${feed.version}, voice ${voice}${clipAudio ? ` (${clipAudio} clip-audio)` : ""}`,
   );
   if (cache) console.log(`${label} characters spent this run: ${cache.spent}`);
 }

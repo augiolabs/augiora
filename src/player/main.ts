@@ -58,7 +58,10 @@ document.body.append(clipHost);
 const clips = new ClipMedia(clipHost);
 const photos = new PhotoMedia();
 
-/** CORS mode lets Web Audio read the narration for the level meter. If that fails, narration falls back to a plain element. */
+/**
+ * CORS mode lets Web Audio read this element for the level meter. A talking-head part's sound is this same element
+ * (the clip's voice, extracted at publish). If CORS fails, playback continues with the level at 0.
+ */
 let useCors = true;
 let audio = newAudio();
 
@@ -302,6 +305,7 @@ function activate(s: Section, play: boolean): void {
     photos.prepare(next.part, true);
   }
   audio.pause();
+  // Synthesized narration, or a talking-head part's own voice extracted from the clip. The video stays muted.
   audio.src = s.part.audioUrl;
   audio.currentTime = 0;
   clock = new PauseClock(s.part.pauses, s.part.durationSec);

@@ -58,7 +58,7 @@ npm run clip -- import ~/Desktop/chrome.mov --slug <slug> --name qa-browser --ki
   The legibility check needs it; it is scaled along with the recording.
 - `--crop x,y,w,h` (recording pixels) cuts away window chrome or empty space before scaling; `--trim start,end`
   (seconds) keeps that part only.
-- Recordings wider than 1920 px are scaled down to 1920 (`--max-width`), at 30 fps, without audio.
+- Recordings wider than 1920 px are scaled down to 1920 (`--max-width`), at 30 fps. A screen recording is imported without audio. A talking-head take keeps its voice: add `--audio` (AAC on the mp4, `audio: true` in the JSON). The webm stays silent. The player mutes every video; publish extracts a mono MP3 and that file is the part's sound (`speech: { "clip": "<name>" }` in the part, and `--aligner` instead of a voice). See "Talking to camera" in docs/spec.md.
 
 It writes to `content/<slug>/clips/`:
 

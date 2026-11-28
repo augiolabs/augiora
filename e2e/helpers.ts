@@ -16,6 +16,7 @@ type Agu = {
   audioPaused(): boolean;
   activePart(): number;
   seek(n: number, t: number): void;
+  clips(): { key: string; time: number; paused: boolean; ready: number }[];
 };
 declare global {
   interface Window {

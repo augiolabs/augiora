@@ -72,8 +72,10 @@ export function setTextMeasurer(m: TextMeasurer | null): void {
 }
 const regular = (size: number) => `${size}px ${THEME.serif}`;
 
-function opacityOf(e: { t0: number; t1: number }, t: number): number {
+function opacityOf(e: TimedElement, t: number): number {
   if (t < e.t0 || t >= e.t1) return 0;
+  // A talking-head clip is the part's picture, not an element that enters: no fade over the face.
+  if (e.type === "clip" && e.panes.some((p) => p.speech)) return 1;
   return Math.round(Math.min(clamp01((t - e.t0) / FADE), clamp01((e.t1 - t) / FADE)) * 1e6) / 1e6;
 }
 

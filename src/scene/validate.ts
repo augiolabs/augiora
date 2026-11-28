@@ -10,7 +10,7 @@ import {
   resolveCameraRect,
   type ClipLibrary,
 } from "./clip";
-import { narrationMarkers, parseNarration } from "./narration";
+import { narrationMarkers, parseNarration, type ParsedNarration } from "./narration";
 import {
   CREDIT_BAND,
   CREDIT_MAX_LINES,
@@ -30,6 +30,8 @@ export const MAX_CODE_LINE = 40;
 /** Smallest text in px that stays readable on a phone. */
 export const MIN_TEXT_SIZE = 36;
 export const MAX_NARRATION = 1200;
+/** A talking-head transcript can run a few minutes. Synthesized narration stays at MAX_NARRATION. */
+export const MAX_CLIP_SPEECH_NARRATION = 8000;
 export const MAX_ELEMENTS = 40;
 /** Camera keyframes per clip pane and per photo; the player copies and sorts them every frame, so they stay few. */
 export const MAX_CAMERA_KEYS = 40;
@@ -452,16 +454,114 @@ export type ValidateOptions = {
   photos?: PhotoLibrary;
 };
 
+/**
+ * A part whose sound is a clip's own voice: one pane, on screen for the whole part, at speed 1 from the start of the
+ * recording. The narration is the transcript, so pause markers and voice tags (both are instructions to a TTS voice)
+ * are rejected, and the style lint does not apply.
+ */
+function checkSpeech(c: Ctx, input: Obj, parsed: ParsedNarration | undefined, clips: ClipLibrary | undefined) {
+  if (input.speech === undefined) return;
+  const p = "speech";
+  if (!isObj(input.speech)) return c.err(p, "must be an object with clip");
+  c.known(input.speech, p, ["clip"]);
+  const name = c.str(input.speech, "clip", p);
+  if (input.followup !== undefined) {
+    c.err(p, "follow-ups are voiced as synthesized narration and cannot use a clip's audio");
+    return;
+  }
+  if (!clips) {
+    c.err(p, "a clip's own audio needs the agu's recordings in content/<slug>/clips; follow-ups cannot use them");
+    return;
+  }
+  const meta = name === undefined ? undefined : clips[name];
+  if (name !== undefined && !meta) {
+    c.err(`${p}.clip`, `no recording ${JSON.stringify(name)}; known: ${Object.keys(clips).join(", ") || "none"}`);
+    return;
+  }
+  if (meta?.web) {
+    c.err(`${p}.clip`, "a web recording quotes a page and cannot be the part's speech");
+    return;
+  }
+  if (meta && meta.audio !== true) {
+    c.err(`${p}.clip`, `recording ${JSON.stringify(name)} has no audio track; import it with --audio`);
+    return;
+  }
+  if (parsed && parsed.pauses.length > 0) {
+    c.err("narration", "a clip's own audio cannot use [pause] markers; the silences are already in the recording");
+  }
+  if (parsed && parsed.tags.length > 0) {
+    c.err("narration", "a clip's own audio cannot use voice tags; the recording is the voice");
+  }
+  if (name === undefined || !Array.isArray(input.scenes)) return;
+  const hits: { scene: number; el: number; pane: number; element: Obj; sceneObj: Obj }[] = [];
+  input.scenes.forEach((s, i) => {
+    if (!isObj(s) || !Array.isArray(s.elements)) return;
+    s.elements.forEach((e, j) => {
+      if (!isObj(e) || e.type !== "clip" || !Array.isArray(e.panes)) return;
+      e.panes.forEach((pane, k) => {
+        if (isObj(pane) && pane.src === name) hits.push({ scene: i, el: j, pane: k, element: e, sceneObj: s });
+      });
+    });
+  });
+  if (hits.length === 0) {
+    c.err(`${p}.clip`, `recording ${JSON.stringify(name)} is not on screen; show it for the whole part`);
+    return;
+  }
+  if (hits.length > 1) {
+    c.err(`${p}.clip`, `recording ${JSON.stringify(name)} is used ${hits.length} times; a part has one speech source`);
+    return;
+  }
+  const hit = hits[0]!;
+  const pane = (hit.element.panes as unknown[])[hit.pane];
+  const pp = `scenes[${hit.scene}].elements[${hit.el}].panes[${hit.pane}]`;
+  if (isObj(pane) && typeof pane.from === "number" && pane.from !== 0) {
+    c.err(`${pp}.from`, "a speech clip starts at 0; its time is the part's time");
+  }
+  if (isObj(pane) && typeof pane.speed === "number" && pane.speed !== 1) {
+    c.err(`${pp}.speed`, "a speech clip plays at speed 1; its time is the part's time");
+  }
+  if (!parsed) return;
+  const markers = parsed.markers;
+  const spokenLen = parsed.spoken.length;
+  const scenes = input.scenes;
+  const sceneAt = typeof hit.sceneObj.at === "string" ? markers[hit.sceneObj.at] : undefined;
+  const next = scenes[hit.scene + 1];
+  const sceneEnd =
+    next === undefined ? spokenLen : isObj(next) && typeof next.at === "string" ? markers[next.at] : undefined;
+  const resolve = (marker: string): number | undefined =>
+    marker === "s" ? sceneAt : marker === "end" ? sceneEnd : markers[marker];
+  const at = typeof hit.element.at === "string" ? resolve(hit.element.at) : undefined;
+  const until =
+    hit.element.until === undefined
+      ? sceneEnd
+      : typeof hit.element.until === "string"
+        ? resolve(hit.element.until)
+        : undefined;
+  if (at !== 0) {
+    c.err(
+      `${p}.clip`,
+      "the speech clip starts after the part begins; put its scene marker at the first word and the element at s",
+    );
+  }
+  if (until === undefined || until < spokenLen) {
+    c.err(`${p}.clip`, "the speech clip ends before the part does; the face has to stay until the narration ends");
+  }
+}
+
 export function validatePart(input: unknown, opts: ValidateOptions = {}): ValidationResult {
   const c = new Ctx();
   if (!isObj(input)) return { ok: false, errors: ["part: must be an object"] };
-  c.known(input, "part", ["title", "narration", "scenes", "followup"]);
+  c.known(input, "part", ["title", "narration", "scenes", "followup", "speech"]);
   c.str(input, "title", "part");
   const narration = c.str(input, "narration", "part");
-  if (narration !== undefined && narration.length > MAX_NARRATION) {
-    c.err("narration", `${narration.length} characters, at most ${MAX_NARRATION}`);
+  // A transcript of a recording can run longer than a synthesized part. The style lint is for a TTS script.
+  const cap = input.speech !== undefined ? MAX_CLIP_SPEECH_NARRATION : MAX_NARRATION;
+  if (narration !== undefined && narration.length > cap) {
+    c.err("narration", `${narration.length} characters, at most ${cap}`);
   }
-  if (narration !== undefined) for (const e of lintNarration(narration)) c.err("narration", e);
+  if (narration !== undefined && input.speech === undefined) {
+    for (const e of lintNarration(narration)) c.err("narration", e);
+  }
   // Compile resolves only the markers parseNarration defines — a [name] inside a caption is caption text — with their
   // offsets in the spoken text; validate must judge drafts by that same set and order, before the paid voice call.
   const parsed = narration === undefined ? undefined : parseNarration(narration);
@@ -511,6 +611,7 @@ export function validatePart(input: unknown, opts: ValidateOptions = {}): Valida
   }
   if (total > MAX_ELEMENTS) c.err("scenes", `${total} elements in the part, at most ${MAX_ELEMENTS}`);
   if (input.followup !== undefined) followup(c, input.followup);
+  checkSpeech(c, input, parsed, opts.clips);
   return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, part: input as AuthoredPart };
 }
 

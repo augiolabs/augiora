@@ -45,6 +45,7 @@ function clipShapeError(meta: Obj, path: string): string | null {
   if (!finitePositive(meta.width) || !finitePositive(meta.height))
     return `${path}: width and height must be numbers above 0`;
   if (!finitePositive(meta.duration)) return `${path}: duration must be a number above 0`;
+  if (meta.audio !== undefined && typeof meta.audio !== "boolean") return `${path}: audio must be true or false`;
   if (meta.kind !== undefined && !["terminal", "browser", "other"].includes(meta.kind as string))
     return `${path}: kind must be terminal, browser or other`;
   if (meta.events !== undefined) {
