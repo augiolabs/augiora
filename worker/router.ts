@@ -38,6 +38,10 @@ export async function routeRequest(req: Request, env: Env, deps: RouteDeps = {})
     if (path === "/api/config" || useFakes(env) || env.AGU_SLUG) return handle(req, env, deps);
     return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
   }
-  if (path === "/" && req.method === "GET" && env.ROOT_REDIRECT && isLocalPath(env.ROOT_REDIRECT)) return Response.redirect(new URL(env.ROOT_REDIRECT, req.url).href, 302);
+  if (path === "/" && req.method === "GET") {
+    if (env.ROOT_REDIRECT && isLocalPath(env.ROOT_REDIRECT)) return Response.redirect(new URL(env.ROOT_REDIRECT, req.url).href, 302);
+    // A hosted deployment shows the landing page (landing.html); local dev and fake previews keep the stand-in player at "/".
+    if (!useFakes(env)) return env.ASSETS.fetch(new Request(new URL("/landing", req.url), req));
+  }
   return env.ASSETS.fetch(req);
 }

@@ -28,4 +28,7 @@ const api = process.env.AGU_API;
 /** A second agu next to the first: AGU_PUBLIC is the folder holding its feed/ (`npm run thread -- --out <AGU_PUBLIC>/feed`). */
 const publicDir = process.env.AGU_PUBLIC || "public";
 
-export default defineConfig(api ? { publicDir, server: { proxy: { "/api": api } } } : { publicDir, plugins: [feedApi()] });
+/** Two pages: the player (index.html, also every /<handle>/<slug>) and the landing page the Worker serves at "/". */
+const build = { rollupOptions: { input: { main: "index.html", landing: "landing.html" } } };
+
+export default defineConfig(api ? { publicDir, build, server: { proxy: { "/api": api } } } : { publicDir, build, plugins: [feedApi()] });
