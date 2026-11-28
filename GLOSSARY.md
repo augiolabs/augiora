@@ -38,3 +38,4 @@ Creators (command line and files):
 | Private settings file and its variables | `.env.augio`, `AUGIO_TOKEN`, `AUGIO_API` | `scripts/admin.ts`, `scripts/publish.ts` |
 | Commands | `npm run admin`, `npm run publish` and their output | `scripts/admin.ts`, `scripts/publish.ts` |
 | Upload and publish messages | "version N is published; upload a new version" and the other messages of the creator API | `worker/creator-api.ts` |
+| The repository's front page | "Augiora", "augios" | `README.md` |
