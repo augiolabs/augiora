@@ -1,0 +1,130 @@
+# CI on every PR and push to main; on main it then deploys augiora.com (ledger q9, q27, q30, q39) and applies new
+# migrations to the shared preview D1 (q5). Secrets live only in the GitHub environments "production" and "preview".
+# Never pull_request_target (q24): fork PRs run CI without secrets.
+name: main
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: typecheck + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Some script tests run ffmpeg through uv (imageio-ffmpeg) and a headless Chromium.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm test
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned version and checksum)
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+      - run: ./gitleaks git --redact --no-banner --exit-code 1 .
+
+  deploy-prod:
+    name: deploy augiora.com
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [ci, gitleaks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://augiora.com
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build:cloud
+      - name: D1 Time Travel bookmark before migrating (restore command in docs/deploying.md)
+        run: npx wrangler d1 time-travel info agu --env prod --json | tee "$RUNNER_TEMP/bookmark.json"
+      - name: Apply migrations (must work with the code that is live now)
+        run: npx wrangler d1 migrations apply agu --remote --env prod
+      - name: Deploy with secrets
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          RATE_SECRET: ${{ secrets.RATE_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+        run: |
+          f="$RUNNER_TEMP/secrets.json"
+          trap 'rm -f "$f"' EXIT
+          jq -n 'env | {OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET}' > "$f"
+          npx wrangler deploy --env prod --secrets-file "$f" --tag "${GITHUB_SHA::7}" --message "main ${GITHUB_SHA::7}"
+      - name: Smoke
+        run: node scripts/smoke.mjs https://augiora.com --sitekey
+      - name: Open a prod-incident issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create prod-incident --color B60205 --description "A prod deploy or check failed" 2>/dev/null || true
+          gh issue create --label prod-incident \
+            --title "Prod deploy failed at ${GITHUB_SHA::7}" \
+            --body "The deploy job failed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Prod was not rolled back. Rollback commands: docs/deploying.md#rollback."
+
+  migrate-preview:
+    name: migrate the preview D1
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: preview
+    concurrency:
+      group: migrate-preview
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx wrangler d1 migrations apply agu-preview --remote --env preview

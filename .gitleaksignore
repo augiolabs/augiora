@@ -1,0 +1,2 @@
+# A fake token in a test (publish.test.ts), not a secret.
+5fa8db669d19ab52528bf6e68c476fee4e3d3996:tests/scripts/publish.test.ts:generic-api-key:17

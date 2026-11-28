@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "vitest run",
     "thread": "node scripts/thread.mjs",
@@ -16,10 +19,10 @@
     "admin": "node scripts/run-ts.mjs scripts/admin.ts",
     "publish": "node scripts/run-ts.mjs scripts/publish.ts",
     "build": "vite build",
-    "migrate:dev": "wrangler d1 migrations apply agu-dev --remote --env dev",
+    "migrate:preview": "wrangler d1 migrations apply agu-preview --remote --env preview",
     "migrate:prod": "wrangler d1 migrations apply agu --remote --env prod",
     "build:cloud": "mkdir -p .cloud-public && AGU_PUBLIC=.cloud-public vite build",
-    "deploy:dev": "npm run build:cloud && wrangler deploy --env dev",
+    "deploy:preview": "npm run build:cloud && wrangler deploy --env preview",
     "deploy:prod": "npm run build:cloud && wrangler deploy --env prod",
     "whisper:local": "uv run -q --no-project --python 3.12 --with mlx-whisper --with numpy --with imageio-ffmpeg python scripts/local-whisper.py",
     "dev:worker:real": "wrangler dev --local --port 8789 --persist-to .wrangler/try --var AGU_SLUG:stand-in --var LOCAL_STT_URL:http://127.0.0.1:8792/transcribe --var TURNSTILE_SECRET:1x0000000000000000000000000000000AA --var RATE_SECRET:local-dev-only --var VISITOR_DAILY_LIMIT:20 --var GLOBAL_DAILY_LIMIT:50",
