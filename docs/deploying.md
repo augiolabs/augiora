@@ -61,9 +61,9 @@ Environment variables: `CLOUDFLARE_ACCOUNT_ID` in both environments. `TURNSTILE_
 To rotate a key, store the new value with `gh secret set NAME --env <preview|production>`, piping the value in so it
 is never printed. Then re-run the deploy, or merge anything to `main`.
 
-**Deploy token permissions** (Cloudflare → My Profile → API Tokens):
-- Account level: Workers Scripts Edit, Workers Routes Edit, D1 Edit, Workers R2 Storage Edit, Workflows Edit, Account Settings Read.
-- Zone level, on `augiora.com` only: Workers Routes Edit and DNS Edit.
+**Deploy token permissions** (Cloudflare → My Profile → API Tokens, token `augiora-github-deploy`):
+- Account level: Workers Scripts Edit (this also covers Workflows), D1 Edit, Workers R2 Storage Edit, Account Settings Read, Workers Tail Read, Workers Observability Edit.
+- Zone level, on `augiora.com` only: Workers Routes Edit, DNS Edit and Zone Read.
 
 Plain vars live in `wrangler.jsonc`: `ROOT_REDIRECT` (where `/` goes, a same-site path), `AGU_MODEL`, `AGU_MAX_RUN_USD`,
 the `*_DAILY_LIMIT`s and `TURNSTILE_SITEKEY`. Cloud environments set no `AGU_SLUG`: one deployment hosts many augios,
@@ -77,7 +77,7 @@ and each augio carries its language and voice in its `augio.json`.
    - `npx wrangler d1 create agu --location weur` and `npx wrangler d1 create agu-preview --location weur`. Copy the printed ids into `wrangler.jsonc`.
    - `npx wrangler r2 bucket create agu-audio --location weur` and `npx wrangler r2 bucket create agu-audio-preview --location weur`.
 3. Redirect `www.augiora.com` with a zone Redirect Rule:
-   - Add a proxied DNS record `www`: AAAA `100::`.
+   - Add a proxied DNS record `www`: A `192.0.2.1` (a discard address; the rule answers before any origin).
    - Add the rule: Rules → Redirect Rules → "Redirect from WWW to root", 301, keeping the path and query.
 4. Create the GitHub environments `preview` and `production`. Limit `production` to the `main` branch, then add the secrets above.
 5. Add the first creator to each database, then publish (next section).
