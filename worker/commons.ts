@@ -34,7 +34,10 @@ async function lookup(titles: string[], fetchFn: typeof fetch): Promise<Map<stri
   });
   let body: unknown;
   try {
-    const res = await fetchFn(`${API}?${q}`, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(8000) });
+    const res = await fetchFn(`${API}?${q}`, {
+      headers: { "user-agent": USER_AGENT },
+      signal: AbortSignal.timeout(8000),
+    });
     if (!res.ok) throw new Error(String(res.status));
     body = await res.json();
   } catch {
@@ -50,7 +53,9 @@ async function lookup(titles: string[], fetchFn: typeof fetch): Promise<Map<stri
   const pages = new Map(body.query.pages.map((p) => [p.title, p]));
   for (const t of titles) {
     // With a single title the one page returned is its answer, whatever form the title came back in.
-    const page = pages.get(renamed.get(t) ?? t) ?? (titles.length === 1 && body.query.pages.length === 1 ? body.query.pages[0] : undefined);
+    const page =
+      pages.get(renamed.get(t) ?? t) ??
+      (titles.length === 1 && body.query.pages.length === 1 ? body.query.pages[0] : undefined);
     const ii = page?.imageinfo?.[0];
     if (!page || page.missing || !ii) {
       out.set(t, { ok: false, reason: "the file was not found on Wikimedia Commons" });
@@ -68,18 +73,27 @@ async function lookup(titles: string[], fetchFn: typeof fetch): Promise<Map<stri
  * one request per 50 photos. The answer for each photo, in order, carries Commons' own licence name so the caller can compare
  * it with what the credit shows. Fails closed: a bad title, an unreachable API, a bad response or a missing file is a refusal.
  */
-export async function checkPhotoLicenses(metas: Pick<PhotoMeta, "title" | "name">[], fetchFn: typeof fetch): Promise<LicenseResult[]> {
+export async function checkPhotoLicenses(
+  metas: Pick<PhotoMeta, "title" | "name">[],
+  fetchFn: typeof fetch,
+): Promise<LicenseResult[]> {
   const results: (LicenseResult | undefined)[] = metas.map((m) =>
     // The title comes from the creator's uploaded JSON, so it may be missing, not a string, or contain the batch separator.
-    typeof m.title !== "string" || !m.title.startsWith("File:") || m.title.includes("|") ? { ok: false, reason: `${JSON.stringify(m.title)} is not a Wikimedia Commons file title` } : undefined,
+    typeof m.title !== "string" || !m.title.startsWith("File:") || m.title.includes("|")
+      ? { ok: false, reason: `${JSON.stringify(m.title)} is not a Wikimedia Commons file title` }
+      : undefined,
   );
   const wanted = [...new Set(metas.filter((_, i) => results[i] === undefined).map((m) => m.title))];
   const answers = new Map<string, LicenseResult>();
-  for (let i = 0; i < wanted.length; i += BATCH) for (const [t, r] of await lookup(wanted.slice(i, i + BATCH), fetchFn)) answers.set(t, r);
+  for (let i = 0; i < wanted.length; i += BATCH)
+    for (const [t, r] of await lookup(wanted.slice(i, i + BATCH), fetchFn)) answers.set(t, r);
   return metas.map((m, i) => results[i] ?? answers.get(m.title) ?? unreachable());
 }
 
 /** One photo: `checkPhotoLicenses` for a single title. */
-export async function checkPhotoLicense(meta: Pick<PhotoMeta, "title" | "name">, fetchFn: typeof fetch): Promise<LicenseResult> {
+export async function checkPhotoLicense(
+  meta: Pick<PhotoMeta, "title" | "name">,
+  fetchFn: typeof fetch,
+): Promise<LicenseResult> {
   return (await checkPhotoLicenses([meta], fetchFn))[0]!;
 }

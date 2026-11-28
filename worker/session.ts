@@ -17,10 +17,15 @@ function secretOf(env: Env): string {
   return s;
 }
 
-const key = (env: Env, usage: "sign" | "verify") => crypto.subtle.importKey("raw", enc.encode(secretOf(env)), { name: "HMAC", hash: "SHA-256" }, false, [usage]);
+const key = (env: Env, usage: "sign" | "verify") =>
+  crypto.subtle.importKey("raw", enc.encode(secretOf(env)), { name: "HMAC", hash: "SHA-256" }, false, [usage]);
 const payload = (augioId: string, sid: string, exp: string) => enc.encode(`${augioId}|${sid}|${exp}`);
 
-const toB64Url = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const toB64Url = (b: ArrayBuffer): string =>
+  btoa(String.fromCharCode(...new Uint8Array(b)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 function fromB64Url(s: string): Uint8Array<ArrayBuffer> | null {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(s)) return null;
   try {
@@ -39,7 +44,12 @@ export async function issueSession(env: Env, augioId: string, now: Date): Promis
 }
 
 /** The session id when the token is genuine, unexpired and for this augio; otherwise null. */
-export async function verifySession(env: Env, augioId: string, token: string, now: Date): Promise<{ sid: string } | null> {
+export async function verifySession(
+  env: Env,
+  augioId: string,
+  token: string,
+  now: Date,
+): Promise<{ sid: string } | null> {
   const p = token.split(".");
   if (p.length !== 4 || p[0] !== "s1") return null;
   const [, sid, exp, sig] = p as [string, string, string, string];
@@ -52,6 +62,8 @@ export async function verifySession(env: Env, augioId: string, token: string, no
 
 /** A short stable label for a reader, per augio: the creator can tell readers apart without ever seeing a session id. */
 export async function sessionLabel(env: Env, augioId: string, sid: string): Promise<string> {
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await key(env, "sign"), enc.encode(`label|${augioId}|${sid}`)));
+  const sig = new Uint8Array(
+    await crypto.subtle.sign("HMAC", await key(env, "sign"), enc.encode(`label|${augioId}|${sid}`)),
+  );
   return Array.from(sig.slice(0, 4), (b) => b.toString(16).padStart(2, "0")).join("");
 }

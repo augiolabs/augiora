@@ -1,6 +1,27 @@
-import { CLIP_BOX, MAX_ZOOM, MIN_PHONE_TEXT_PX, baseCamera, keyCamera, maxLegibleRectWidth, paneRects, phoneTextPx, resolveCameraRect, type ClipLibrary } from "./clip";
+import {
+  CLIP_BOX,
+  MAX_ZOOM,
+  MIN_PHONE_TEXT_PX,
+  baseCamera,
+  keyCamera,
+  maxLegibleRectWidth,
+  paneRects,
+  phoneTextPx,
+  resolveCameraRect,
+  type ClipLibrary,
+} from "./clip";
 import { narrationMarkers, parseNarration } from "./narration";
-import { CREDIT_BAND, CREDIT_MAX_LINES, MAX_PHOTO_MOVE, creditLine, estimateCreditWidth, licenseVerdict, photoBox, wrapWords, type PhotoLibrary } from "./photo";
+import {
+  CREDIT_BAND,
+  CREDIT_MAX_LINES,
+  MAX_PHOTO_MOVE,
+  creditLine,
+  estimateCreditWidth,
+  licenseVerdict,
+  photoBox,
+  wrapWords,
+  type PhotoLibrary,
+} from "./photo";
 import { lintNarration } from "./style";
 import { CODE_LINE_HEIGHT, type AuthoredPart, type ValidationResult } from "./types";
 
@@ -108,21 +129,27 @@ function timing(c: Ctx, m: Markers, o: Obj, path: string, scene: SceneTimes) {
   m.check(c, o, "until", path, false, true);
   // compilePart resolves at/until to marker offsets and rejects an `until` before `at` only after the paid voice call;
   // the offsets it will compare are already known here, so catch the draft statically.
-  const resolve = (name: string): number | undefined => (name === "s" ? scene.start : name === "end" ? scene.end : m.offsets[name]);
+  const resolve = (name: string): number | undefined =>
+    name === "s" ? scene.start : name === "end" ? scene.end : m.offsets[name];
   if (typeof o.at !== "string") return;
   const at = resolve(o.at);
   if (at === undefined) return;
   const until = o.until === undefined ? scene.end : typeof o.until === "string" ? resolve(o.until) : undefined;
   if (until === undefined || until >= at) return;
   const what = o.until === undefined ? "the scene end" : `until ${JSON.stringify(o.until)}`;
-  c.err(o.until === undefined ? `${path}.at` : `${path}.until`, `${what} resolves before at ${JSON.stringify(o.at)} in the narration; pick an earlier at, a later until, or move the element to a later scene`);
+  c.err(
+    o.until === undefined ? `${path}.at` : `${path}.until`,
+    `${what} resolves before at ${JSON.stringify(o.at)} in the narration; pick an earlier at, a later until, or move the element to a later scene`,
+  );
 }
 
 function elementExtent(c: Ctx, o: Obj, path: string, x: number | undefined, y: number | undefined) {
   const w = o.w;
   const h = o.h;
-  if (x !== undefined && typeof w === "number" && x + w > SAFE.x1) c.err(`${path}.w`, `x + w = ${x + w} exceeds ${SAFE.x1}`);
-  if (y !== undefined && typeof h === "number" && y + h > SAFE.y1) c.err(`${path}.h`, `y + h = ${y + h} exceeds ${SAFE.y1}`);
+  if (x !== undefined && typeof w === "number" && x + w > SAFE.x1)
+    c.err(`${path}.w`, `x + w = ${x + w} exceeds ${SAFE.x1}`);
+  if (y !== undefined && typeof h === "number" && y + h > SAFE.y1)
+    c.err(`${path}.h`, `y + h = ${y + h} exceeds ${SAFE.y1}`);
 }
 
 function xy(c: Ctx, o: Obj, path: string) {
@@ -132,7 +159,8 @@ function xy(c: Ctx, o: Obj, path: string) {
 }
 
 function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | undefined) {
-  if (!clips) return c.err(path, "clip elements need the agu's recordings in content/<slug>/clips; follow-ups cannot use them");
+  if (!clips)
+    return c.err(path, "clip elements need the agu's recordings in content/<slug>/clips; follow-ups cannot use them");
   const layout = v.layout;
   if (layout !== "single" && layout !== "stacked") c.err(`${path}.layout`, 'must be "single" or "stacked"');
   const want = layout === "stacked" ? 2 : 1;
@@ -144,10 +172,19 @@ function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | und
   const w = c.num(v, "w", path, 200, SAFE.x1 - SAFE.x0, false) ?? CLIP_BOX.w;
   const h = c.num(v, "h", path, 200, SAFE.y1 - SAFE.y0, false) ?? CLIP_BOX.y + CLIP_BOX.h - band - y;
   // An omitted h skips the 200..1500 bound, so a frame placed low can default to a height too small or negative.
-  if (h < 200) c.err(`${path}.h`, `the default height from y ${y} is ${h}, below the 200 minimum; set h explicitly or move the frame up`);
+  if (h < 200)
+    c.err(
+      `${path}.h`,
+      `the default height from y ${y} is ${h}, below the 200 minimum; set h explicitly or move the frame up`,
+    );
   if (x + w > SAFE.x1) c.err(`${path}.w`, `x + w = ${x + w} exceeds ${SAFE.x1}`);
-  if (y + h + band > SAFE.y1) c.err(`${path}.h`, web ? `y + h + the credit band = ${y + h + band} exceeds ${SAFE.y1}` : `y + h = ${y + h} exceeds ${SAFE.y1}`);
-  if (!Array.isArray(v.panes) || v.panes.length !== want) return c.err(`${path}.panes`, `${String(layout)} layout needs exactly ${want} pane(s)`);
+  if (y + h + band > SAFE.y1)
+    c.err(
+      `${path}.h`,
+      web ? `y + h + the credit band = ${y + h + band} exceeds ${SAFE.y1}` : `y + h = ${y + h} exceeds ${SAFE.y1}`,
+    );
+  if (!Array.isArray(v.panes) || v.panes.length !== want)
+    return c.err(`${path}.panes`, `${String(layout)} layout needs exactly ${want} pane(s)`);
   const known = Object.keys(clips).join(", ") || "none";
   v.panes.forEach((p, i) => {
     const pp = `${path}.panes[${i}]`;
@@ -155,12 +192,14 @@ function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | und
     c.known(p, pp, ["src", "from", "speed", "camera"]);
     const src = c.str(p, "src", pp);
     const meta = src === undefined ? undefined : clips[src];
-    if (src !== undefined && !meta) c.err(`${pp}.src`, `no recording ${JSON.stringify(src)} in content/<slug>/clips; known: ${known}`);
+    if (src !== undefined && !meta)
+      c.err(`${pp}.src`, `no recording ${JSON.stringify(src)} in content/<slug>/clips; known: ${known}`);
     c.num(p, "from", pp, 0, meta ? meta.duration : Infinity, false);
     c.num(p, "speed", pp, 0.25, 4, false);
     if (p.camera === undefined) return;
     if (!Array.isArray(p.camera)) return c.err(`${pp}.camera`, "must be an array");
-    if (p.camera.length > MAX_CAMERA_KEYS) c.err(`${pp}.camera`, `${p.camera.length} camera keyframes, at most ${MAX_CAMERA_KEYS}`);
+    if (p.camera.length > MAX_CAMERA_KEYS)
+      c.err(`${pp}.camera`, `${p.camera.length} camera keyframes, at most ${MAX_CAMERA_KEYS}`);
     p.camera.forEach((k, j) => {
       const kp = `${pp}.camera[${j}]`;
       if (!isObj(k)) return c.err(kp, "must be an object");
@@ -170,13 +209,21 @@ function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | und
       c.num(k, "pad", kp, 0, 2000, false);
       const r = k.rect;
       if (typeof r === "string" && r.startsWith("event:")) {
-        const res = meta ? resolveCameraRect({ rect: r as `event:${string}`, pad: typeof k.pad === "number" ? k.pad : undefined }, meta) : undefined;
+        const res = meta
+          ? resolveCameraRect(
+              { rect: r as `event:${string}`, pad: typeof k.pad === "number" ? k.pad : undefined },
+              meta,
+            )
+          : undefined;
         if (res && "error" in res) c.err(`${kp}.rect`, res.error);
         return;
       }
       if (k.pad !== undefined) c.err(`${kp}.pad`, 'only applies to rect "event:<label>"');
       if (!Array.isArray(r) || r.length !== 4 || r.some((n) => typeof n !== "number" || !Number.isFinite(n))) {
-        return c.err(`${kp}.rect`, 'must be [x, y, w, h] numbers in clip pixels, or "event:<label>" of a record-web event');
+        return c.err(
+          `${kp}.rect`,
+          'must be [x, y, w, h] numbers in clip pixels, or "event:<label>" of a record-web event',
+        );
       }
       const [rx, ry, rw, rh] = r as number[] as [number, number, number, number];
       if (rw <= 0 || rh <= 0) return c.err(`${kp}.rect`, "w and h must be positive");
@@ -191,29 +238,46 @@ function photo(c: Ctx, m: Markers, v: Obj, path: string, photos: PhotoLibrary | 
   if (!photos) return c.err(path, "photo elements need the agu's photo library in content/<slug>/photos");
   const src = c.str(v, "src", path);
   const meta = src === undefined ? undefined : photos[src];
-  if (src !== undefined && !meta) c.err(`${path}.src`, `no photo ${JSON.stringify(src)} in the agu's library; known: ${Object.keys(photos).join(", ") || "none"}`);
+  if (src !== undefined && !meta)
+    c.err(
+      `${path}.src`,
+      `no photo ${JSON.stringify(src)} in the agu's library; known: ${Object.keys(photos).join(", ") || "none"}`,
+    );
   const x = c.num(v, "x", path, SAFE.x0, SAFE.x1, false);
   const y = c.num(v, "y", path, SAFE.y0, SAFE.y1, false);
   const w = c.num(v, "w", path, 200, SAFE.x1 - SAFE.x0, false);
   const h = c.num(v, "h", path, 150, SAFE.y1 - SAFE.y0 - CREDIT_BAND, false);
   if (meta) {
     const lic = licenseVerdict(meta.credit?.license);
-    if (!lic.ok) c.err(`${path}.src`, `photo ${src}: ${lic.reason}; only CC0, public domain, CC BY and CC BY-SA photos may be shown`);
+    if (!lic.ok)
+      c.err(
+        `${path}.src`,
+        `photo ${src}: ${lic.reason}; only CC0, public domain, CC BY and CC BY-SA photos may be shown`,
+      );
     if (!meta.credit?.author?.trim()) c.err(`${path}.src`, `photo ${src} has no author to credit; fix its JSON`);
-    if (!/^https?:\/\//.test(meta.credit?.sourceUrl ?? "")) c.err(`${path}.src`, `photo ${src} has no source page URL to credit; fix its JSON`);
+    if (!/^https?:\/\//.test(meta.credit?.sourceUrl ?? ""))
+      c.err(`${path}.src`, `photo ${src} has no source page URL to credit; fix its JSON`);
     const box = photoBox({ x, y, w, h }, meta);
     if (box.x + box.w > SAFE.x1) c.err(`${path}.w`, `the frame ends at x ${box.x + box.w}, past ${SAFE.x1}`);
     if (box.y + box.h + CREDIT_BAND > SAFE.y1) {
-      c.err(`${path}.h`, `the frame ends at y ${box.y + box.h} and its credit line needs ${CREDIT_BAND} px below it, past ${SAFE.y1}`);
+      c.err(
+        `${path}.h`,
+        `the frame ends at y ${box.y + box.h} and its credit line needs ${CREDIT_BAND} px below it, past ${SAFE.y1}`,
+      );
     }
     if (meta.credit?.author) {
       const lines = wrapWords(creditLine(meta.credit), box.w, estimateCreditWidth).length;
-      if (lines > CREDIT_MAX_LINES) c.err(`${path}.w`, `the credit line needs ${lines} lines at frame width ${box.w}, at most ${CREDIT_MAX_LINES}; widen the frame`);
+      if (lines > CREDIT_MAX_LINES)
+        c.err(
+          `${path}.w`,
+          `the credit line needs ${lines} lines at frame width ${box.w}, at most ${CREDIT_MAX_LINES}; widen the frame`,
+        );
     }
   }
   if (v.camera === undefined) return;
   if (!Array.isArray(v.camera)) return c.err(`${path}.camera`, "must be an array");
-  if (v.camera.length > MAX_CAMERA_KEYS) c.err(`${path}.camera`, `${v.camera.length} camera keyframes, at most ${MAX_CAMERA_KEYS}`);
+  if (v.camera.length > MAX_CAMERA_KEYS)
+    c.err(`${path}.camera`, `${v.camera.length} camera keyframes, at most ${MAX_CAMERA_KEYS}`);
   v.camera.forEach((k, j) => {
     const kp = `${path}.camera[${j}]`;
     if (!isObj(k)) return c.err(kp, "must be an object");
@@ -247,11 +311,16 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       const size = c.num(v, "size", path, MIN_TEXT_SIZE, 200);
       const maxWidth = c.num(v, "maxWidth", path, 1, SAFE.x1 - SAFE.x0, false);
       c.color(v, path);
-      if (v.align !== undefined && !ALIGNS.includes(v.align as string)) c.err(`${path}.align`, `must be one of ${ALIGNS.join(", ")}`);
+      if (v.align !== undefined && !ALIGNS.includes(v.align as string))
+        c.err(`${path}.align`, `must be one of ${ALIGNS.join(", ")}`);
       if (text !== undefined && size !== undefined && x !== undefined) {
         const limit = maxWidth ?? SAFE.x1 - x;
         const est = 0.5 * size * text.length;
-        if (est > limit) c.err(`${path}.text`, `estimated width ${est} exceeds ${limit}; shorten it, reduce size or set a larger maxWidth`);
+        if (est > limit)
+          c.err(
+            `${path}.text`,
+            `estimated width ${est} exceeds ${limit}; shorten it, reduce size or set a larger maxWidth`,
+          );
       }
       return;
     }
@@ -305,11 +374,15 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
         c.err(`${path}.lines`, "needs at least 1 line");
       } else {
         if (y !== undefined && y + lines.length * CODE_LINE_HEIGHT > SAFE.y1) {
-          c.err(`${path}.lines`, `${lines.length} lines of ${CODE_LINE_HEIGHT}px from y ${y} end at ${y + lines.length * CODE_LINE_HEIGHT}, below ${SAFE.y1}`);
+          c.err(
+            `${path}.lines`,
+            `${lines.length} lines of ${CODE_LINE_HEIGHT}px from y ${y} end at ${y + lines.length * CODE_LINE_HEIGHT}, below ${SAFE.y1}`,
+          );
         }
         lines.forEach((l, i) => {
           if (typeof l !== "string") c.err(`${path}.lines[${i}]`, "must be a string");
-          else if (l.length > MAX_CODE_LINE) c.err(`${path}.lines[${i}]`, `${l.length} characters, at most ${MAX_CODE_LINE}`);
+          else if (l.length > MAX_CODE_LINE)
+            c.err(`${path}.lines[${i}]`, `${l.length} characters, at most ${MAX_CODE_LINE}`);
         });
       }
       if (v.highlight !== undefined) {
@@ -338,7 +411,10 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       return photo(c, m, v, path, opts.photos);
     }
     default:
-      c.err(`${path}.type`, `unknown element type ${JSON.stringify(t)}; use text, box, pill, arrow, code, clip or photo`);
+      c.err(
+        `${path}.type`,
+        `unknown element type ${JSON.stringify(t)}; use text, box, pill, arrow, code, clip or photo`,
+      );
   }
 }
 
@@ -349,7 +425,8 @@ function followup(c: Ctx, v: unknown) {
   c.str(v, "question", p);
   const research = c.bool(v, "research", p, true);
   if (!Array.isArray(v.sources)) return c.err(`${p}.sources`, "must be an array");
-  if (research === true && v.sources.length === 0) c.err(`${p}.sources`, "research is true, so at least one source is required");
+  if (research === true && v.sources.length === 0)
+    c.err(`${p}.sources`, "research is true, so at least one source is required");
   v.sources.forEach((s, i) => {
     const sp = `${p}.sources[${i}]`;
     if (!isObj(s)) return c.err(sp, "must be an object");
@@ -416,13 +493,17 @@ export function validatePart(input: unknown, opts: ValidateOptions = {}): Valida
       // compilePart rejects a scene whose marker comes before the previous scene's; catch it here, statically.
       if (at !== undefined && start !== undefined) {
         if (prev && start < prev.off) {
-          c.err(`${sp}.at`, `marker [${at}] comes before scene ${i - 1}'s marker [${prev.at}] in the narration; scenes must follow narration order`);
+          c.err(
+            `${sp}.at`,
+            `marker [${at}] comes before scene ${i - 1}'s marker [${prev.at}] in the narration; scenes must follow narration order`,
+          );
         }
         prev = { at, off: start };
       }
       // Compile's scene end: the next scene's marker, or the end of the audio for the last scene.
       const next = scenes[i + 1];
-      const end = next === undefined ? Infinity : isObj(next) && typeof next.at === "string" ? markers[next.at] : undefined;
+      const end =
+        next === undefined ? Infinity : isObj(next) && typeof next.at === "string" ? markers[next.at] : undefined;
       if (!Array.isArray(s.elements)) return c.err(`${sp}.elements`, "must be an array");
       total += s.elements.length;
       s.elements.forEach((e, j) => element(c, m, e, `${sp}.elements[${j}]`, opts, { start, end }));
@@ -456,7 +537,12 @@ export function clipLegibility(part: AuthoredPart, clips: ClipLibrary): PaneLegi
         });
         if (!keys.some((key) => key.at === e.at || key.at === "s")) cams.push(baseCamera(meta, panel));
         const minPx = Math.min(...cams.map((cam) => phoneTextPx(meta.fontPx!, cam)));
-        out.push({ path: `scenes[${i}].elements[${j}].panes[${k}]`, src: p.src, minPx: Math.round(minPx * 10) / 10, maxRectWidth: maxLegibleRectWidth(meta.fontPx, panel) });
+        out.push({
+          path: `scenes[${i}].elements[${j}].panes[${k}]`,
+          src: p.src,
+          minPx: Math.round(minPx * 10) / 10,
+          maxRectWidth: maxLegibleRectWidth(meta.fontPx, panel),
+        });
       });
     }),
   );
@@ -466,14 +552,19 @@ export function clipLegibility(part: AuthoredPart, clips: ClipLibrary): PaneLegi
 /** Warnings, not errors: terminal text under MIN_PHONE_TEXT_PX, or a terminal recording without `fontPx`. */
 export function clipWarnings(part: AuthoredPart, clips: ClipLibrary): string[] {
   const out: string[] = [];
-  const used = new Set(part.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((p) => p.src) : []))));
+  const used = new Set(
+    part.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((p) => p.src) : []))),
+  );
   for (const src of used) {
     const meta = clips[src];
-    if (meta?.kind === "terminal" && !meta.fontPx) out.push(`clip ${src}: terminal recording without fontPx, so legibility is unchecked; re-import with --font-px`);
+    if (meta?.kind === "terminal" && !meta.fontPx)
+      out.push(`clip ${src}: terminal recording without fontPx, so legibility is unchecked; re-import with --font-px`);
   }
   for (const l of clipLegibility(part, clips)) {
     if (l.minPx < MIN_PHONE_TEXT_PX) {
-      out.push(`${l.path} (${l.src}): terminal text is ${l.minPx} px tall on a 390 px phone, under ${MIN_PHONE_TEXT_PX}; frame a rect at most ${l.maxRectWidth} px wide, or give the terminal its own scene instead of stacking`);
+      out.push(
+        `${l.path} (${l.src}): terminal text is ${l.minPx} px tall on a 390 px phone, under ${MIN_PHONE_TEXT_PX}; frame a rect at most ${l.maxRectWidth} px wide, or give the terminal its own scene instead of stacking`,
+      );
     }
   }
   return out;

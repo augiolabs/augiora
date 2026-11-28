@@ -2,7 +2,12 @@
  * Serves an R2 object, with byte ranges (iOS Safari will not play audio or video without them). `headers` are merged over
  * the defaults; the content type comes from the caller's `content-type` or else the object's stored one.
  */
-export async function serveObject(req: Request, bucket: R2Bucket, key: string, headers: Record<string, string> = {}): Promise<Response> {
+export async function serveObject(
+  req: Request,
+  bucket: R2Bucket,
+  key: string,
+  headers: Record<string, string> = {},
+): Promise<Response> {
   const head = await bucket.head(key);
   if (!head) return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
   const total = head.size;
@@ -16,7 +21,8 @@ export async function serveObject(req: Request, bucket: R2Bucket, key: string, h
     } else {
       start = Math.max(total - Number(range[2]), 0);
     }
-    if (start > end || start >= total) return new Response(null, { status: 416, headers: { "content-range": `bytes */${total}` } });
+    if (start > end || start >= total)
+      return new Response(null, { status: 416, headers: { "content-range": `bytes */${total}` } });
   }
   const partial = start !== 0 || end !== total - 1;
   const obj = await bucket.get(key, partial ? { range: { offset: start, length: end - start + 1 } } : undefined);

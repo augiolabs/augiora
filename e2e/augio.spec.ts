@@ -15,13 +15,17 @@ const sessionToken = (): string => `s1.sid.${Math.floor(Date.now() / 1000) + 30 
 type AskCall = { url: string; method: string; headers: Record<string, string> };
 
 /** The augio API for /fuszti/stand-in: the document, the feed, the session mint and the ask endpoint. */
-async function mockAugio(page: Page): Promise<{ sessions: string[]; sessionReqs: Record<string, string>[]; asks: AskCall[] }> {
+async function mockAugio(
+  page: Page,
+): Promise<{ sessions: string[]; sessionReqs: Record<string, string>[]; asks: AskCall[] }> {
   const parts = feed().parts;
   const sessions: string[] = [];
   const sessionReqs: Record<string, string>[] = [];
   const asks: AskCall[] = [];
   await page.route("**/api/a/fuszti/stand-in", (route) =>
-    route.fulfill({ json: { config: { title: "Stand-in", language: "en", version: 1, creator: "Fuszti" }, parts, photos: {} } }),
+    route.fulfill({
+      json: { config: { title: "Stand-in", language: "en", version: 1, creator: "Fuszti" }, parts, photos: {} },
+    }),
   );
   await page.route("**/api/a/fuszti/stand-in/feed", (route) => route.fulfill({ json: { parts } }));
   await page.route("**/api/a/fuszti/stand-in/session", (route) => {
@@ -100,11 +104,21 @@ test("/ stays the legacy page: /api/feed loads it and no /api/a/ request is ever
 
 test("an augio page does not poll while idle, and loads its answer once the question is done", async ({ page }) => {
   const main = feed().parts;
-  const answer = { ...main[0]!, n: main.length + 1, kind: "followup", title: "Answer to the question", followup: { question: "Why?", research: false, sources: [] } };
+  const answer = {
+    ...main[0]!,
+    n: main.length + 1,
+    kind: "followup",
+    title: "Answer to the question",
+    followup: { question: "Why?", research: false, sources: [] },
+  };
   let answered = false;
   let feedLoads = 0;
   await page.route("**/api/config", (route) => route.fulfill({ json: { turnstileSiteKey: "" } }));
-  await page.route("**/api/a/fuszti/stand-in", (route) => route.fulfill({ json: { config: { title: "Stand-in", language: "en", version: 1, creator: "Fuszti" }, parts: main, photos: {} } }));
+  await page.route("**/api/a/fuszti/stand-in", (route) =>
+    route.fulfill({
+      json: { config: { title: "Stand-in", language: "en", version: 1, creator: "Fuszti" }, parts: main, photos: {} },
+    }),
+  );
   await page.route("**/api/a/fuszti/stand-in/feed", (route) => {
     feedLoads++;
     return route.fulfill({ json: { parts: answered ? [...main, answer] : main } });

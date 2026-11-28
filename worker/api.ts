@@ -20,7 +20,10 @@ export async function handle(req: Request, env: Env, deps: ApiDeps = {}): Promis
   if (req.method === "GET" && path === "/api/config") {
     // A QA-pass request gets no site key, so the player shows no widget (like local dev); it is never cached.
     if (qaPass(req, env)) return json({ turnstileSiteKey: "" }, 200, { "cache-control": "no-store", vary: "x-agu-qa" });
-    return json({ turnstileSiteKey: env.TURNSTILE_SITEKEY ?? "" }, 200, { "cache-control": "public, max-age=300", vary: "x-agu-qa" });
+    return json({ turnstileSiteKey: env.TURNSTILE_SITEKEY ?? "" }, 200, {
+      "cache-control": "public, max-age=300",
+      vary: "x-agu-qa",
+    });
   }
   if (req.method === "POST" && path === "/api/ask") return ask(req, env, deps);
   const status = /^\/api\/ask\/([\w-]{1,64})$/.exec(path);
@@ -50,7 +53,8 @@ async function askStatus(env: Env, id: string): Promise<Response> {
   });
 }
 
-const serveAudio = (req: Request, env: Env, name: string): Promise<Response> => serveObject(req, env.AUDIO, `followups/${name}`);
+const serveAudio = (req: Request, env: Env, name: string): Promise<Response> =>
+  serveObject(req, env.AUDIO, `followups/${name}`);
 
 async function ask(req: Request, env: Env, deps: ApiDeps): Promise<Response> {
   // The question path runs with fakes, or with a real voice configured.
@@ -94,14 +98,21 @@ async function ask(req: Request, env: Env, deps: ApiDeps): Promise<Response> {
   try {
     if (audio) {
       const stt = deps.stt ?? providers.stt;
-      text = validText(await stt.transcribe(audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength) as ArrayBuffer, req.headers.get("content-type") ?? ""));
+      text = validText(
+        await stt.transcribe(
+          audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength) as ArrayBuffer,
+          req.headers.get("content-type") ?? "",
+        ),
+      );
       if (text === null) {
         await release(env.DB, day, visitor);
         return json({ error: "bad_text" }, 400);
       }
     }
     const id = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO questions (id, text, part, second) VALUES (?, ?, ?, ?)").bind(id, text, ctx.part, ctx.second).run();
+    await env.DB.prepare("INSERT INTO questions (id, text, part, second) VALUES (?, ?, ?, ?)")
+      .bind(id, text, ctx.part, ctx.second)
+      .run();
     try {
       await env.WORKFLOW.create({ id, params: { id } });
     } catch (e) {

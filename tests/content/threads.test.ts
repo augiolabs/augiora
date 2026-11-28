@@ -3,7 +3,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadClips } from "../../scripts/clip";
 import { loadPhotos } from "../../scripts/photo";
-import { PART_SECONDS, checkThread, contentPaths, estimateSeconds, groundingSources, threadSlugs } from "../../scripts/thread-check";
+import {
+  PART_SECONDS,
+  checkThread,
+  contentPaths,
+  estimateSeconds,
+  groundingSources,
+  threadSlugs,
+} from "../../scripts/thread-check";
 import { narrationMarkers, narrationTags } from "../../src/scene/narration";
 import type { AuthoredPart } from "../../src/scene/types";
 
@@ -22,7 +29,10 @@ describe.each(slugs)("content/%s", (slug) => {
   const thread = raw as AuthoredPart[];
 
   it("passes validatePart, lintNarration, 30-60 s per part and grounding in its sources", () => {
-    expect(checkThread(raw, sources, { clips: loadClips(paths.clips).clips, photos: loadPhotos(paths.photos).photos }).errors).toEqual([]);
+    expect(
+      checkThread(raw, sources, { clips: loadClips(paths.clips).clips, photos: loadPhotos(paths.photos).photos })
+        .errors,
+    ).toEqual([]);
   });
 
   // The platform has no cap on parts; a blog post is 2 to 6, and the codebase tour is deliberately 10.

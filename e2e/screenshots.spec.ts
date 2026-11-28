@@ -8,10 +8,14 @@ mkdirSync(".superpowers/shots", { recursive: true });
 async function busiestSecond(page: import("@playwright/test").Page, i: number): Promise<number> {
   return page.evaluate((i) => {
     const p = window.__agu.parts()[i]!;
-    let best = 0, bestCount = -1;
+    let best = 0,
+      bestCount = -1;
     for (let t = 1; t < p.durationSec - 0.5; t += 0.25) {
       const n = p.elements.filter((e) => t >= e.t0 + 0.3 && t < e.t1 - 0.3).length;
-      if (n > bestCount) { bestCount = n; best = t; }
+      if (n > bestCount) {
+        bestCount = n;
+        best = t;
+      }
     }
     return best;
   }, i);

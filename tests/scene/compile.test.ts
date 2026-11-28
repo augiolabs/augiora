@@ -82,7 +82,15 @@ describe("compilePart", () => {
         {
           at: "one",
           elements: [
-            { type: "code", x: 100, y: 200, w: 500, at: "s", lines: ["a", "b"], highlight: [{ at: "two", from: 0, to: 1 }] },
+            {
+              type: "code",
+              x: 100,
+              y: 200,
+              w: 500,
+              at: "s",
+              lines: ["a", "b"],
+              highlight: [{ at: "two", from: 0, to: 1 }],
+            },
           ],
         },
       ],
@@ -106,7 +114,9 @@ describe("compilePart", () => {
       },
     };
     const p = part({
-      scenes: [{ at: "one", elements: [{ type: "pill", x: 100, y: 200, text: "a", color: "ink", at: "s", until: "end" }] }],
+      scenes: [
+        { at: "one", elements: [{ type: "pill", x: 100, y: 200, text: "a", color: "ink", at: "s", until: "end" }] },
+      ],
     });
     const { timed } = await compilePart(p, tts, 1, "u");
     expect(timed.elements[0]!.t1).toBe(timed.durationSec);
@@ -114,13 +124,20 @@ describe("compilePart", () => {
 
   it("throws when until resolves before at", async () => {
     const p = part({
-      scenes: [{ at: "one", elements: [{ type: "pill", x: 100, y: 200, text: "a", color: "ink", at: "two", until: "one" }] }],
+      scenes: [
+        { at: "one", elements: [{ type: "pill", x: 100, y: 200, text: "a", color: "ink", at: "two", until: "one" }] },
+      ],
     });
     await expect(compilePart(p, new FakeTts(), 1, "u")).rejects.toThrow(/until.*before/);
   });
 
   it("throws when scenes are out of narration order", async () => {
-    const p = part({ scenes: [{ at: "two", elements: [] }, { at: "one", elements: [] }] });
+    const p = part({
+      scenes: [
+        { at: "two", elements: [] },
+        { at: "one", elements: [] },
+      ],
+    });
     await expect(compilePart(p, new FakeTts(), 1, "u")).rejects.toThrow(/narration order/);
   });
 

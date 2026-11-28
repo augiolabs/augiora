@@ -10,9 +10,17 @@ const notFound = () => Response.json({ error: "not_found" }, { status: 404, head
  * are answered; the content type comes from the extension (never what the uploader said) and the response is sandboxed,
  * so a hostile file cannot run as part of this site. An older version stays served while the augio is live.
  */
-export async function serveMedia(req: Request, env: Env, handle: string, slug: string, version: number, path: string): Promise<Response> {
+export async function serveMedia(
+  req: Request,
+  env: Env,
+  handle: string,
+  slug: string,
+  version: number,
+  path: string,
+): Promise<Response> {
   const type = contentTypeFor(path);
-  if (safeFilePath(path) === null || !isServed(path) || type === null || !Number.isInteger(version) || version < 1) return notFound();
+  if (safeFilePath(path) === null || !isServed(path) || type === null || !Number.isInteger(version) || version < 1)
+    return notFound();
   const row = await env.DB.prepare(
     `SELECT a.creator_id FROM augios a
      JOIN creators c ON c.id = a.creator_id

@@ -4,7 +4,10 @@ export type Tick = { t: number; stop: "pause" | "end" | null };
 export class PauseClock {
   private passed: boolean[];
 
-  constructor(private pauses: number[], private duration: number) {
+  constructor(
+    private pauses: number[],
+    private duration: number,
+  ) {
     this.passed = pauses.map(() => false);
   }
 

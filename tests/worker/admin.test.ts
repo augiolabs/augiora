@@ -12,7 +12,13 @@ const bearer = (token: string) => new Request("https://x.test/", { headers: { au
 
 describe("buildCreatorAdd", () => {
   test("SQL that creates the creator and a token authenticate accepts", async () => {
-    const { sql, token } = buildCreatorAdd({ handle: "fuszti", name: "Fuszti", scopes: ["read", "publish"], days: 365, now: NOW });
+    const { sql, token } = buildCreatorAdd({
+      handle: "fuszti",
+      name: "Fuszti",
+      scopes: ["read", "publish"],
+      days: 365,
+      now: NOW,
+    });
     const db = makeD1();
     db.raw.exec(sql);
     const p = await authenticate(bearer(token), db, NOW);
@@ -35,10 +41,18 @@ describe("buildCreatorAdd", () => {
   });
 
   test("a quote in the name cannot break out of the SQL", () => {
-    const { sql } = buildCreatorAdd({ handle: "fuszti", name: "O'Brien'); DROP TABLE creators;--", scopes: ["read"], days: 1, now: NOW });
+    const { sql } = buildCreatorAdd({
+      handle: "fuszti",
+      name: "O'Brien'); DROP TABLE creators;--",
+      scopes: ["read"],
+      days: 1,
+      now: NOW,
+    });
     const db = makeD1();
     db.raw.exec(sql);
-    expect((db.raw.prepare("SELECT name FROM creators").get() as { name: string }).name).toBe("O'Brien'); DROP TABLE creators;--");
+    expect((db.raw.prepare("SELECT name FROM creators").get() as { name: string }).name).toBe(
+      "O'Brien'); DROP TABLE creators;--",
+    );
   });
 
   test("a handle validHandle refuses, an unknown scope, a bad day count or an empty name throw", () => {
@@ -104,7 +118,11 @@ describe("main", () => {
     const dir = mkdtempSync(join(tmpdir(), "admin-"));
     const run = vi.fn();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await main(dir, ["creator", "add", "--handle", "fuszti", "--name", "Fuszti", "--env", "preview", "--save", ".env.augio"], run);
+    await main(
+      dir,
+      ["creator", "add", "--handle", "fuszti", "--name", "Fuszti", "--env", "preview", "--save", ".env.augio"],
+      run,
+    );
     const file = readFileSync(join(dir, ".env.augio"), "utf8");
     const token = /^AUGIO_TOKEN=(augio_[0-9a-f]{16}_[0-9a-f]{64})$/m.exec(file)?.[1];
     expect(token).toBeTruthy();
@@ -121,7 +139,11 @@ describe("main", () => {
     const run = vi.fn();
     vi.spyOn(console, "log").mockImplementation(() => {});
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    await main(dir, ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview", "--save", ".env.augio"], run);
+    await main(
+      dir,
+      ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview", "--save", ".env.augio"],
+      run,
+    );
     expect(run).not.toHaveBeenCalled();
     expect(readFileSync(join(dir, ".env.augio"), "utf8")).toBe("AUGIO_TOKEN=augio_keepme\n");
     expect(err).toHaveBeenCalled();
@@ -134,7 +156,11 @@ describe("main", () => {
     });
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await main(dir, ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview", "--save", ".env.augio"], run);
+    await main(
+      dir,
+      ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview", "--save", ".env.augio"],
+      run,
+    );
     expect(() => readFileSync(join(dir, ".env.augio"), "utf8")).toThrow();
   });
 });

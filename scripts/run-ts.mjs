@@ -6,7 +6,13 @@ import { repoRoot } from "./repo-root.mjs";
 const [script, ...args] = process.argv.slice(2);
 if (!script) throw new Error("usage: node scripts/run-ts.mjs scripts/<name>.ts [args]");
 const root = repoRoot(import.meta.url);
-const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true }, logLevel: "error" });
+const server = await createServer({
+  root,
+  configFile: false,
+  appType: "custom",
+  server: { middlewareMode: true },
+  logLevel: "error",
+});
 try {
   const mod = await server.ssrLoadModule(`/${script.replace(/^\.?\//, "")}`);
   await mod.main(root, args);

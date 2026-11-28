@@ -61,7 +61,8 @@ function attachPunctuation(words: Word[]): Word[] {
   const out: Word[] = [];
   for (const w of words) {
     const prev = out[out.length - 1];
-    if (prev && !/[\p{L}\p{N}]/u.test(w.text)) out[out.length - 1] = { ...prev, text: prev.text + w.text, t1: Math.max(prev.t1, w.t1) };
+    if (prev && !/[\p{L}\p{N}]/u.test(w.text))
+      out[out.length - 1] = { ...prev, text: prev.text + w.text, t1: Math.max(prev.t1, w.t1) };
     else out.push(w);
   }
   return out;
@@ -113,7 +114,10 @@ export function captionAt(part: TimedPart, t: number): { phrase: Phrase; active:
   const phrase = phrasesOfPart(part).find((p) => t >= p.t0 && t < p.until);
   if (!phrase) return null;
   let active = -1;
-  if (t < phrase.t1) phrase.words.forEach((w, i) => { if (w.t0 <= t) active = i; });
+  if (t < phrase.t1)
+    phrase.words.forEach((w, i) => {
+      if (w.t0 <= t) active = i;
+    });
   return { phrase, active };
 }
 
@@ -139,8 +143,14 @@ export function captionOps(part: TimedPart, t: number, measure: TextMeasurer): D
     let before = "";
     line.forEach((w) => {
       ops.push({
-        type: "text", x: x0 + measure(before, font, 0), y, text: w.text, font, align: "left",
-        color: k === c.active ? THEME.emphasis : THEME.ink, opacity: 1,
+        type: "text",
+        x: x0 + measure(before, font, 0),
+        y,
+        text: w.text,
+        font,
+        align: "left",
+        color: k === c.active ? THEME.emphasis : THEME.ink,
+        opacity: 1,
       });
       before += `${w.text} `;
       k++;

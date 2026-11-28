@@ -7,7 +7,8 @@ import { makeWav } from "../../src/tts/wav";
 const tone = (sec: number): Uint8Array => {
   const pcm = new Uint8Array(24_000 * 2 * sec);
   const dv = new DataView(pcm.buffer);
-  for (let i = 0; i < 24_000 * sec; i++) dv.setInt16(i * 2, Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / 24_000)), true);
+  for (let i = 0; i < 24_000 * sec; i++)
+    dv.setInt16(i * 2, Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / 24_000)), true);
   return makeWav(pcm, 24_000);
 };
 const inner = (r: TtsResult): TtsProvider => ({ synthesize: async () => r });

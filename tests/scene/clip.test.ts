@@ -5,8 +5,22 @@ import { paint } from "../../src/render/paint";
 import { MONOGRAM_BOX } from "../../src/render/monogram";
 import { THEME } from "../../src/render/theme";
 import {
-  CLIP_BOX, CAMERA_MOVE, EVENT_PAD, MIN_PHONE_TEXT_PX, baseCamera, cameraAt, clipTime, displayUrl, ellipsize, keyCamera, paneRects, phoneTextPx,
-  resolveCameraRect, viewRects, webCredit, type ClipLibrary,
+  CLIP_BOX,
+  CAMERA_MOVE,
+  EVENT_PAD,
+  MIN_PHONE_TEXT_PX,
+  baseCamera,
+  cameraAt,
+  clipTime,
+  displayUrl,
+  ellipsize,
+  keyCamera,
+  paneRects,
+  phoneTextPx,
+  resolveCameraRect,
+  viewRects,
+  webCredit,
+  type ClipLibrary,
 } from "../../src/scene/clip";
 import { CREDIT_BAND } from "../../src/scene/photo";
 import { compilePart } from "../../src/scene/compile";
@@ -16,7 +30,12 @@ import { FakeTts } from "../../src/tts/fake";
 
 const SRC = { width: 1600, height: 1000 };
 const PANEL = { x: 60, y: 180, w: 960, h: 600 };
-const key = (t0: number, rect: [number, number, number, number], zoom?: number) => ({ at: "k", t0, rect, ...(zoom ? { zoom } : {}) });
+const key = (t0: number, rect: [number, number, number, number], zoom?: number) => ({
+  at: "k",
+  t0,
+  rect,
+  ...(zoom ? { zoom } : {}),
+});
 
 describe("pane layout", () => {
   it("the default frame is the safe area, above the monogram (and the caption band beside it)", () => {
@@ -104,8 +123,28 @@ describe("legibility", () => {
 });
 
 const CLIPS: ClipLibrary = {
-  term: { name: "term", kind: "terminal", width: 1600, height: 900, duration: 20, fps: 30, mp4: "term.mp4", poster: "term.jpg", fontPx: 36 },
-  web: { name: "web", kind: "browser", width: 1600, height: 1000, duration: 20, fps: 30, mp4: "web.mp4", webm: "web.webm", poster: "web.jpg" },
+  term: {
+    name: "term",
+    kind: "terminal",
+    width: 1600,
+    height: 900,
+    duration: 20,
+    fps: 30,
+    mp4: "term.mp4",
+    poster: "term.jpg",
+    fontPx: 36,
+  },
+  web: {
+    name: "web",
+    kind: "browser",
+    width: 1600,
+    height: 1000,
+    duration: 20,
+    fps: 30,
+    mp4: "web.mp4",
+    webm: "web.webm",
+    poster: "web.jpg",
+  },
 };
 
 function clipPart(): any {
@@ -117,7 +156,9 @@ function clipPart(): any {
         at: "open",
         elements: [
           {
-            type: "clip", at: "s", layout: "stacked",
+            type: "clip",
+            at: "s",
+            layout: "stacked",
             panes: [
               { src: "term", camera: [{ at: "zoom", rect: [0, 600, 800, 300] }] },
               { src: "web", from: 1, speed: 2, camera: [{ at: "wide", rect: [0, 0, 1600, 1000], zoom: 1 }] },
@@ -212,7 +253,14 @@ describe("clip legibility warnings", () => {
 describe("compile and render", () => {
   const sources = {
     term: { width: 1600, height: 900, duration: 20, mp4: "/feed/clips/term.mp4", poster: "/feed/clips/term.jpg" },
-    web: { width: 1600, height: 1000, duration: 20, mp4: "/feed/clips/web.mp4", webm: "/feed/clips/web.webm", poster: "/feed/clips/web.jpg" },
+    web: {
+      width: 1600,
+      height: 1000,
+      duration: 20,
+      mp4: "/feed/clips/web.mp4",
+      webm: "/feed/clips/web.webm",
+      poster: "/feed/clips/web.jpg",
+    },
   };
 
   it("times camera keyframes to markers and carries the sources", async () => {
@@ -241,10 +289,35 @@ describe("compile and render", () => {
   });
 
   const pane = (o: Partial<TimedClipPane> = {}): TimedClipPane => ({
-    src: "web", width: 1600, height: 1000, duration: 8, mp4: "a.mp4", poster: "a.jpg", from: 0, speed: 1, camera: [], ...o,
+    src: "web",
+    width: 1600,
+    height: 1000,
+    duration: 8,
+    mp4: "a.mp4",
+    poster: "a.jpg",
+    from: 0,
+    speed: 1,
+    camera: [],
+    ...o,
   });
-  const part = (elements: TimedElement[]): TimedPart => ({ n: 3, title: "t", kind: "main", audioUrl: "", durationSec: 10, captions: [], pauses: [], elements });
-  const clipEl: TimedElement = { type: "clip", at: "s", layout: "single", panes: [pane({ camera: [key(4, [0, 0, 800, 500])] })], t0: 2, t1: 9 };
+  const part = (elements: TimedElement[]): TimedPart => ({
+    n: 3,
+    title: "t",
+    kind: "main",
+    audioUrl: "",
+    durationSec: 10,
+    captions: [],
+    pauses: [],
+    elements,
+  });
+  const clipEl: TimedElement = {
+    type: "clip",
+    at: "s",
+    layout: "single",
+    panes: [pane({ camera: [key(4, [0, 0, 800, 500])] })],
+    t0: 2,
+    t1: 9,
+  };
 
   it("draws each pane as a video op inside a hairline frame", () => {
     const ops = frameAt(part([clipEl]), 3, 0);
@@ -253,7 +326,9 @@ describe("compile and render", () => {
     expect(v.dw).toBeCloseTo(960);
     const frame = ops.find((o) => o.type === "rect")!;
     expect(frame).toMatchObject({ x: 60, y: 60, w: 960, h: 1500, color: THEME.muted, width: 2 });
-    const zoomed = frameAt(part([clipEl]), 6, 0).find((o): o is Extract<DrawOp, { type: "video" }> => o.type === "video")!;
+    const zoomed = frameAt(part([clipEl]), 6, 0).find(
+      (o): o is Extract<DrawOp, { type: "video" }> => o.type === "video",
+    )!;
     expect(zoomed.sw).toBeCloseTo(800 / 0.94);
     expect(frameAt(part([clipEl]), 1, 0).some((o) => o.type === "video")).toBe(false);
   });
@@ -281,7 +356,17 @@ describe("compile and render", () => {
 });
 
 describe("ClipMedia.sync", () => {
-  type FakeVideo = { currentTime: number; paused: boolean; readyState: number; seeking: boolean; playbackRate: number; error: null; preload: string; play(): Promise<void>; pause(): void };
+  type FakeVideo = {
+    currentTime: number;
+    paused: boolean;
+    readyState: number;
+    seeking: boolean;
+    playbackRate: number;
+    error: null;
+    preload: string;
+    play(): Promise<void>;
+    pause(): void;
+  };
   const videos: FakeVideo[] = [];
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -293,26 +378,64 @@ describe("ClipMedia.sync", () => {
       createElement: (tag: string) => {
         if (tag !== "video") return { setAttribute() {} };
         const v = {
-          currentTime: 0, paused: true, readyState: 4, seeking: false, playbackRate: 1, error: null, preload: "", dataset: {},
-          setAttribute() {}, append() {},
-          play() { v.paused = false; return Promise.resolve(); },
-          pause() { v.paused = true; },
+          currentTime: 0,
+          paused: true,
+          readyState: 4,
+          seeking: false,
+          playbackRate: 1,
+          error: null,
+          preload: "",
+          dataset: {},
+          setAttribute() {},
+          append() {},
+          play() {
+            v.paused = false;
+            return Promise.resolve();
+          },
+          pause() {
+            v.paused = true;
+          },
         };
         videos.push(v as unknown as FakeVideo);
         return v;
       },
     });
-    vi.stubGlobal("Image", class { complete = false; naturalWidth = 0; src = ""; crossOrigin = ""; });
+    vi.stubGlobal(
+      "Image",
+      class {
+        complete = false;
+        naturalWidth = 0;
+        src = "";
+        crossOrigin = "";
+      },
+    );
     const media = new ClipMedia({ append() {} } as unknown as HTMLElement);
     const p: TimedPart = {
-      n: 1, title: "t", kind: "main", audioUrl: "", durationSec: 10, captions: [], pauses: [],
-      elements: [{ type: "clip", at: "s", layout: "single", panes: [pane({ speed: 2 })], t0: 1, t1: 9 } as TimedElement],
+      n: 1,
+      title: "t",
+      kind: "main",
+      audioUrl: "",
+      durationSec: 10,
+      captions: [],
+      pauses: [],
+      elements: [
+        { type: "clip", at: "s", layout: "single", panes: [pane({ speed: 2 })], t0: 1, t1: 9 } as TimedElement,
+      ],
     };
     media.prepare(p, true);
     return { media, p, v: videos[0]! };
   }
   const pane = (o: Partial<TimedClipPane> = {}): TimedClipPane => ({
-    src: "web", width: 1600, height: 1000, duration: 8, mp4: "a.mp4", poster: "a.jpg", from: 0, speed: 1, camera: [], ...o,
+    src: "web",
+    width: 1600,
+    height: 1000,
+    duration: 8,
+    mp4: "a.mp4",
+    poster: "a.jpg",
+    from: 0,
+    speed: 1,
+    camera: [],
+    ...o,
   });
 
   it("plays while the narration plays, at the pane's speed, and pauses with it", () => {
@@ -347,54 +470,141 @@ describe("web recordings", () => {
     { label: "edge", t: 6, rect: [1580, 10, 40, 30] as [number, number, number, number] },
     { label: "cursor", t: 1, rect: null },
   ];
-  const WEB = { url: "https://www.visitvalencia.com/en/central-market", site: "visitvalencia.com", recorded: "2026-11-01", urlBar: 42, viewport: "1280x800" };
-  const LIB: ClipLibrary = { ...CLIPS, page: { name: "page", kind: "browser", width: 1920, height: 1242, duration: 9, fps: 30, mp4: "page.mp4", poster: "page.jpg", events: PAGE_EVENTS, web: WEB } };
+  const WEB = {
+    url: "https://www.visitvalencia.com/en/central-market",
+    site: "visitvalencia.com",
+    recorded: "2026-11-01",
+    urlBar: 42,
+    viewport: "1280x800",
+  };
+  const LIB: ClipLibrary = {
+    ...CLIPS,
+    page: {
+      name: "page",
+      kind: "browser",
+      width: 1920,
+      height: 1242,
+      duration: 9,
+      fps: 30,
+      mp4: "page.mp4",
+      poster: "page.jpg",
+      events: PAGE_EVENTS,
+      web: WEB,
+    },
+  };
   const meta = LIB.page!;
   const webPart = (camera: object[], extra: object = {}): any => ({
     title: "Hours",
     narration: "[open]The official page says it. [hours]Monday to Saturday, mornings only.",
-    scenes: [{ at: "open", elements: [{ type: "clip", at: "s", layout: "single", panes: [{ src: "page", camera }], ...extra }] }],
+    scenes: [
+      {
+        at: "open",
+        elements: [{ type: "clip", at: "s", layout: "single", panes: [{ src: "page", camera }], ...extra }],
+      },
+    ],
   });
 
   it("resolves event:<label> to the event box with padding, clamped to the recording", () => {
-    expect(resolveCameraRect({ rect: "event:opening-hours" }, meta)).toEqual({ rect: [749 - EVENT_PAD, 514 - EVENT_PAD, 213 + 2 * EVENT_PAD, 65 + 2 * EVENT_PAD] });
+    expect(resolveCameraRect({ rect: "event:opening-hours" }, meta)).toEqual({
+      rect: [749 - EVENT_PAD, 514 - EVENT_PAD, 213 + 2 * EVENT_PAD, 65 + 2 * EVENT_PAD],
+    });
     expect(resolveCameraRect({ rect: "event:opening-hours", pad: 0 }, meta)).toEqual({ rect: [749, 514, 213, 65] });
     expect(resolveCameraRect({ rect: "event:edge", pad: 50 }, meta)).toEqual({ rect: [1530, 0, 140, 90] });
     expect(resolveCameraRect({ rect: "event:edge", pad: 400 }, meta)).toEqual({ rect: [1180, 0, 740, 440] });
     expect(resolveCameraRect({ rect: [1, 2, 3, 4] }, meta)).toEqual({ rect: [1, 2, 3, 4] });
-    expect(resolveCameraRect({ rect: "event:nope" }, meta)).toEqual({ error: 'no event "nope" in the recording; known: opening-hours, edge' });
-    expect(resolveCameraRect({ rect: "event:cursor" }, meta)).toMatchObject({ error: expect.stringContaining('event "cursor" has no box') });
+    expect(resolveCameraRect({ rect: "event:nope" }, meta)).toEqual({
+      error: 'no event "nope" in the recording; known: opening-hours, edge',
+    });
+    expect(resolveCameraRect({ rect: "event:cursor" }, meta)).toMatchObject({
+      error: expect.stringContaining('event "cursor" has no box'),
+    });
   });
 
   it("validates event rects, pad and the credit band under the frame", () => {
     expect(errorsOf(webPart([{ at: "hours", rect: "event:opening-hours", pad: 60 }]), LIB)).toEqual([]);
-    const e = errorsOf(webPart([{ at: "hours", rect: "event:closing" }, { at: "hours", rect: [0, 0, 10, 10], pad: 5 }, { at: "hours", rect: "hours" }]), LIB).join("\n");
+    const e = errorsOf(
+      webPart([
+        { at: "hours", rect: "event:closing" },
+        { at: "hours", rect: [0, 0, 10, 10], pad: 5 },
+        { at: "hours", rect: "hours" },
+      ]),
+      LIB,
+    ).join("\n");
     expect(e).toContain('no event "closing" in the recording; known: opening-hours, edge');
     expect(e).toContain('pad: only applies to rect "event:<label>"');
     expect(e).toContain('or "event:<label>" of a record-web event');
     // A full-height frame leaves no room for the credit line.
-    expect(errorsOf(webPart([], { h: 1500 }), LIB).join()).toContain(`y + h + the credit band = ${60 + 1500 + CREDIT_BAND} exceeds 1560`);
+    expect(errorsOf(webPart([], { h: 1500 }), LIB).join()).toContain(
+      `y + h + the credit band = ${60 + 1500 + CREDIT_BAND} exceeds 1560`,
+    );
     // An omitted h at a low y defaults to a negative height without the explicit bound.
     expect(errorsOf(webPart([], { y: 1500 }), LIB).join()).toContain("below the 200 minimum");
   });
 
   it("compiles event rects to clip px, shortens the default frame and carries URL and credit", async () => {
-    const sources = { page: { width: 1920, height: 1242, duration: 9, mp4: "/feed/clips/page.mp4", poster: "/feed/clips/page.jpg", url: WEB.url, credit: webCredit(WEB), events: PAGE_EVENTS } };
-    const { timed } = await compilePart(webPart([{ at: "hours", rect: "event:opening-hours", pad: 0 }]), new FakeTts(), 1, "", sources);
+    const sources = {
+      page: {
+        width: 1920,
+        height: 1242,
+        duration: 9,
+        mp4: "/feed/clips/page.mp4",
+        poster: "/feed/clips/page.jpg",
+        url: WEB.url,
+        credit: webCredit(WEB),
+        events: PAGE_EVENTS,
+      },
+    };
+    const { timed } = await compilePart(
+      webPart([{ at: "hours", rect: "event:opening-hours", pad: 0 }]),
+      new FakeTts(),
+      1,
+      "",
+      sources,
+    );
     const el = timed.elements[0] as Extract<TimedElement, { type: "clip" }>;
     expect(el.panes[0]!.camera[0]!.rect).toEqual([749, 514, 213, 65]);
     expect("events" in el.panes[0]!).toBe(false);
     expect(el.credit).toBe("Source: visitvalencia.com, page as of 1 Nov 2026");
     expect(el.h).toBe(1500 - CREDIT_BAND);
-    await expect(compilePart(webPart([{ at: "hours", rect: "event:nope" }]), new FakeTts(), 1, "", sources)).rejects.toThrow('camera at [hours]: no event "nope"');
+    await expect(
+      compilePart(webPart([{ at: "hours", rect: "event:nope" }]), new FakeTts(), 1, "", sources),
+    ).rejects.toThrow('camera at [hours]: no event "nope"');
   });
 
   it("draws the address pinned over the pane top and the credit under the frame", () => {
     const el: TimedElement = {
-      type: "clip", at: "s", layout: "single", h: 1500 - CREDIT_BAND, credit: webCredit(WEB), t0: 0, t1: 9,
-      panes: [{ src: "page", width: 1920, height: 1242, duration: 9, mp4: "p.mp4", poster: "p.jpg", from: 0, speed: 1, url: WEB.url, camera: [key(1, [749, 514, 213, 65])] }],
+      type: "clip",
+      at: "s",
+      layout: "single",
+      h: 1500 - CREDIT_BAND,
+      credit: webCredit(WEB),
+      t0: 0,
+      t1: 9,
+      panes: [
+        {
+          src: "page",
+          width: 1920,
+          height: 1242,
+          duration: 9,
+          mp4: "p.mp4",
+          poster: "p.jpg",
+          from: 0,
+          speed: 1,
+          url: WEB.url,
+          camera: [key(1, [749, 514, 213, 65])],
+        },
+      ],
     };
-    const part: TimedPart = { n: 1, title: "t", kind: "main", audioUrl: "", durationSec: 10, captions: [], pauses: [], elements: [el] };
+    const part: TimedPart = {
+      n: 1,
+      title: "t",
+      kind: "main",
+      audioUrl: "",
+      durationSec: 10,
+      captions: [],
+      pauses: [],
+      elements: [el],
+    };
     const ops = frameAt(part, 5, 0);
     const texts = ops.filter((o): o is Extract<DrawOp, { type: "text" }> => o.type === "text");
     const url = texts.find((o) => o.text.startsWith("www.visitvalencia.com"))!;
@@ -402,7 +612,15 @@ describe("web recordings", () => {
     expect(url.font).toContain("IBM Plex Mono");
     expect(url.y).toBeLessThan(60 + URL_BAR_H);
     const bar = ops.find((o) => o.type === "poly")!;
-    expect(bar).toMatchObject({ color: THEME.bg, points: [[60, 60], [1020, 60], [1020, 60 + URL_BAR_H], [60, 60 + URL_BAR_H]] });
+    expect(bar).toMatchObject({
+      color: THEME.bg,
+      points: [
+        [60, 60],
+        [1020, 60],
+        [1020, 60 + URL_BAR_H],
+        [60, 60 + URL_BAR_H],
+      ],
+    });
     // The bar is drawn after the zoomed video, so it stays on top.
     expect(ops.indexOf(bar)).toBeGreaterThan(ops.findIndex((o) => o.type === "video"));
     const credit = texts.find((o) => o.text.startsWith("Source:"))!;
@@ -411,7 +629,9 @@ describe("web recordings", () => {
   });
 
   it("formats the credit date and the shown address", () => {
-    expect(webCredit({ site: "mercadocentralvalencia.es", recorded: "2026-03-09" })).toBe("Source: mercadocentralvalencia.es, page as of 9 Mar 2026");
+    expect(webCredit({ site: "mercadocentralvalencia.es", recorded: "2026-03-09" })).toBe(
+      "Source: mercadocentralvalencia.es, page as of 9 Mar 2026",
+    );
     expect(displayUrl("https://www.mercadocentralvalencia.es/?utm=x#top")).toBe("www.mercadocentralvalencia.es");
     expect(ellipsize("abcdefghij", 5, (s) => s.length)).toBe("abcd…");
     expect(ellipsize("abc", 5, (s) => s.length)).toBe("abc");

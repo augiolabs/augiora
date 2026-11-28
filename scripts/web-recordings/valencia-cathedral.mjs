@@ -2,9 +2,14 @@
 //   npm run clip -- record-web scripts/web-recordings/valencia-cathedral.mjs --slug valencia-sightseeing --name cathedral-chalice --mobile
 // Visit València (the city's tourist board, English).
 
-const URL = "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/catedral-valencia-cathedral";
+const URL =
+  "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/catedral-valencia-cathedral";
 const MARKS = [
-  { how: "highlight", text: "It houses the chalice believed to have been used by Jesus at the Last Supper", label: "last-supper" },
+  {
+    how: "highlight",
+    text: "It houses the chalice believed to have been used by Jesus at the Last Supper",
+    label: "last-supper",
+  },
 ];
 
 /** Not recorded: open the page, close the cookie banner, check the passages are there, start at the top. */

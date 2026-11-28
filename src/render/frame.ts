@@ -27,15 +27,27 @@ export type DrawOp =
   | (Common & {
       type: "video";
       key: string;
-      sx: number; sy: number; sw: number; sh: number;
-      dx: number; dy: number; dw: number; dh: number;
+      sx: number;
+      sy: number;
+      sw: number;
+      sh: number;
+      dx: number;
+      dy: number;
+      dw: number;
+      dh: number;
     })
   /** A camera view of a photo: `key` is its WebP URL; drawn like `video`, with `color` as the placeholder while it loads. */
   | (Common & {
       type: "image";
       key: string;
-      sx: number; sy: number; sw: number; sh: number;
-      dx: number; dy: number; dw: number; dh: number;
+      sx: number;
+      sy: number;
+      sw: number;
+      sh: number;
+      dx: number;
+      dy: number;
+      dw: number;
+      dh: number;
     });
 
 /** Identifies one pane's video in the player: part, element index, pane index. */
@@ -83,7 +95,15 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
   const ops: DrawOp[] = [];
   const text = (x: number, y: number, s: string, size: number, color: string, extra: Partial<DrawOp> = {}) =>
     ops.push({
-      type: "text", x, y, text: s, font: `${size}px ${THEME.serif}`, color, opacity: o, align: "left", ...extra,
+      type: "text",
+      x,
+      y,
+      text: s,
+      font: `${size}px ${THEME.serif}`,
+      color,
+      opacity: o,
+      align: "left",
+      ...extra,
     } as DrawOp);
 
   switch (e.type) {
@@ -91,15 +111,31 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       if (e.text === "✓") {
         // The serif has no check glyph, so the mark is two chalk strokes.
         const s = e.size;
-        const pts: [number, number][] = [[e.x, e.y - 0.38 * s], [e.x + 0.2 * s, e.y - 0.08 * s], [e.x + 0.58 * s, e.y - 0.72 * s]];
+        const pts: [number, number][] = [
+          [e.x, e.y - 0.38 * s],
+          [e.x + 0.2 * s, e.y - 0.08 * s],
+          [e.x + 0.58 * s, e.y - 0.72 * s],
+        ];
         for (let i = 1; i < pts.length; i++) {
-          const a = pts[i - 1]!, b = pts[i]!;
-          ops.push({ type: "line", x1: a[0], y1: a[1], x2: b[0], y2: b[1], color: colorOf(e.color), opacity: o, width: 4 });
+          const a = pts[i - 1]!,
+            b = pts[i]!;
+          ops.push({
+            type: "line",
+            x1: a[0],
+            y1: a[1],
+            x2: b[0],
+            y2: b[1],
+            color: colorOf(e.color),
+            opacity: o,
+            width: 4,
+          });
         }
         break;
       }
       const align = e.align ?? "left";
-      wrap(e.text, regular(e.size), e.maxWidth).forEach((l, i) => text(e.x, e.y + i * e.size * 1.3, l, e.size, colorOf(e.color), { align }));
+      wrap(e.text, regular(e.size), e.maxWidth).forEach((l, i) =>
+        text(e.x, e.y + i * e.size * 1.3, l, e.size, colorOf(e.color), { align }),
+      );
       break;
     }
     case "box": {
@@ -117,7 +153,9 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
     case "arrow": {
       const color = colorOf(e.color);
       const pts = e.points;
-      const segs = pts.slice(1).map((p, i) => ({ a: pts[i]!, b: p, len: Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]) }));
+      const segs = pts
+        .slice(1)
+        .map((p, i) => ({ a: pts[i]!, b: p, len: Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]) }));
       const total = segs.reduce((s, g) => s + g.len, 0);
       let left = total * clamp01((t - e.t0) / GROW);
       let tip = pts[0]!;
@@ -128,7 +166,14 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         tip = [g.a[0] + (g.b[0] - g.a[0]) * f, g.a[1] + (g.b[1] - g.a[1]) * f];
         dir = [(g.b[0] - g.a[0]) / g.len, (g.b[1] - g.a[1]) / g.len];
         ops.push({
-          type: "line", x1: g.a[0], y1: g.a[1], x2: tip[0], y2: tip[1], color, opacity: o, width: HAIR,
+          type: "line",
+          x1: g.a[0],
+          y1: g.a[1],
+          x2: tip[0],
+          y2: tip[1],
+          color,
+          opacity: o,
+          width: HAIR,
           ...(e.dashed ? { dash: [10, 10] } : {}),
         });
         left -= g.len;
@@ -138,8 +183,14 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         for (const s of [1, -1]) {
           const ang = Math.atan2(dir[1], dir[0]) + Math.PI + s * 0.45;
           ops.push({
-            type: "line", x1: tip[0], y1: tip[1], x2: tip[0] + Math.cos(ang) * head, y2: tip[1] + Math.sin(ang) * head,
-            color, opacity: o, width: HAIR,
+            type: "line",
+            x1: tip[0],
+            y1: tip[1],
+            x2: tip[0] + Math.cos(ang) * head,
+            y2: tip[1] + Math.sin(ang) * head,
+            color,
+            opacity: o,
+            width: HAIR,
           });
         }
       }
@@ -162,7 +213,14 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         if (t < h.t0) continue;
         const y = e.y + (h.to + 1) * CODE_LINE_HEIGHT - 4;
         ops.push({
-          type: "line", x1: e.x, y1: y, x2: e.x + e.w, y2: y, color: THEME.emphasis, opacity: o, width: HAIR,
+          type: "line",
+          x1: e.x,
+          y1: y,
+          x2: e.x + e.w,
+          y2: y,
+          color: THEME.emphasis,
+          opacity: o,
+          width: HAIR,
         });
       }
       break;
@@ -177,30 +235,70 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         if (p.url) {
           const { x, y, w } = r;
           const h = URL_BAR_H;
-          ops.push({ type: "poly", points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], color: THEME.bg, opacity: o });
-          ops.push({ type: "line", x1: x, y1: y + h, x2: x + w, y2: y + h, color: THEME.rule, opacity: o, width: HAIR });
+          ops.push({
+            type: "poly",
+            points: [
+              [x, y],
+              [x + w, y],
+              [x + w, y + h],
+              [x, y + h],
+            ],
+            color: THEME.bg,
+            opacity: o,
+          });
+          ops.push({
+            type: "line",
+            x1: x,
+            y1: y + h,
+            x2: x + w,
+            y2: y + h,
+            color: THEME.rule,
+            opacity: o,
+            width: HAIR,
+          });
           const font = `${URL_BAR_SIZE}px ${THEME.mono}`;
-          text(x + 18, y + h / 2 + URL_BAR_SIZE * 0.36, ellipsize(displayUrl(p.url), w - 36, (s) => measure(s, font, 0)), URL_BAR_SIZE, THEME.muted, { font });
+          text(
+            x + 18,
+            y + h / 2 + URL_BAR_SIZE * 0.36,
+            ellipsize(displayUrl(p.url), w - 36, (s) => measure(s, font, 0)),
+            URL_BAR_SIZE,
+            THEME.muted,
+            { font },
+          );
         }
         ops.push({ type: "rect", ...r, color: THEME.muted, opacity: o, width: HAIR });
       });
       if (e.credit) {
         const box = clipBox(e);
         const font = smallCaps(CREDIT_SIZE);
-        wrapWords(e.credit, box.w, (s) => measure(s, font, CREDIT_SPACING)).slice(0, 2).forEach((l, i) =>
-          text(box.x, box.y + box.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, THEME.muted, { font, letterSpacing: CREDIT_SPACING }),
-        );
+        wrapWords(e.credit, box.w, (s) => measure(s, font, CREDIT_SPACING))
+          .slice(0, 2)
+          .forEach((l, i) =>
+            text(box.x, box.y + box.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, THEME.muted, {
+              font,
+              letterSpacing: CREDIT_SPACING,
+            }),
+          );
       }
       break;
     }
     case "photo": {
       const r = { x: e.x, y: e.y, w: e.w, h: e.h };
-      ops.push({ type: "image", key: e.webp, color: THEME.rule, opacity: o, ...viewRects(cameraAt(e, r, t, true), e, r) });
+      ops.push({
+        type: "image",
+        key: e.webp,
+        color: THEME.rule,
+        opacity: o,
+        ...viewRects(cameraAt(e, r, t, true), e, r),
+      });
       ops.push({ type: "rect", ...r, color: THEME.muted, opacity: o, width: HAIR });
       // The credit is part of the photo: it shows whenever the photo does (CC BY / BY-SA).
       const font = smallCaps(CREDIT_SIZE);
       wrapWords(e.credit, e.w, (s) => measure(s, font, CREDIT_SPACING)).forEach((l, i) =>
-        text(e.x, e.y + e.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, THEME.muted, { font, letterSpacing: CREDIT_SPACING }),
+        text(e.x, e.y + e.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, THEME.muted, {
+          font,
+          letterSpacing: CREDIT_SPACING,
+        }),
       );
       break;
     }
@@ -227,7 +325,9 @@ export function clipPlayback(part: TimedPart, t: number): ClipPlayback[] {
   part.elements.forEach((e, i) => {
     if (e.type !== "clip") return;
     const visible = opacityOf(e, t) > 0;
-    e.panes.forEach((pane, j) => out.push({ key: clipKey(part.n, i, j), pane, time: clipTime(pane, e.t0, t), visible }));
+    e.panes.forEach((pane, j) =>
+      out.push({ key: clipKey(part.n, i, j), pane, time: clipTime(pane, e.t0, t), visible }),
+    );
   });
   return out;
 }

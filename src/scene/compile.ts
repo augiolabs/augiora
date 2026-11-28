@@ -20,7 +20,8 @@ export async function compilePart(
   const parsed = parseNarration(part.narration);
   const res = await tts.synthesize(parsed.spoken);
   // The API times tag characters too; a tag is never a caption or a marker target, so its words are dropped.
-  const inTag = (w: { charStart: number; charEnd: number }) => parsed.tags.some((t) => w.charStart < t.spokenEnd && w.charEnd > t.spokenStart);
+  const inTag = (w: { charStart: number; charEnd: number }) =>
+    parsed.tags.some((t) => w.charStart < t.spokenEnd && w.charEnd > t.spokenStart);
   const words = res.words.filter((w) => !inTag(w));
   if (parsed.spoken !== "" && words.length === 0) {
     throw new TtsTimingError("the TTS provider returned no word timings, so markers cannot be placed");
@@ -51,7 +52,9 @@ export async function compilePart(
   const starts = part.scenes.map((s) => markerTime(s.at));
   for (let i = 1; i < starts.length; i++) {
     if ((starts[i] as number) < (starts[i - 1] as number)) {
-      throw new Error(`scene "${part.scenes[i]!.at}" starts before scene "${part.scenes[i - 1]!.at}"; scenes must follow narration order`);
+      throw new Error(
+        `scene "${part.scenes[i]!.at}" starts before scene "${part.scenes[i - 1]!.at}"; scenes must follow narration order`,
+      );
     }
   }
   const elements: TimedElement[] = [];
@@ -63,11 +66,15 @@ export async function compilePart(
       const t0 = Math.min(resolve(el.at), dur);
       const until = el.until === undefined ? sceneEnd : resolve(el.until);
       if (until < resolve(el.at)) {
-        throw new Error(`scene "${scene.at}": until ${el.until === undefined ? "(scene end)" : JSON.stringify(el.until)} resolves before at ${JSON.stringify(el.at)} (${until.toFixed(2)}s < ${resolve(el.at).toFixed(2)}s)`);
+        throw new Error(
+          `scene "${scene.at}": until ${el.until === undefined ? "(scene end)" : JSON.stringify(el.until)} resolves before at ${JSON.stringify(el.at)} (${until.toFixed(2)}s < ${resolve(el.at).toFixed(2)}s)`,
+        );
       }
       const t1 = Math.min(until, dur);
       if (t1 < t0) {
-        throw new Error(`scene "${scene.at}": element ends (${t1.toFixed(2)}s) before it starts (${t0.toFixed(2)}s); check at ${JSON.stringify(el.at)} and until ${JSON.stringify(el.until)}`);
+        throw new Error(
+          `scene "${scene.at}": element ends (${t1.toFixed(2)}s) before it starts (${t0.toFixed(2)}s); check at ${JSON.stringify(el.at)} and until ${JSON.stringify(el.until)}`,
+        );
       }
       elements.push(timedElement(el, t0, t1, resolve, clips, photos));
     }
@@ -84,21 +91,39 @@ export async function compilePart(
     elements,
   };
   if (part.followup) timed.followup = part.followup;
-  const shown = [...new Set(part.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "photo" ? [e.src] : []))))];
+  const shown = [
+    ...new Set(part.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "photo" ? [e.src] : [])))),
+  ];
   if (shown.length) timed.credits = shown.map((photo) => ({ photo, ...photos[photo]!.credit }));
   return { timed, audio: res.audio, mime: res.mime };
 }
 
 function timedElement(
-  el: Element, t0: number, t1: number, resolve: (name: string) => number, clips: Record<string, ClipSource & { events?: ClipEvent[] }>, photos: Record<string, PhotoSource>,
+  el: Element,
+  t0: number,
+  t1: number,
+  resolve: (name: string) => number,
+  clips: Record<string, ClipSource & { events?: ClipEvent[] }>,
+  photos: Record<string, PhotoSource>,
 ): TimedElement {
   if (el.type === "photo") {
     const p = photos[el.src];
     if (!p) throw new Error(`photo ${JSON.stringify(el.src)} is not in the photo library`);
     const camera = (el.camera ?? []).map((k) => ({ ...k, t0: resolve(k.at) })).sort((a, b) => a.t0 - b.t0);
     return {
-      type: "photo", at: el.at, ...(el.until !== undefined ? { until: el.until } : {}), src: el.src, t0, t1,
-      ...photoBox(el, p), width: p.width, height: p.height, webp: p.webp, jpg: p.jpg, credit: creditLine(p.credit), camera,
+      type: "photo",
+      at: el.at,
+      ...(el.until !== undefined ? { until: el.until } : {}),
+      src: el.src,
+      t0,
+      t1,
+      ...photoBox(el, p),
+      width: p.width,
+      height: p.height,
+      webp: p.webp,
+      jpg: p.jpg,
+      credit: creditLine(p.credit),
+      camera,
     };
   }
   if (el.type === "clip") {

@@ -15,8 +15,16 @@ const QUESTIONS = [
 ];
 
 const FAKE_RESULTS = [
-  { title: "Claude Code overview", url: "https://docs.anthropic.com/en/docs/claude-code/overview", snippet: "Claude Code is an agentic coding tool that lives in your terminal." },
-  { title: "Claude Code quickstart", url: "https://docs.anthropic.com/en/docs/claude-code/quickstart", snippet: "Install Claude Code, log in, and start your first session in a project directory." },
+  {
+    title: "Claude Code overview",
+    url: "https://docs.anthropic.com/en/docs/claude-code/overview",
+    snippet: "Claude Code is an agentic coding tool that lives in your terminal.",
+  },
+  {
+    title: "Claude Code quickstart",
+    url: "https://docs.anthropic.com/en/docs/claude-code/quickstart",
+    snippet: "Install Claude Code, log in, and start your first session in a project directory.",
+  },
 ];
 
 class StopRun extends Error {}
@@ -30,18 +38,27 @@ function readKey(root: string): string | undefined {
   if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
   const f = join(root, ".dev.vars");
   if (!existsSync(f)) return undefined;
-  const line = readFileSync(f, "utf8").split("\n").find((l) => l.startsWith("OPENROUTER_API_KEY="));
-  return line?.slice("OPENROUTER_API_KEY=".length).trim().replace(/^["']|["']$/g, "") || undefined;
+  const line = readFileSync(f, "utf8")
+    .split("\n")
+    .find((l) => l.startsWith("OPENROUTER_API_KEY="));
+  return (
+    line
+      ?.slice("OPENROUTER_API_KEY=".length)
+      .trim()
+      .replace(/^["']|["']$/g, "") || undefined
+  );
 }
 
 /** Stops the run when spend passes the budget or when a response does not report its cost. */
 function budgeted(inner: ModelProvider, total: { spent: number }): ModelProvider {
   return {
-        async chat(messages, tools) {
+    async chat(messages, tools) {
       const r = await inner.chat(messages, tools);
-      if (typeof r.usage.cost !== "number") throw new StopRun("response had no usage.cost; cannot enforce the budget, stopping");
+      if (typeof r.usage.cost !== "number")
+        throw new StopRun("response had no usage.cost; cannot enforce the budget, stopping");
       total.spent += r.usage.cost;
-      if (total.spent > BUDGET_USD) throw new StopRun(`total cost $${total.spent.toFixed(4)} passed the $${BUDGET_USD} limit, stopping`);
+      if (total.spent > BUDGET_USD)
+        throw new StopRun(`total cost $${total.spent.toFixed(4)} passed the $${BUDGET_USD} limit, stopping`);
       return r;
     },
   };
@@ -84,13 +101,12 @@ export async function main(root: string, argv = process.argv.slice(2)) {
   const total = { spent: 0 };
   const results: unknown[] = [];
   for (const [i, question] of QUESTIONS.entries()) {
-    const m = budgeted(
-      createOpenRouterModel({ baseUrl, apiKey: key, model }),
-      total,
-    );
+    const m = budgeted(createOpenRouterModel({ baseUrl, apiKey: key, model }), total);
     try {
       const r = await runAgent({ question, curated }, { model: m, search });
-      console.log(`#${i + 1} ${r.kind}  calls=${r.usage.calls} tokens=${r.usage.promptTokens}+${r.usage.completionTokens} total=$${total.spent.toFixed(4)}`);
+      console.log(
+        `#${i + 1} ${r.kind}  calls=${r.usage.calls} tokens=${r.usage.promptTokens}+${r.usage.completionTokens} total=$${total.spent.toFixed(4)}`,
+      );
       results.push({ question, ...r });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -99,7 +115,10 @@ export async function main(root: string, argv = process.argv.slice(2)) {
       if (e instanceof StopRun) break;
     }
   }
-  const file = join(outDir, `${new Date().toISOString().replace(/[:.]/g, "-")}-${model.replace(/[^\w.-]+/g, "_")}.json`);
+  const file = join(
+    outDir,
+    `${new Date().toISOString().replace(/[:.]/g, "-")}-${model.replace(/[^\w.-]+/g, "_")}.json`,
+  );
   writeFileSync(file, JSON.stringify({ model, baseUrl, results }, null, 2));
   console.log(`wrote ${file}`);
 }

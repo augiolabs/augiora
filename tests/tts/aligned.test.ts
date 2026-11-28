@@ -7,9 +7,20 @@ import { makeWav, parseWav } from "../../src/tts/wav";
 type Fixture = { language: string; text: string; durationSec: number; asr: AsrWord[] };
 const hu = JSON.parse(readFileSync("tests/tts/fixtures/align-hu.json", "utf8")) as Fixture;
 
-const wavSpeech = (sec: number): RawSpeech => ({ audio: makeWav(new Uint8Array(24_000 * 2 * Math.ceil(sec)), 24_000), mime: "audio/wav", durationSec: sec });
-const synthOf = (speech: RawSpeech, identity = "synth-x"): SpeechSynth => ({ identity, synthesize: async () => speech });
-const alignerOf = (asr: AsrWord[], seen: { mime?: string; language?: string; rate?: number }[] = [], identity = "aligner-y"): Aligner => ({
+const wavSpeech = (sec: number): RawSpeech => ({
+  audio: makeWav(new Uint8Array(24_000 * 2 * Math.ceil(sec)), 24_000),
+  mime: "audio/wav",
+  durationSec: sec,
+});
+const synthOf = (speech: RawSpeech, identity = "synth-x"): SpeechSynth => ({
+  identity,
+  synthesize: async () => speech,
+});
+const alignerOf = (
+  asr: AsrWord[],
+  seen: { mime?: string; language?: string; rate?: number }[] = [],
+  identity = "aligner-y",
+): Aligner => ({
   identity,
   async transcribeWords(audio, mime, language) {
     seen.push({ mime, language, rate: mime === "audio/wav" ? parseWav(audio).sampleRate : undefined });
@@ -39,7 +50,9 @@ describe("AlignedTts", () => {
     const audio = new Uint8Array([1, 2, 3, 4]);
     let got: Uint8Array | undefined;
     const aligner: Aligner = { identity: "a", transcribeWords: async (a) => ((got = a), hu.asr) };
-    await new AlignedTts(synthOf({ audio, mime: "audio/mpeg", durationSec: hu.durationSec }), aligner, "hu").synthesize(hu.text);
+    await new AlignedTts(synthOf({ audio, mime: "audio/mpeg", durationSec: hu.durationSec }), aligner, "hu").synthesize(
+      hu.text,
+    );
     expect(got).toBe(audio);
   });
 
@@ -54,7 +67,7 @@ describe("AlignedTts", () => {
   });
 
   it("has an identity made of the voice, the aligner and the language, for cache keys", () => {
-    const tts = new AlignedTts(synthOf(wavSpeech(1), "gemini:m:Sulafat:\"\""), alignerOf([], [], "whisper@cf"), "hu");
+    const tts = new AlignedTts(synthOf(wavSpeech(1), 'gemini:m:Sulafat:""'), alignerOf([], [], "whisper@cf"), "hu");
     expect(tts.identity).toBe('gemini:m:Sulafat:""|whisper@cf|hu');
   });
 });

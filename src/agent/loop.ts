@@ -1,6 +1,14 @@
 import type { AuthoredPart } from "../scene/types";
 import { SYSTEM_PROMPT, FIXED_REFUSAL } from "./prompt";
-import { MAX_CALLS_PER_TURN, MAX_MODEL_CALLS, TOOLS, applyEffect, auditInput, executeTool, type ToolState } from "./tools";
+import {
+  MAX_CALLS_PER_TURN,
+  MAX_MODEL_CALLS,
+  TOOLS,
+  applyEffect,
+  auditInput,
+  executeTool,
+  type ToolState,
+} from "./tools";
 import type { AgentDeps, AgentEvent, AgentInput, AgentResult, Message, RunUsage } from "./types";
 
 export { SYSTEM_PROMPT } from "./prompt";
@@ -41,7 +49,14 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
         question: input.question,
         curated_ids: input.curated.map((d) => d.id),
         ...(input.photos && Object.keys(input.photos).length
-          ? { photos: Object.entries(input.photos).map(([name, p]) => ({ name, description: p.description, width: p.width, height: p.height })) }
+          ? {
+              photos: Object.entries(input.photos).map(([name, p]) => ({
+                name,
+                description: p.description,
+                width: p.width,
+                height: p.height,
+              })),
+            }
           : {}),
       }),
     },
@@ -60,7 +75,10 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     const calls = res.toolCalls ?? [];
     messages.push({ role: "assistant", content: res.text ?? null, ...(calls.length ? { toolCalls: calls } : {}) });
     if (calls.length === 0) {
-      messages.push({ role: "user", content: "Use the tools. Submit a draft, review it and call finish, or call refuse." });
+      messages.push({
+        role: "user",
+        content: "Use the tools. Submit a draft, review it and call finish, or call refuse.",
+      });
       continue;
     }
     for (const [i, c] of calls.entries()) {

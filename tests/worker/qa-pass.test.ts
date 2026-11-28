@@ -4,7 +4,8 @@ import { handle } from "../../worker/api";
 import type { Env } from "../../worker/env";
 
 const QA = "q".repeat(64);
-const env = (over: Partial<Env> = {}) => ({ TURNSTILE_SITEKEY: "0xREAL", TURNSTILE_SECRET: "real-secret", QA_TOKEN: QA, ...over }) as unknown as Env;
+const env = (over: Partial<Env> = {}) =>
+  ({ TURNSTILE_SITEKEY: "0xREAL", TURNSTILE_SECRET: "real-secret", QA_TOKEN: QA, ...over }) as unknown as Env;
 const req = (headers: Record<string, string> = {}) => new Request("https://pr-1.augiora.com/api/config", { headers });
 const siteverify = (success: boolean) => vi.fn(async () => Response.json({ success })) as unknown as typeof fetch;
 
@@ -31,7 +32,9 @@ describe("humanCheck", () => {
 
   it("falls back to Turnstile for everyone else", async () => {
     expect(await humanCheck(req({ "x-turnstile-token": "t" }), env(), siteverify(true))).toBe(true);
-    expect(await humanCheck(req({ "x-turnstile-token": "t", "x-agu-qa": "wrong" }), env(), siteverify(false))).toBe(false);
+    expect(await humanCheck(req({ "x-turnstile-token": "t", "x-agu-qa": "wrong" }), env(), siteverify(false))).toBe(
+      false,
+    );
     expect(await humanCheck(req({ "x-agu-qa": QA }), env({ QA_TOKEN: undefined }), siteverify(false))).toBe(false);
   });
 });

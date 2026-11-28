@@ -14,7 +14,13 @@ const MODEL_LIMITS: Record<string, number> = {
 };
 
 /** ElevenLabs `voice_settings`, in the API's own field names. */
-export type VoiceSettings = { stability?: number; similarity_boost?: number; style?: number; use_speaker_boost?: boolean; speed?: number };
+export type VoiceSettings = {
+  stability?: number;
+  similarity_boost?: number;
+  style?: number;
+  use_speaker_boost?: boolean;
+  speed?: number;
+};
 
 /** The narrator the owner chose on 2026-10-31 ("agu narrator v0"); the build and the worker both use it. The voice id comes from ELEVENLABS_VOICE_ID. */
 export const NARRATOR = {
@@ -34,7 +40,11 @@ export type ElevenLabsOptions = {
   maxChars?: number;
 };
 
-type Alignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
+type Alignment = {
+  characters: string[];
+  character_start_times_seconds: number[];
+  character_end_times_seconds: number[];
+};
 type Response = { audio_base64?: string; alignment?: Alignment | null };
 
 export class ElevenLabsError extends Error {
@@ -53,7 +63,14 @@ export class ElevenLabsTts implements TtsProvider {
   private readonly doFetch: typeof fetch;
   private readonly maxChars: number;
 
-  constructor({ apiKey, voiceId, modelId = NARRATOR.modelId, voiceSettings = NARRATOR.voiceSettings, fetch: f, maxChars }: ElevenLabsOptions) {
+  constructor({
+    apiKey,
+    voiceId,
+    modelId = NARRATOR.modelId,
+    voiceSettings = NARRATOR.voiceSettings,
+    fetch: f,
+    maxChars,
+  }: ElevenLabsOptions) {
     if (!apiKey) throw new ElevenLabsError("ElevenLabs API key is missing");
     if (!voiceId) throw new ElevenLabsError("ElevenLabs voice id is missing");
     this.apiKey = apiKey;
@@ -76,7 +93,13 @@ export class ElevenLabsTts implements TtsProvider {
     for (const chunk of splitText(text, this.maxChars)) {
       const r = await this.request(chunk.text);
       for (const w of r.words) {
-        words.push({ ...w, start: w.start + offsetSec, end: w.end + offsetSec, charStart: w.charStart + chunk.start, charEnd: w.charEnd + chunk.start });
+        words.push({
+          ...w,
+          start: w.start + offsetSec,
+          end: w.end + offsetSec,
+          charStart: w.charStart + chunk.start,
+          charEnd: w.charEnd + chunk.start,
+        });
       }
       audio.push(r.audio);
       offsetSec += r.durationSec;
@@ -96,7 +119,8 @@ export class ElevenLabsTts implements TtsProvider {
       throw new ElevenLabsError(`ElevenLabs request failed: HTTP ${res.status}${body ? `: ${body}` : ""}`);
     }
     const j = (await res.json()) as Response;
-    if (typeof j.audio_base64 !== "string" || j.audio_base64 === "") throw new ElevenLabsError("ElevenLabs response had no audio_base64");
+    if (typeof j.audio_base64 !== "string" || j.audio_base64 === "")
+      throw new ElevenLabsError("ElevenLabs response had no audio_base64");
     const audio = decodeBase64(j.audio_base64);
     const words = wordsFromAlignment(text, j.alignment);
     const lastEnd = words.length ? words[words.length - 1]!.end : 0;
@@ -119,7 +143,8 @@ export function wordsFromAlignment(text: string, a: Alignment | null | undefined
     const ch = cs[i]!;
     const s = st[i]!;
     const e = en[i]!;
-    if (!Number.isFinite(s) || !Number.isFinite(e)) throw new TtsTimingError("ElevenLabs alignment has a non-numeric time");
+    if (!Number.isFinite(s) || !Number.isFinite(e))
+      throw new TtsTimingError("ElevenLabs alignment has a non-numeric time");
     if (/^\s+$/.test(ch)) {
       cur = null;
     } else if (cur) {

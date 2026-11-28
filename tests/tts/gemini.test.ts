@@ -21,7 +21,8 @@ function mockFetch(respond: (body: Record<string, unknown>, i: number) => Respon
   }) as unknown as typeof fetch;
   return { f, calls };
 }
-const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200, headers: { "content-type": "application/json" } });
+const ok = (j: unknown) =>
+  new Response(JSON.stringify(j), { status: 200, headers: { "content-type": "application/json" } });
 
 /** A Gemini response whose first step echoes text (no `data`) and whose second carries the WAV audio. */
 function response(wav: Uint8Array, usage?: { inputTokens: number; outputTokens: number }): Record<string, unknown> {
@@ -84,11 +85,18 @@ describe("GeminiTts", () => {
       return ok(response(wav, { inputTokens: pieceText.length, outputTokens: pieceText.length * 2 }));
     });
     const r = await new GeminiTts({ apiKey: KEY, voice: VOICE, fetch: f, maxChars: 15 }).synthesize(text);
-    const pieces = calls.map((c) => (JSON.parse(String(c.init.body)).input as Array<{ content: Array<{ text: string }> }>)[0]!.content[0]!.text as string);
+    const pieces = calls.map(
+      (c) =>
+        (JSON.parse(String(c.init.body)).input as Array<{ content: Array<{ text: string }> }>)[0]!.content[0]!
+          .text as string,
+    );
     expect(calls.length).toBeGreaterThan(1);
     expect(pieces.join(" ")).toBe(text);
     expect(parseWav(r.audio).pcm.length).toBe(pieces.reduce((n, p) => n + p.length * 200, 0));
-    expect(r.durationSec).toBeCloseTo(pieces.reduce((n, p) => n + (p.length * 100) / 24000, 0), 5);
+    expect(r.durationSec).toBeCloseTo(
+      pieces.reduce((n, p) => n + (p.length * 100) / 24000, 0),
+      5,
+    );
     expect(r.usage).toEqual({
       inputTokens: pieces.reduce((n, p) => n + p.length, 0),
       outputTokens: pieces.reduce((n, p) => n + p.length * 2, 0),
@@ -96,7 +104,9 @@ describe("GeminiTts", () => {
   });
 
   it("reports a non-2xx status with a truncated body and never the key", async () => {
-    const { f } = mockFetch(() => new Response(`{"error":{"message":"bad key ${KEY} and a long tail"}}`, { status: 401 }));
+    const { f } = mockFetch(
+      () => new Response(`{"error":{"message":"bad key ${KEY} and a long tail"}}`, { status: 401 }),
+    );
     const err = await new GeminiTts({ apiKey: KEY, voice: VOICE, fetch: f }).synthesize(TEXT).catch((e) => e);
     expect(err).toBeInstanceOf(GeminiTtsError);
     expect(err.message).toContain("HTTP 401");
@@ -111,13 +121,19 @@ describe("GeminiTts", () => {
 
   it("throws when the audio is not a valid WAV", async () => {
     const { f } = mockFetch(() => ok(response(new Uint8Array([1, 2, 3, 4]))));
-    await expect(new GeminiTts({ apiKey: KEY, voice: VOICE, fetch: f }).synthesize(TEXT)).rejects.toBeInstanceOf(GeminiTtsError);
+    await expect(new GeminiTts({ apiKey: KEY, voice: VOICE, fetch: f }).synthesize(TEXT)).rejects.toBeInstanceOf(
+      GeminiTtsError,
+    );
   });
 
   it("guards the constructor and empty text", async () => {
     expect(() => new GeminiTts({ apiKey: "", voice: VOICE })).toThrow(GeminiTtsError);
     expect(() => new GeminiTts({ apiKey: KEY, voice: "" })).toThrow(GeminiTtsError);
-    const tts = new GeminiTts({ apiKey: KEY, voice: VOICE, fetch: mockFetch(() => ok(response(makeWav(new Uint8Array(2), 24000)))).f });
+    const tts = new GeminiTts({
+      apiKey: KEY,
+      voice: VOICE,
+      fetch: mockFetch(() => ok(response(makeWav(new Uint8Array(2), 24000)))).f,
+    });
     await expect(tts.synthesize("")).rejects.toBeInstanceOf(GeminiTtsError);
     await expect(tts.synthesize("   ")).rejects.toBeInstanceOf(GeminiTtsError);
   });
@@ -133,7 +149,8 @@ describe("GeminiTts", () => {
   });
 
   it("has an identity that changes with model, voice and style and never holds the key", () => {
-    const id = (o: Partial<ConstructorParameters<typeof GeminiTts>[0]>) => new GeminiTts({ apiKey: KEY, voice: "v", ...o }).identity;
+    const id = (o: Partial<ConstructorParameters<typeof GeminiTts>[0]>) =>
+      new GeminiTts({ apiKey: KEY, voice: "v", ...o }).identity;
     expect(id({})).toBe(`gemini:${GEMINI_TTS_MODEL}:v:""`);
     expect(id({})).not.toContain(KEY);
     expect(new Set([id({}), id({ voice: "w" }), id({ model: "other" }), id({ style: "cheerful" })]).size).toBe(4);

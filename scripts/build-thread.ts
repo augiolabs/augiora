@@ -49,7 +49,14 @@ function readParts(
 }
 
 /** Validates and compiles every authored part, then writes feed.json and one audio file per part. */
-export async function buildThread({ threadPath, outDir, tts, clipsDir, photosDir, urlBase = "/feed" }: BuildOptions): Promise<{ parts: TimedPart[]; version: number; photos?: Record<string, PhotoSource> }> {
+export async function buildThread({
+  threadPath,
+  outDir,
+  tts,
+  clipsDir,
+  photosDir,
+  urlBase = "/feed",
+}: BuildOptions): Promise<{ parts: TimedPart[]; version: number; photos?: Record<string, PhotoSource> }> {
   const dir = clipsDir ?? join(dirname(threadPath), "clips");
   const lib = loadClips(dir);
   const picDir = photosDir ?? join(dirname(threadPath), "photos");
@@ -67,7 +74,8 @@ export async function buildThread({ threadPath, outDir, tts, clipsDir, photosDir
     const ext = EXT[mime];
     if (!ext) throw new Error(`part ${n}: unsupported audio type ${mime}`);
     const file = `part-${n}.${ext}`;
-    for (const other of Object.values(EXT)) if (other !== ext) rmSync(join(outDir, `part-${n}.${other}`), { force: true });
+    for (const other of Object.values(EXT))
+      if (other !== ext) rmSync(join(outDir, `part-${n}.${other}`), { force: true });
     writeFileSync(join(outDir, file), audio);
     timed.audioUrl = `${urlBase}/${file}`;
     parts.push(timed);
@@ -76,7 +84,9 @@ export async function buildThread({ threadPath, outDir, tts, clipsDir, photosDir
   let version = 1;
   if (existsSync(feedPath)) {
     const prev = JSON.parse(readFileSync(feedPath, "utf8")) as { parts: unknown; version: number; photos?: unknown };
-    const same = JSON.stringify(prev.parts) === JSON.stringify(parts) && JSON.stringify(prev.photos ?? {}) === JSON.stringify(photos);
+    const same =
+      JSON.stringify(prev.parts) === JSON.stringify(parts) &&
+      JSON.stringify(prev.photos ?? {}) === JSON.stringify(photos);
     version = same ? prev.version : prev.version + 1;
   }
   const feed = Object.keys(photos).length ? { parts, version, photos } : { parts, version };
@@ -85,16 +95,30 @@ export async function buildThread({ threadPath, outDir, tts, clipsDir, photosDir
 }
 
 /** Copies the recordings the parts use into the feed (R2 comes with deploy) and returns their player-facing sources. */
-function copyClips(parts: AuthoredPart[], clips: ClipLibrary, from: string, to: string, url: string): Record<string, ClipSource & { events?: ClipEvent[] }> {
-  const used = new Set(parts.flatMap((p) => p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : [])))));
+function copyClips(
+  parts: AuthoredPart[],
+  clips: ClipLibrary,
+  from: string,
+  to: string,
+  url: string,
+): Record<string, ClipSource & { events?: ClipEvent[] }> {
+  const used = new Set(
+    parts.flatMap((p) =>
+      p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : []))),
+    ),
+  );
   const out: Record<string, ClipSource & { events?: ClipEvent[] }> = {};
   for (const name of used) {
     const m = clips[name]!;
     mkdirSync(to, { recursive: true });
     for (const f of [m.mp4, m.webm, m.poster]) if (f) copyFileSync(join(from, f), join(to, f));
     out[name] = {
-      width: m.width, height: m.height, duration: m.duration,
-      mp4: `${url}/${m.mp4}`, ...(m.webm ? { webm: `${url}/${m.webm}` } : {}), poster: `${url}/${m.poster}`,
+      width: m.width,
+      height: m.height,
+      duration: m.duration,
+      mp4: `${url}/${m.mp4}`,
+      ...(m.webm ? { webm: `${url}/${m.webm}` } : {}),
+      poster: `${url}/${m.poster}`,
       ...(m.web ? { url: m.web.url, credit: webCredit(m.web) } : {}),
       ...(m.events ? { events: m.events } : {}),
     };
@@ -115,7 +139,9 @@ export class CachedTts implements TtsProvider {
   ) {}
 
   private paths(text: string): { meta: string; bin: string } {
-    const k = createHash("sha256").update(JSON.stringify([this.identity, text])).digest("hex");
+    const k = createHash("sha256")
+      .update(JSON.stringify([this.identity, text]))
+      .digest("hex");
     return { meta: join(this.dir, `${k}.json`), bin: join(this.dir, `${k}.bin`) };
   }
 
@@ -153,8 +179,13 @@ export function readVar(root: string, name: string, files: string[] = [".dev.var
   for (const file of files) {
     const f = join(root, file);
     if (!existsSync(f)) continue;
-    const line = readFileSync(f, "utf8").split("\n").find((l) => l.startsWith(`${name}=`));
-    const v = line?.slice(name.length + 1).trim().replace(/^["']|["']$/g, "");
+    const line = readFileSync(f, "utf8")
+      .split("\n")
+      .find((l) => l.startsWith(`${name}=`));
+    const v = line
+      ?.slice(name.length + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
     if (v) return v;
   }
   return undefined;
@@ -178,7 +209,11 @@ export type SelectedVoice = { tts: TtsProvider; cache?: CachedTts; label: string
  * had, and Gemini's WAV is wrapped in Mp3Tts so the feed gets MP3. On a configuration error prints the message, sets
  * process.exitCode = 2 and returns null.
  */
-export async function selectVoice(root: string, argv: string[], over: VoiceOverride = {}): Promise<SelectedVoice | null> {
+export async function selectVoice(
+  root: string,
+  argv: string[],
+  over: VoiceOverride = {},
+): Promise<SelectedVoice | null> {
   const voice = arg(argv, "--voice") ?? process.env.AGU_VOICE ?? "fake";
   if (voice === "fake") return { tts: new FakeTts(), label: "fake" }; // the scripted fake voice: nothing to set up
   if (voice === "elevenlabs") {
@@ -284,6 +319,8 @@ export async function main(root: string, argv = process.argv.slice(2)) {
   }
   const outDir = resolve(root, arg(argv, "--out") ?? "public/feed");
   const feed = await buildThread({ threadPath, outDir, tts });
-  console.log(`wrote ${relative(root, join(outDir, "feed.json"))} from content/${slug}: ${feed.parts.length} parts, version ${feed.version}, voice ${voice}`);
+  console.log(
+    `wrote ${relative(root, join(outDir, "feed.json"))} from content/${slug}: ${feed.parts.length} parts, version ${feed.version}, voice ${voice}`,
+  );
   if (cache) console.log(`${label} characters spent this run: ${cache.spent}`);
 }

@@ -6,10 +6,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const input = JSON.parse(await new Promise((r) => {
-  let s = "";
-  process.stdin.on("data", (d) => (s += d)).on("end", () => r(s || "{}"));
-}));
+const input = JSON.parse(
+  await new Promise((r) => {
+    let s = "";
+    process.stdin.on("data", (d) => (s += d)).on("end", () => r(s || "{}"));
+  }),
+);
 if (input.stop_hook_active) process.exit(0);
 const cwd = input.cwd || process.cwd();
 
@@ -44,7 +46,9 @@ if (changed.has("package.json")) {
 }
 if (hits.length === 0 || changed.has("docs/deploying.md")) process.exit(0);
 
-process.stdout.write(JSON.stringify({
-  decision: "block",
-  reason: `Deploy-relevant files changed (${hits.join(", ")}) but docs/deploying.md did not. Update docs/deploying.md, or say in one line why it needs no change.`,
-}));
+process.stdout.write(
+  JSON.stringify({
+    decision: "block",
+    reason: `Deploy-relevant files changed (${hits.join(", ")}) but docs/deploying.md did not. Update docs/deploying.md, or say in one line why it needs no change.`,
+  }),
+);

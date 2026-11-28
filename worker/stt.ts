@@ -22,14 +22,42 @@ export function toBase64(bytes: Uint8Array): string {
 
 /** What Whisper says over silence or room noise, per language; a transcript made only of these is no question. */
 const NOISE_EN = new Set([
-  "you", "thank you", "thanks", "thank you very much", "thank you so much", "thanks for watching", "thank you for watching",
-  "thank you so much for watching", "bye", "bye bye", "okay", "ok", "so", "um", "uh", "hmm", "oh", "music", "applause",
-  "silence", "laughter", "blank audio", "subtitles by the amaraorg community",
+  "you",
+  "thank you",
+  "thanks",
+  "thank you very much",
+  "thank you so much",
+  "thanks for watching",
+  "thank you for watching",
+  "thank you so much for watching",
+  "bye",
+  "bye bye",
+  "okay",
+  "ok",
+  "so",
+  "um",
+  "uh",
+  "hmm",
+  "oh",
+  "music",
+  "applause",
+  "silence",
+  "laughter",
+  "blank audio",
+  "subtitles by the amaraorg community",
 ]);
 
 const NOISE_OTHER: Record<string, Set<string>> = {
   hu: new Set(["köszönöm", "köszönöm szépen", "viszlát", "viszontlátásra", "zene", "taps"]),
-  es: new Set(["gracias", "muchas gracias", "gracias por ver el video", "adiós", "música", "aplausos", "subtítulos por la comunidad de amaraorg"]),
+  es: new Set([
+    "gracias",
+    "muchas gracias",
+    "gracias por ver el video",
+    "adiós",
+    "música",
+    "aplausos",
+    "subtítulos por la comunidad de amaraorg",
+  ]),
 };
 
 export function isNoiseTranscript(text: string, language = "en"): boolean {
@@ -38,7 +66,12 @@ export function isNoiseTranscript(text: string, language = "en"): boolean {
     .toLowerCase()
     .replace(/amara\.org/g, "amaraorg") // the dot is not a sentence end
     .split(/[.!?]+/)
-    .map((s) => s.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim())
+    .map((s) =>
+      s
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
     .filter((s) => s !== "");
   return sentences.every((s) => NOISE.has(s));
 }

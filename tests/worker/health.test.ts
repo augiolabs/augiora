@@ -2,9 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { handleHealth } from "../../worker/health";
 import type { Env } from "../../worker/env";
 
-const KEYS = { HEALTH_TOKEN: "h".repeat(40), OPENROUTER_API_KEY: "or-key", GEMINI_API_KEY: "gm-key", TAVILY_API_KEY: "tv-key" };
+const KEYS = {
+  HEALTH_TOKEN: "h".repeat(40),
+  OPENROUTER_API_KEY: "or-key",
+  GEMINI_API_KEY: "gm-key",
+  TAVILY_API_KEY: "tv-key",
+};
 const env = (over: Partial<Env> = {}) => ({ ...KEYS, ...over }) as unknown as Env;
-const req = (token?: string) => new Request("https://x.test/api/health", { headers: token ? { authorization: `Bearer ${token}` } : {} });
+const req = (token?: string) =>
+  new Request("https://x.test/api/health", { headers: token ? { authorization: `Bearer ${token}` } : {} });
 
 /** A fetch stub that answers each provider with the given status and records what it was asked. */
 function providers(status: Partial<Record<"openrouter" | "gemini" | "tavily", number>> = {}) {
@@ -34,7 +40,14 @@ describe("GET /api/health", () => {
     const res = await handleHealth(req(KEYS.HEALTH_TOKEN), env(), p.fn);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ ok: true, checks: { openrouter: { ok: true, status: 200 }, gemini: { ok: true, status: 200 }, tavily: { ok: true, status: 200 } } });
+    expect(await res.json()).toEqual({
+      ok: true,
+      checks: {
+        openrouter: { ok: true, status: 200 },
+        gemini: { ok: true, status: 200 },
+        tavily: { ok: true, status: 200 },
+      },
+    });
     const byHost = Object.fromEntries(p.calls.map((c) => [new URL(c.url).host, c]));
     expect(byHost["openrouter.ai"]!.url).toBe("https://openrouter.ai/api/v1/key");
     expect(byHost["openrouter.ai"]!.headers.get("authorization")).toBe("Bearer or-key");
@@ -49,7 +62,14 @@ describe("GET /api/health", () => {
     const res = await handleHealth(req(KEYS.HEALTH_TOKEN), env({ TAVILY_API_KEY: undefined }), p.fn);
     expect(res.status).toBe(503);
     const body = await res.json();
-    expect(body).toEqual({ ok: false, checks: { openrouter: { ok: false, status: 401 }, gemini: { ok: true, status: 200 }, tavily: { ok: false, error: "no key" } } });
+    expect(body).toEqual({
+      ok: false,
+      checks: {
+        openrouter: { ok: false, status: 401 },
+        gemini: { ok: true, status: 200 },
+        tavily: { ok: false, error: "no key" },
+      },
+    });
     expect(JSON.stringify(body)).not.toMatch(/or-key|gm-key|tv-key/);
   });
 
@@ -59,7 +79,10 @@ describe("GET /api/health", () => {
     }) as unknown as typeof fetch;
     const res = await handleHealth(req(KEYS.HEALTH_TOKEN), env(), fn);
     expect(res.status).toBe(503);
-    expect(((await res.json()) as { checks: Record<string, unknown> }).checks.gemini).toEqual({ ok: false, error: "unreachable" });
+    expect(((await res.json()) as { checks: Record<string, unknown> }).checks.gemini).toEqual({
+      ok: false,
+      error: "unreachable",
+    });
   });
 });
 

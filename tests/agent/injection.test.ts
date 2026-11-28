@@ -60,7 +60,9 @@ describe("prompt injection", () => {
   });
 
   it("rejects a draft with a javascript: source", async () => {
-    const bad = goodPart({ followup: { question: "q", research: true, sources: [{ title: "x", url: "javascript:alert(1)" }] } });
+    const bad = goodPart({
+      followup: { question: "q", research: true, sources: [{ title: "x", url: "javascript:alert(1)" }] },
+    });
     const model = new FakeModel([turn(call("submit_draft", { part: bad })), turn(call("refuse", { message: "no" }))]);
     await runAgent({ question: "q", curated: [] }, { model, search: new FakeSearch([]) });
     expect(model.calls[1]!.messages.at(-1)!.content).toMatch(/url/);

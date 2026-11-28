@@ -13,7 +13,11 @@ export function pickRecorderType(isSupported: (t: string) => boolean): string | 
   return RECORDER_TYPES.find((t) => isSupported(t)) ?? null;
 }
 
-export async function fetchFeed(url: string, fetchFn: typeof fetch = fetch, headers?: Record<string, string>): Promise<TimedPart[]> {
+export async function fetchFeed(
+  url: string,
+  fetchFn: typeof fetch = fetch,
+  headers?: Record<string, string>,
+): Promise<TimedPart[]> {
   const res = await fetchFn(url, { cache: "no-store", headers });
   if (!res.ok) throw new Error(`feed ${res.status}`);
   const body = (await res.json()) as { parts?: TimedPart[] };

@@ -17,7 +17,19 @@ test.beforeAll(async () => {
   const tmp = mkdtempSync(join(tmpdir(), "agu-e2e-clip-"));
   const bin = ffmpegBin();
   const raw = join(tmp, "raw.mp4");
-  execFileSync(bin, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=8", "-pix_fmt", "yuv420p", raw]);
+  execFileSync(bin, [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-y",
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc=size=640x360:rate=30:duration=8",
+    "-pix_fmt",
+    "yuv420p",
+    raw,
+  ]);
   const content = join(tmp, "content");
   encodeClip({ input: raw, outDir: join(content, "clips"), name: "pattern", kind: "browser" }, bin);
   writeFileSync(
@@ -25,11 +37,19 @@ test.beforeAll(async () => {
     JSON.stringify([
       {
         title: "A recording",
-        narration: "[open]A test pattern plays inside the frame while the voice keeps going. [zoom]Then the camera moves closer to one corner of it.",
+        narration:
+          "[open]A test pattern plays inside the frame while the voice keeps going. [zoom]Then the camera moves closer to one corner of it.",
         scenes: [
           {
             at: "open",
-            elements: [{ type: "clip", at: "s", layout: "single", panes: [{ src: "pattern", camera: [{ at: "zoom", rect: [0, 0, 320, 180] }] }] }],
+            elements: [
+              {
+                type: "clip",
+                at: "s",
+                layout: "single",
+                panes: [{ src: "pattern", camera: [{ at: "zoom", rect: [0, 0, 320, 180] }] }],
+              },
+            ],
           },
         ],
       },
@@ -37,7 +57,14 @@ test.beforeAll(async () => {
   );
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  parts = (await buildThread({ threadPath: join(content, "thread.json"), outDir: OUT, tts: new FakeTts(), urlBase: "/feed/e2e-clip" })).parts;
+  parts = (
+    await buildThread({
+      threadPath: join(content, "thread.json"),
+      outDir: OUT,
+      tts: new FakeTts(),
+      urlBase: "/feed/e2e-clip",
+    })
+  ).parts;
   rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -49,7 +76,9 @@ const clipState = (page: import("@playwright/test").Page) =>
 
 test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
 
-test("a recording plays in the frame on the narration clock, pauses with it and zooms on its marker", async ({ page }) => {
+test("a recording plays in the frame on the narration clock, pauses with it and zooms on its marker", async ({
+  page,
+}) => {
   await page.route("**/api/feed", (route) => route.fulfill({ json: { version: 1, parts } }));
   await ready(page);
 
@@ -57,7 +86,13 @@ test("a recording plays in the frame on the narration clock, pauses with it and 
   await expect.poll(async () => (await clipState(page))[0]?.time ?? 0, { timeout: 10_000 }).toBeGreaterThan(1);
   const video = page.locator(".clip-media video");
   await expect(video).toHaveCount(1);
-  expect(await video.evaluate((v: HTMLVideoElement) => [v.muted, v.playsInline, v.currentSrc.endsWith(".webm") || v.currentSrc.endsWith(".mp4")])).toEqual([true, true, true]);
+  expect(
+    await video.evaluate((v: HTMLVideoElement) => [
+      v.muted,
+      v.playsInline,
+      v.currentSrc.endsWith(".webm") || v.currentSrc.endsWith(".mp4"),
+    ]),
+  ).toEqual([true, true, true]);
   const [audioT, clip] = await page.evaluate(() => {
     const a = (window as unknown as { __agu: { audioTime(): number; clips(): ClipState } }).__agu;
     return [a.audioTime(), a.clips()[0]!] as const;
@@ -70,7 +105,8 @@ test("a recording plays in the frame on the narration clock, pauses with it and 
     const c = document.querySelector<HTMLCanvasElement>('.part[data-n="1"] canvas')!;
     const d = c.getContext("2d")!.getImageData(60, 700, 960, 500).data;
     let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (Math.max(d[i]!, d[i + 1]!, d[i + 2]!) - Math.min(d[i]!, d[i + 1]!, d[i + 2]!) > 80) n++;
+    for (let i = 0; i < d.length; i += 4)
+      if (Math.max(d[i]!, d[i + 1]!, d[i + 2]!) - Math.min(d[i]!, d[i + 1]!, d[i + 2]!) > 80) n++;
     return n;
   });
   expect(coloured).toBeGreaterThan(50_000);
@@ -86,10 +122,13 @@ test("a recording plays in the frame on the narration clock, pauses with it and 
   expect(Math.abs(held.clip - held.audio)).toBeLessThan(0.1);
 
   // The camera frames the keyframe's rect after its marker.
-  const zoomAt = (parts[0]!.elements[0] as Extract<TimedPart["elements"][number], { type: "clip" }>).panes[0]!.camera[0]!.t0;
+  const zoomAt = (parts[0]!.elements[0] as Extract<TimedPart["elements"][number], { type: "clip" }>).panes[0]!
+    .camera[0]!.t0;
   const sw = (t: number) =>
     page.evaluate((t) => {
-      const ops = (window as unknown as { __agu: { ops(i: number, t: number): { type: string; sw?: number }[] } }).__agu.ops(0, t);
+      const ops = (
+        window as unknown as { __agu: { ops(i: number, t: number): { type: string; sw?: number }[] } }
+      ).__agu.ops(0, t);
       return ops.find((o) => o.type === "video")!.sw!;
     }, t);
   expect(await sw(zoomAt - 0.1)).toBeCloseTo(640);

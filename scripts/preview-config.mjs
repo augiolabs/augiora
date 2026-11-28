@@ -78,7 +78,8 @@ export function previewConfig(base, o) {
 
 function plainVars(vars) {
   if (!vars || typeof vars !== "object" || Array.isArray(vars)) throw new Error("the PR's vars must be an object");
-  for (const [k, v] of Object.entries(vars)) if (typeof v !== "string") throw new Error(`the PR's var ${k} must be a string`);
+  for (const [k, v] of Object.entries(vars))
+    if (typeof v !== "string") throw new Error(`the PR's var ${k} must be a string`);
   return vars;
 }
 
@@ -106,7 +107,9 @@ function main(argv) {
     vars: varsFrom ? parseJsonc(readFileSync(varsFrom, "utf8")).env?.preview?.vars : undefined,
   });
   writeFileSync(arg("--out"), JSON.stringify(config, null, 2));
-  console.log(`wrote the config of ${config.name} on ${config.routes[0].pattern} (${config.vars.USE_FAKES ? "fake mode, " : ""}${varsFrom ? "the PR's vars, " : ""}D1 ${config.d1_databases[0].database_name}, R2 ${config.r2_buckets[0].bucket_name})`);
+  console.log(
+    `wrote the config of ${config.name} on ${config.routes[0].pattern} (${config.vars.USE_FAKES ? "fake mode, " : ""}${varsFrom ? "the PR's vars, " : ""}D1 ${config.d1_databases[0].database_name}, R2 ${config.r2_buckets[0].bucket_name})`,
+  );
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file://").href) main(process.argv.slice(2));

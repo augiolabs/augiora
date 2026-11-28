@@ -13,7 +13,12 @@
     "run_worker_first": ["/api/*", "/m/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "agu", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    {
+      "binding": "DB",
+      "database_name": "agu",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
   ],
   "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "agu-audio" }],
   // Whisper: speech-to-text for questions, and word timings for the Gemini voice. Local dev runs `wrangler dev --local` (remote bindings off), so env.AI is absent there: STT is fake, or local mlx-whisper via LOCAL_STT_URL (`npm run dev:worker:real`).
@@ -35,9 +40,19 @@
       "observability": { "enabled": true },
       "workers_dev": false,
       // "/" goes to the Worker too (it can redirect to the home augio); /<handle>/<slug> falls back to the player's index.html.
-      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/"], "not_found_handling": "single-page-application" },
+      "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "run_worker_first": ["/api/*", "/m/*", "/"],
+        "not_found_handling": "single-page-application"
+      },
       "d1_databases": [
-        { "binding": "DB", "database_name": "agu-preview", "database_id": "b3c9e9a9-09b1-4661-95f5-6233c486a344", "migrations_dir": "migrations" }
+        {
+          "binding": "DB",
+          "database_name": "agu-preview",
+          "database_id": "b3c9e9a9-09b1-4661-95f5-6233c486a344",
+          "migrations_dir": "migrations"
+        }
       ],
       "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "agu-audio-preview" }],
       "ai": { "binding": "AI" },
@@ -63,9 +78,19 @@
       "workers_dev": false,
       "routes": [{ "pattern": "augiora.com", "custom_domain": true }],
       // "/" goes to the Worker too (it can redirect to the home augio); /<handle>/<slug> falls back to the player's index.html.
-      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/"], "not_found_handling": "single-page-application" },
+      "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "run_worker_first": ["/api/*", "/m/*", "/"],
+        "not_found_handling": "single-page-application"
+      },
       "d1_databases": [
-        { "binding": "DB", "database_name": "agu", "database_id": "05d17960-5a03-4dea-b4ca-ce13d26f3558", "migrations_dir": "migrations" }
+        {
+          "binding": "DB",
+          "database_name": "agu",
+          "database_id": "05d17960-5a03-4dea-b4ca-ce13d26f3558",
+          "migrations_dir": "migrations"
+        }
       ],
       "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "agu-audio" }],
       "ai": { "binding": "AI" },

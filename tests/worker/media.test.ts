@@ -5,11 +5,16 @@ import type { Env } from "../../worker/env";
 import { makeEnv } from "./helpers";
 import { augioFilesFromContent, seedAugio } from "./seed";
 
-const get = (env: Env, path: string, headers: Record<string, string> = {}) => routeRequest(new Request(`https://x.test${path}`, { headers }), env);
+const get = (env: Env, path: string, headers: Record<string, string> = {}) =>
+  routeRequest(new Request(`https://x.test${path}`, { headers }), env);
 
 async function published(over: Partial<Env> = {}) {
   const made = makeEnv(over);
-  const seeded = await seedAugio(made.env, { handle: "fuszti", slug: "intro", files: await augioFilesFromContent("stand-in") });
+  const seeded = await seedAugio(made.env, {
+    handle: "fuszti",
+    slug: "intro",
+    files: await augioFilesFromContent("stand-in"),
+  });
   return { ...made, ...seeded };
 }
 
@@ -47,9 +52,24 @@ describe("serving version media", () => {
   test("files that are not media are never served, even though they exist in storage", async () => {
     const { env, r2, creatorId } = await published();
     const prefix = `augios/${creatorId}/intro/1/`;
-    r2.store.set(`${prefix}evil.svg`, { body: new TextEncoder().encode("<svg onload=alert(1)>"), contentType: "image/svg+xml", customMetadata: {} });
+    r2.store.set(`${prefix}evil.svg`, {
+      body: new TextEncoder().encode("<svg onload=alert(1)>"),
+      contentType: "image/svg+xml",
+      customMetadata: {},
+    });
     r2.store.set(`${prefix}page.html`, { body: new TextEncoder().encode("<script>1</script>"), customMetadata: {} });
-    for (const p of ["curated/source.md", "speech/part-1.json", "feed.json", "augio.json", "thread.json", "evil.svg", "page.html", "audio/missing.mp3", "%2e%2e/2/audio/part-1.wav", "audio/%2e%2e/%2e%2e/x.wav"]) {
+    for (const p of [
+      "curated/source.md",
+      "speech/part-1.json",
+      "feed.json",
+      "augio.json",
+      "thread.json",
+      "evil.svg",
+      "page.html",
+      "audio/missing.mp3",
+      "%2e%2e/2/audio/part-1.wav",
+      "audio/%2e%2e/%2e%2e/x.wav",
+    ]) {
       const res = await get(env, `/m/fuszti/intro/1/${p}`);
       expect([p, res.status]).toEqual([p, 404]);
     }
@@ -77,7 +97,13 @@ describe("serving version media", () => {
 
   test("an older published version is still served while the augio is live", async () => {
     const { env, token } = await published();
-    await seedAugio(env, { handle: "fuszti", slug: "intro", files: await augioFilesFromContent("stand-in"), version: 2, token });
+    await seedAugio(env, {
+      handle: "fuszti",
+      slug: "intro",
+      files: await augioFilesFromContent("stand-in"),
+      version: 2,
+      token,
+    });
     expect((await get(env, "/m/fuszti/intro/1/audio/part-1.wav")).status).toBe(200);
     expect((await get(env, "/m/fuszti/intro/2/audio/part-1.wav")).status).toBe(200);
   });
@@ -101,7 +127,10 @@ describe("serving version media", () => {
 
   test("only GET and HEAD are answered", async () => {
     const { env } = await published();
-    const res = await routeRequest(new Request("https://x.test/m/fuszti/intro/1/audio/part-1.wav", { method: "POST", body: "x" }), env);
+    const res = await routeRequest(
+      new Request("https://x.test/m/fuszti/intro/1/audio/part-1.wav", { method: "POST", body: "x" }),
+      env,
+    );
     expect(res.status).toBe(405);
   });
 });
@@ -129,7 +158,9 @@ describe("routing", () => {
     for (const p of ["/api/feed", "/api/ask/q1", "/api/audio/00000000-0000-0000-0000-000000000000.wav"]) {
       expect([p, (await get(off, p)).status]).toEqual([p, 404]);
     }
-    expect((await routeRequest(new Request("https://x.test/api/ask", { method: "POST", body: "{}" }), off)).status).toBe(404);
+    expect(
+      (await routeRequest(new Request("https://x.test/api/ask", { method: "POST", body: "{}" }), off)).status,
+    ).toBe(404);
     expect((await get(off, "/api/config")).status).toBe(200); // the player needs it in both modes
     const fakes = makeEnv().env;
     expect((await get(fakes, "/api/feed")).status).toBe(200);

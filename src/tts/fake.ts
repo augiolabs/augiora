@@ -32,7 +32,13 @@ export class FakeTts implements TtsProvider {
     for (const m of text.matchAll(/\S+/g)) {
       const charStart = m.index;
       const charEnd = charStart + m[0].length;
-      words.push({ word: m[0], start: charStart / FAKE_CHARS_PER_SEC, end: charEnd / FAKE_CHARS_PER_SEC, charStart, charEnd });
+      words.push({
+        word: m[0],
+        start: charStart / FAKE_CHARS_PER_SEC,
+        end: charEnd / FAKE_CHARS_PER_SEC,
+        charStart,
+        charEnd,
+      });
     }
     const durationSec = text.length / FAKE_CHARS_PER_SEC;
     return { audio: silentWav(durationSec), mime: "audio/wav", durationSec, words };

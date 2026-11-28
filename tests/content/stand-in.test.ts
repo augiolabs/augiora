@@ -24,7 +24,9 @@ describe("stand-in thread", () => {
   });
 
   it("asks a question and pauses in at least one part", () => {
-    const withPause = thread.filter((p) => narrationMarkers(p.narration).some((m) => m.startsWith("pause")) && p.narration.includes("?"));
+    const withPause = thread.filter(
+      (p) => narrationMarkers(p.narration).some((m) => m.startsWith("pause")) && p.narration.includes("?"),
+    );
     expect(withPause.length).toBeGreaterThan(0);
   });
 
@@ -45,7 +47,11 @@ describe("stand-in thread", () => {
   it("pauses right after the question, and the question is on screen at the pause", async () => {
     expect(thread[0]!.narration).toMatch(/\?\s*\[pause1\]/);
     const out = mkdtempSync(join(tmpdir(), "agu-pause-"));
-    const feed = await buildThread({ threadPath: join(root, "content/stand-in/thread.json"), outDir: out, tts: new FakeTts() });
+    const feed = await buildThread({
+      threadPath: join(root, "content/stand-in/thread.json"),
+      outDir: out,
+      tts: new FakeTts(),
+    });
     for (const p of feed.parts) {
       for (const at of p.pauses) {
         const shown = p.elements.filter((e) => e.t0 + 0.3 <= at && at < e.t1 - 0.3);
@@ -70,12 +76,19 @@ describe("stand-in thread", () => {
     const tags = thread.flatMap((p) => narrationTags(p.narration));
     expect(tags.length).toBeGreaterThan(0);
     expect(tags.length).toBeLessThanOrEqual(3 * thread.length);
-    const feed = await buildThread({ threadPath: join(root, "content/stand-in/thread.json"), outDir: mkdtempSync(join(tmpdir(), "agu-tags-")), tts: new FakeTts() });
-    for (const p of feed.parts) for (const c of p.captions) expect(c.text).not.toMatch(/[<>[\]]|warmly|curious|thoughtful|amused/);
+    const feed = await buildThread({
+      threadPath: join(root, "content/stand-in/thread.json"),
+      outDir: mkdtempSync(join(tmpdir(), "agu-tags-")),
+      tts: new FakeTts(),
+    });
+    for (const p of feed.parts)
+      for (const c of p.captions) expect(c.text).not.toMatch(/[<>[\]]|warmly|curious|thoughtful|amused/);
   });
 
   it("keeps the source post next to the thread", () => {
-    expect(readFileSync(join(root, "content/stand-in/source.md"), "utf8")).toContain("Getting Started with Claude Code");
+    expect(readFileSync(join(root, "content/stand-in/source.md"), "utf8")).toContain(
+      "Getting Started with Claude Code",
+    );
   });
 
   it("is ignored when generated under public/feed", () => {
@@ -90,13 +103,15 @@ describe("buildThread", () => {
     const feed = JSON.parse(readFileSync(join(out, "feed.json"), "utf8"));
     expect(typeof feed.version).toBe("number");
     expect(feed.parts).toHaveLength(3);
-    feed.parts.forEach((p: { n: number; audioUrl: string; durationSec: number; kind: string; pauses: number[] }, i: number) => {
-      expect(p.n).toBe(i + 1);
-      expect(p.kind).toBe("main");
-      expect(p.audioUrl).toBe(`/feed/part-${i + 1}.wav`);
-      expect(p.durationSec).toBeGreaterThan(20);
-      expect(existsSync(join(out, `part-${i + 1}.wav`))).toBe(true);
-    });
+    feed.parts.forEach(
+      (p: { n: number; audioUrl: string; durationSec: number; kind: string; pauses: number[] }, i: number) => {
+        expect(p.n).toBe(i + 1);
+        expect(p.kind).toBe("main");
+        expect(p.audioUrl).toBe(`/feed/part-${i + 1}.wav`);
+        expect(p.durationSec).toBeGreaterThan(20);
+        expect(existsSync(join(out, `part-${i + 1}.wav`))).toBe(true);
+      },
+    );
     expect(feed.parts.some((p: { pauses: number[] }) => p.pauses.length > 0)).toBe(true);
     expect(readdirSync(out).sort()).toEqual(["feed.json", "part-1.wav", "part-2.wav", "part-3.wav"]);
   });
@@ -109,7 +124,11 @@ describe("buildThread", () => {
     const mp3: TtsProvider = {
       async synthesize(text) {
         calls++;
-        return { ...(await new FakeTts().synthesize(text)), audio: new Uint8Array([0xff, 0xfb, 0x90, 0x64]), mime: "audio/mpeg" };
+        return {
+          ...(await new FakeTts().synthesize(text)),
+          audio: new Uint8Array([0xff, 0xfb, 0x90, 0x64]),
+          mime: "audio/mpeg",
+        };
       },
     };
     const dir = mkdtempSync(join(tmpdir(), "agu-cache-"));

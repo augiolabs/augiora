@@ -41,7 +41,15 @@ export class GeminiTts implements SpeechSynth {
   private readonly timeoutMs: number;
   private readonly doFetch: typeof fetch;
 
-  constructor({ apiKey, voice, model = GEMINI_TTS_MODEL, style = "", maxChars = 4000, timeoutMs = 120_000, fetch: f }: GeminiTtsOptions) {
+  constructor({
+    apiKey,
+    voice,
+    model = GEMINI_TTS_MODEL,
+    style = "",
+    maxChars = 4000,
+    timeoutMs = 120_000,
+    fetch: f,
+  }: GeminiTtsOptions) {
     if (!apiKey) throw new GeminiTtsError("Gemini TTS API key is missing");
     if (!voice) throw new GeminiTtsError("Gemini TTS voice is missing");
     this.apiKey = apiKey;
@@ -101,7 +109,9 @@ export class GeminiTts implements SpeechSynth {
     try {
       parseWav(audio);
     } catch (e) {
-      throw new GeminiTtsError(`Gemini TTS response was not valid PCM WAV audio: ${e instanceof Error ? e.message : String(e)}`);
+      throw new GeminiTtsError(
+        `Gemini TTS response was not valid PCM WAV audio: ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
     return {
       audio,
@@ -120,7 +130,11 @@ function lastAudioData(j: GeminiResponse | null): string | undefined {
   let found: string | undefined;
   for (const step of j?.steps ?? []) {
     for (const item of step.content ?? []) {
-      if (typeof item.data === "string" && item.data !== "" && (item.type === "audio" || (item.mime_type ?? "").startsWith("audio/"))) {
+      if (
+        typeof item.data === "string" &&
+        item.data !== "" &&
+        (item.type === "audio" || (item.mime_type ?? "").startsWith("audio/"))
+      ) {
         found = item.data;
       }
     }

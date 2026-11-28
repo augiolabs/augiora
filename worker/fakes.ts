@@ -59,7 +59,8 @@ function draft(messages: Message[], research: boolean, question: string): Author
   const labels = ["Ask", "Think", "Answer"];
   const part: AuthoredPart = {
     title: research ? "Outside the post" : "How the loop runs",
-    narration: "Here is the short answer. [a]First the question comes in. [b]Then the model thinks. [c]Then the answer goes out.",
+    narration:
+      "Here is the short answer. [a]First the question comes in. [b]Then the model thinks. [c]Then the answer goes out.",
     scenes: [
       {
         at: "a",
@@ -78,7 +79,11 @@ function draft(messages: Message[], research: boolean, question: string): Author
   };
   if (research) {
     const results: { title: string; url: string }[] = toolData(messages, "search")?.results ?? [];
-    part.followup = { question, research: true, sources: results.slice(0, 2).map((r) => ({ title: r.title, url: r.url })) };
+    part.followup = {
+      question,
+      research: true,
+      sources: results.slice(0, 2).map((r) => ({ title: r.title, url: r.url })),
+    };
   }
   return part;
 }
@@ -90,7 +95,8 @@ export class ScriptedModel implements ModelProvider {
     const turn = messages.filter((m) => m.role === "assistant").length;
     const scenario = scenarioFor(question);
     const done = (toolCalls: ToolCall[]): ModelResult => ({ toolCalls, usage: USAGE });
-    if (scenario === "refusal") return done([call("refuse", { message: "That is not something this post can answer." }, "r0")]);
+    if (scenario === "refusal")
+      return done([call("refuse", { message: "That is not something this post can answer." }, "r0")]);
     const research = scenario === "out_of_scope";
     if (turn === 0) {
       return done(
@@ -121,8 +127,16 @@ export function fakeProviders(): Providers {
   return {
     model: new ScriptedModel(),
     search: new FakeSearch([
-      { title: "Cloudflare Workflows docs", url: "https://developers.cloudflare.com/workflows/", snippet: "Durable multi-step execution." },
-      { title: "Workers changelog", url: "https://developers.cloudflare.com/changelog/", snippet: "Recent platform changes." },
+      {
+        title: "Cloudflare Workflows docs",
+        url: "https://developers.cloudflare.com/workflows/",
+        snippet: "Durable multi-step execution.",
+      },
+      {
+        title: "Workers changelog",
+        url: "https://developers.cloudflare.com/changelog/",
+        snippet: "Recent platform changes.",
+      },
     ]),
     tts: new FakeTts(),
     stt: new FakeStt(),
@@ -149,7 +163,8 @@ function maxRunUsd(env: Env): number | null {
 
 /** Whisper for word times: local dev's mlx-whisper server when LOCAL_STT_URL is set (it wins), else Workers AI. Without either, nothing can be voiced. */
 function alignerFor(env: Env): { aligner: Aligner; kind: string } | null {
-  if (env.LOCAL_STT_URL) return { aligner: new LocalWhisperAligner(new URL("words", env.LOCAL_STT_URL).toString()), kind: "local-whisper" };
+  if (env.LOCAL_STT_URL)
+    return { aligner: new LocalWhisperAligner(new URL("words", env.LOCAL_STT_URL).toString()), kind: "local-whisper" };
   if (env.AI) return { aligner: new WorkersAiAligner(env.AI), kind: "workers-ai" };
   return null;
 }
@@ -180,7 +195,12 @@ export function providersFor(env: Env, cfg?: VoiceConfig): Providers | null {
   // One augio's own voice (its augio.json) wins over the deployment's defaults.
   const voice = cfg?.voice ?? (env.GEMINI_VOICE || DEFAULT_GEMINI_VOICE);
   const model = cfg?.model ?? (env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL);
-  const synth = new GeminiTts({ apiKey: env.GEMINI_API_KEY, voice, model, style: cfg?.style ?? env.AGU_VOICE_STYLE ?? DEFAULT_VOICE_STYLE });
+  const synth = new GeminiTts({
+    apiKey: env.GEMINI_API_KEY,
+    voice,
+    model,
+    style: cfg?.style ?? env.AGU_VOICE_STYLE ?? DEFAULT_VOICE_STYLE,
+  });
   p.tts = new AlignedTts(synth, align.aligner, language);
   p.kinds.tts = `gemini:${model}:${voice}+${align.kind}:${language}`;
   // The AI binding sits in wrangler config everywhere, so it does not count as "something real is configured".

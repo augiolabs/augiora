@@ -21,7 +21,8 @@ export async function routeRequest(req: Request, env: Env, deps: RouteDeps = {})
   if (path.startsWith("/api/creator/")) return handleCreator(req, env, deps);
   if (path.startsWith("/api/a/")) return handleAugio(req, env, deps);
   if (path.startsWith("/m/")) {
-    if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     const m = MEDIA.exec(path);
     if (!m) return Response.json({ error: "not_found" }, { status: 404 });
     let file: string;
@@ -38,6 +39,7 @@ export async function routeRequest(req: Request, env: Env, deps: RouteDeps = {})
     if (path === "/api/config" || useFakes(env) || env.AGU_SLUG) return handle(req, env, deps);
     return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
   }
-  if (path === "/" && req.method === "GET" && env.ROOT_REDIRECT && isLocalPath(env.ROOT_REDIRECT)) return Response.redirect(new URL(env.ROOT_REDIRECT, req.url).href, 302);
+  if (path === "/" && req.method === "GET" && env.ROOT_REDIRECT && isLocalPath(env.ROOT_REDIRECT))
+    return Response.redirect(new URL(env.ROOT_REDIRECT, req.url).href, 302);
   return env.ASSETS.fetch(req);
 }

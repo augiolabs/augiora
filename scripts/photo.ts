@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { creditLine, licenseVerdict, stripHtml, type LicenseVerdict, type PhotoMeta } from "../src/scene/photo";
@@ -25,7 +34,9 @@ export function loadPhotos(dir: string): { photos: Record<string, PhotoMeta>; er
   const photos: Record<string, PhotoMeta> = {};
   const errors: string[] = [];
   if (!existsSync(dir)) return { photos, errors };
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+  for (const f of readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .sort()) {
     const name = f.slice(0, -5);
     let meta: PhotoMeta;
     try {
@@ -39,21 +50,35 @@ export function loadPhotos(dir: string): { photos: Record<string, PhotoMeta>; er
     const missing = [meta.webp, meta.jpg].filter((x) => !x || !existsSync(join(dir, x)));
     if (meta.name !== name) errors.push(`photos/${f}: name ${JSON.stringify(meta.name)} does not match the file name`);
     else if (bad) errors.push(bad);
-    else if (missing.length) errors.push(`photos/${f}: missing ${missing.join(", ") || "webp or jpg"}; re-run npm run photo -- import`);
+    else if (missing.length)
+      errors.push(`photos/${f}: missing ${missing.join(", ") || "webp or jpg"}; re-run npm run photo -- import`);
     else if (!lic.ok) errors.push(`photos/${f}: ${lic.reason}`);
-    else if (!meta.credit.author?.trim() || !meta.credit.sourceUrl) errors.push(`photos/${f}: credit needs author and sourceUrl`);
+    else if (!meta.credit.author?.trim() || !meta.credit.sourceUrl)
+      errors.push(`photos/${f}: credit needs author and sourceUrl`);
     else photos[name] = meta;
   }
   return { photos, errors };
 }
 
 /** Copies library photos into the feed (R2 comes with deploy) and returns their player-facing sources. */
-export function copyPhotos(photos: Record<string, PhotoMeta>, from: string, to: string, url: string): Record<string, PhotoSource> {
+export function copyPhotos(
+  photos: Record<string, PhotoMeta>,
+  from: string,
+  to: string,
+  url: string,
+): Record<string, PhotoSource> {
   const out: Record<string, PhotoSource> = {};
   for (const [name, m] of Object.entries(photos)) {
     mkdirSync(to, { recursive: true });
     for (const f of [m.webp, m.jpg]) copyFileSync(join(from, f), join(to, f));
-    out[name] = { width: m.width, height: m.height, description: m.description, webp: `${url}/${m.webp}`, jpg: `${url}/${m.jpg}`, credit: m.credit };
+    out[name] = {
+      width: m.width,
+      height: m.height,
+      description: m.description,
+      webp: `${url}/${m.webp}`,
+      jpg: `${url}/${m.jpg}`,
+      credit: m.credit,
+    };
   }
   return out;
 }
@@ -93,8 +118,13 @@ type CommonsPage = {
   index?: number;
   missing?: boolean;
   imageinfo?: {
-    width: number; height: number; mime: string; url: string; descriptionurl: string;
-    thumburl?: string; thumbwidth?: number;
+    width: number;
+    height: number;
+    mime: string;
+    url: string;
+    descriptionurl: string;
+    thumburl?: string;
+    thumbwidth?: number;
     extmetadata?: Record<string, ExtValue>;
   }[];
 };
@@ -115,7 +145,10 @@ export function commonsTitle(ref: string): string {
     } else throw new Error(`not a Wikimedia Commons file URL: ${ref}`);
     s = decodeURIComponent(s);
   }
-  s = s.replace(/_/g, " ").replace(/^(file|image):/i, "").trim();
+  s = s
+    .replace(/_/g, " ")
+    .replace(/^(file|image):/i, "")
+    .trim();
   if (!s) throw new Error(`no file name in ${JSON.stringify(ref)}`);
   return `File:${s}`;
 }
@@ -131,7 +164,8 @@ export function commonsCandidate(page: CommonsPage): PhotoCandidate {
   const license = licenseVerdict(ext(m, "LicenseShortName"), nonFree);
   const author = ext(m, "Artist");
   const attributionRequired = !/^false$/i.test(ext(m, "AttributionRequired"));
-  const desc = ext(m, "ImageDescription") || ext(m, "ObjectName") || page.title.replace(/^File:/, "").replace(/\.[a-z]+$/i, "");
+  const desc =
+    ext(m, "ImageDescription") || ext(m, "ObjectName") || page.title.replace(/^File:/, "").replace(/\.[a-z]+$/i, "");
   const licenseUrl = ext(m, "LicenseUrl");
   return {
     title: page.title,
@@ -159,18 +193,30 @@ export function oneLine(s: string, max = 140): string {
   return first.length <= max ? first : `${first.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
 }
 
-const EXTMETA = "LicenseShortName|Artist|Credit|AttributionRequired|LicenseUrl|ImageDescription|ObjectName|NonFree|UsageTerms";
+const EXTMETA =
+  "LicenseShortName|Artist|Credit|AttributionRequired|LicenseUrl|ImageDescription|ObjectName|NonFree|UsageTerms";
 
 export class CommonsProvider implements PhotoProvider {
   readonly label = "Wikimedia Commons";
-  constructor(private readonly fetchFn: Fetch = fetch, private readonly api = "https://commons.wikimedia.org/w/api.php") {}
+  constructor(
+    private readonly fetchFn: Fetch = fetch,
+    private readonly api = "https://commons.wikimedia.org/w/api.php",
+  ) {}
 
   private async query(params: Record<string, string>): Promise<CommonsPage[]> {
     const q = new URLSearchParams({
-      action: "query", format: "json", formatversion: "2", prop: "imageinfo",
-      iiprop: "url|size|mime|extmetadata", iiextmetadatafilter: EXTMETA, ...params,
+      action: "query",
+      format: "json",
+      formatversion: "2",
+      prop: "imageinfo",
+      iiprop: "url|size|mime|extmetadata",
+      iiextmetadatafilter: EXTMETA,
+      ...params,
     });
-    const res = await this.fetchFn(`${this.api}?${q}`, { headers: { "User-Agent": USER_AGENT, "Api-User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
+    const res = await this.fetchFn(`${this.api}?${q}`, {
+      headers: { "User-Agent": USER_AGENT, "Api-User-Agent": USER_AGENT },
+      signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok) throw new Error(`Wikimedia Commons API: HTTP ${res.status}`);
     const body = (await res.json()) as { query?: { pages?: CommonsPage[] }; error?: { info?: string } };
     if (body.error) throw new Error(`Wikimedia Commons API: ${body.error.info ?? "error"}`);
@@ -179,7 +225,11 @@ export class CommonsProvider implements PhotoProvider {
 
   async search(query: string, limit: number): Promise<PhotoCandidate[]> {
     const pages = await this.query({
-      generator: "search", gsrsearch: `filetype:bitmap ${query}`, gsrnamespace: "6", gsrlimit: String(limit), iiurlwidth: String(THUMB_WIDTH),
+      generator: "search",
+      gsrsearch: `filetype:bitmap ${query}`,
+      gsrnamespace: "6",
+      gsrlimit: String(limit),
+      iiurlwidth: String(THUMB_WIDTH),
     });
     return pages
       .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
@@ -245,15 +295,45 @@ const hasCwebp = () => {
  * Re-encodes `input` at most `maxWidth` wide into `<name>.webp` (cwebp, or ffmpeg's libwebp) and `<name>.jpg`
  * (fallback for iOS before 14), metadata stripped. Returns the size.
  */
-export function encodePhoto(input: string, outDir: string, name: string, maxWidth = MAX_WIDTH, bin = ffmpegBin()): { width: number; height: number; webp: string; jpg: string } {
+export function encodePhoto(
+  input: string,
+  outDir: string,
+  name: string,
+  maxWidth = MAX_WIDTH,
+  bin = ffmpegBin(),
+): { width: number; height: number; webp: string; jpg: string } {
   mkdirSync(outDir, { recursive: true });
   const tmp = mkdtempSync(join(tmpdir(), "agu-photo-"));
   try {
     const png = join(tmp, "scaled.png");
-    run(bin, ["-hide_banner", "-y", "-i", input, "-vf", `scale='min(iw,${maxWidth})':-2:flags=lanczos`, "-frames:v", "1", "-map_metadata", "-1", png]);
+    run(bin, [
+      "-hide_banner",
+      "-y",
+      "-i",
+      input,
+      "-vf",
+      `scale='min(iw,${maxWidth})':-2:flags=lanczos`,
+      "-frames:v",
+      "1",
+      "-map_metadata",
+      "-1",
+      png,
+    ]);
     const webp = `${name}.webp`;
     const jpg = `${name}.jpg`;
-    run(bin, ["-hide_banner", "-y", "-i", png, "-pix_fmt", "yuvj420p", "-q:v", "3", "-map_metadata", "-1", join(outDir, jpg)]);
+    run(bin, [
+      "-hide_banner",
+      "-y",
+      "-i",
+      png,
+      "-pix_fmt",
+      "yuvj420p",
+      "-q:v",
+      "3",
+      "-map_metadata",
+      "-1",
+      join(outDir, jpg),
+    ]);
     if (hasCwebp()) run("cwebp", ["-quiet", "-q", "80", "-metadata", "none", png, "-o", join(outDir, webp)]);
     else run(bin, ["-hide_banner", "-y", "-i", png, "-c:v", "libwebp", "-quality", "80", join(outDir, webp)]);
     return { ...imageSize(bin, png), webp, jpg };
@@ -266,15 +346,26 @@ async function download(url: string, file: string, fetchFn: Fetch): Promise<void
   const res = await fetchFn(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`download failed: HTTP ${res.status} for ${url}`);
   const type = res.headers.get("content-type") ?? "";
-  if (!type.startsWith("image/")) throw new Error(`download refused: content-type ${JSON.stringify(type)} for ${url} is not an image`);
+  if (!type.startsWith("image/"))
+    throw new Error(`download refused: content-type ${JSON.stringify(type)} for ${url} is not an image`);
   const length = res.headers.get("content-length");
-  if (length && Number(length) > MAX_DOWNLOAD_BYTES) throw new Error(`download refused: ${url} is ${length} bytes, over the ${MAX_DOWNLOAD_BYTES} byte limit`);
+  if (length && Number(length) > MAX_DOWNLOAD_BYTES)
+    throw new Error(`download refused: ${url} is ${length} bytes, over the ${MAX_DOWNLOAD_BYTES} byte limit`);
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length > MAX_DOWNLOAD_BYTES) throw new Error(`download refused: ${url} is ${bytes.length} bytes, over the ${MAX_DOWNLOAD_BYTES} byte limit`);
+  if (bytes.length > MAX_DOWNLOAD_BYTES)
+    throw new Error(`download refused: ${url} is ${bytes.length} bytes, over the ${MAX_DOWNLOAD_BYTES} byte limit`);
   writeFileSync(file, bytes);
 }
 
-export type ImportOptions = { ref: string; dir: string; name: string; description?: string; provider: PhotoProvider; fetchFn?: Fetch; today?: string };
+export type ImportOptions = {
+  ref: string;
+  dir: string;
+  name: string;
+  description?: string;
+  provider: PhotoProvider;
+  fetchFn?: Fetch;
+  today?: string;
+};
 
 /** Looks the file up, refuses anything not free, downloads a sized version and writes `<name>.{webp,jpg,json}` into `dir`. */
 export async function importPhoto(o: ImportOptions): Promise<PhotoMeta> {
@@ -326,10 +417,19 @@ export function searchSheetHtml(query: string, cands: PhotoCandidate[], thumbs: 
     <div class="grid">${cells.join("")}</div>`;
 }
 
-const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "query";
+const slugOf = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60) || "query";
 
 /** Free candidates for `query` plus the ones hidden because their licence is not free. */
-export async function searchPhotos(provider: PhotoProvider, query: string, limit: number): Promise<{ free: PhotoCandidate[]; hidden: PhotoCandidate[] }> {
+export async function searchPhotos(
+  provider: PhotoProvider,
+  query: string,
+  limit: number,
+): Promise<{ free: PhotoCandidate[]; hidden: PhotoCandidate[] }> {
   const all = await provider.search(query, limit);
   return { free: all.filter((c) => refusal(c) === null), hidden: all.filter((c) => refusal(c) !== null) };
 }
@@ -338,7 +438,10 @@ async function writeSheet(root: string, query: string, cands: PhotoCandidate[], 
   const thumbs = await Promise.all(
     cands.map(async (c) => {
       try {
-        const res = await fetchFn(c.thumbUrl, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
+        const res = await fetchFn(c.thumbUrl, {
+          headers: { "User-Agent": USER_AGENT },
+          signal: AbortSignal.timeout(30_000),
+        });
         if (!res.ok) return null;
         const type = res.headers.get("content-type");
         if (!type?.startsWith("image/")) return null; // thumbnails must be images
@@ -379,14 +482,20 @@ const USAGE = `usage:
   npm run photo -- import "<Commons file title or URL>" --slug <slug> --name <name> [--desc "<one line>"] [--dir <folder>]`;
 
 /** `npm run photo -- search|import ...`; see USAGE and the Photos section of docs/spec.md. */
-export async function main(root: string, argv = process.argv.slice(2), provider: PhotoProvider = new CommonsProvider()) {
+export async function main(
+  root: string,
+  argv = process.argv.slice(2),
+  provider: PhotoProvider = new CommonsProvider(),
+) {
   try {
     const [cmd, ref] = argv;
     if (cmd === "search" && ref) {
       const limit = Math.min(Math.max(Number(arg(argv, "--limit")) || 10, 1), 50);
       const { free, hidden } = await searchPhotos(provider, ref, limit);
       free.forEach((c, i) =>
-        console.log(`${String(i + 1).padStart(2)}  ${c.credit.license.padEnd(14)} ${`${c.width}x${c.height}`.padEnd(10)} ${c.credit.author}\n    ${c.title}\n    ${c.description}`),
+        console.log(
+          `${String(i + 1).padStart(2)}  ${c.credit.license.padEnd(14)} ${`${c.width}x${c.height}`.padEnd(10)} ${c.credit.author}\n    ${c.title}\n    ${c.description}`,
+        ),
       );
       if (hidden.length) console.log(`${hidden.length} hidden: ${hidden.map((c) => refusal(c)).join("; ")}`);
       if (free.length) console.log(`contact sheet: ${await writeSheet(root, ref, free, fetch)}`);
@@ -397,9 +506,15 @@ export async function main(root: string, argv = process.argv.slice(2), provider:
     const name = arg(argv, "--name");
     if (cmd !== "import" || !ref || !name || (!slug && !arg(argv, "--dir"))) throw new Error(USAGE);
     const dirArg = arg(argv, "--dir");
-    const dir = dirArg ? (isAbsolute(dirArg) ? dirArg : resolve(process.env.INIT_CWD ?? process.cwd(), dirArg)) : contentPaths(root, slug!).photos;
+    const dir = dirArg
+      ? isAbsolute(dirArg)
+        ? dirArg
+        : resolve(process.env.INIT_CWD ?? process.cwd(), dirArg)
+      : contentPaths(root, slug!).photos;
     const meta = await importPhoto({ ref, dir, name, description: arg(argv, "--desc"), provider });
-    console.log(`${join(dir, name)}: ${meta.width}x${meta.height}, ${meta.credit.license}, by ${meta.credit.author}\n  ${meta.description}\n  credit: ${creditLine(meta.credit)}`);
+    console.log(
+      `${join(dir, name)}: ${meta.width}x${meta.height}, ${meta.credit.license}, by ${meta.credit.author}\n  ${meta.description}\n  credit: ${creditLine(meta.credit)}`,
+    );
   } catch (e) {
     console.error((e as Error).message);
     process.exitCode = 2;

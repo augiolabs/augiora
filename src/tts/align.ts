@@ -4,7 +4,10 @@ import { TtsTimingError } from "./types";
 
 /** The form two words are compared in: NFC-folded, lower-cased, and stripped of everything that is not a Unicode letter or number. */
 export function normalizeToken(w: string): string {
-  return w.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  return w
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 /** Base64 without blowing the argument limit of String.fromCharCode on large recordings (same approach as worker/stt.ts). */
@@ -165,7 +168,13 @@ export function alignWords(text: string, asr: AsrWord[], opts?: { minMatch?: num
     prevEnd = e;
   }
 
-  return script.map((tok, u) => ({ word: tok.word, start: start[u]!, end: end[u]!, charStart: tok.charStart, charEnd: tok.charEnd }));
+  return script.map((tok, u) => ({
+    word: tok.word,
+    start: start[u]!,
+    end: end[u]!,
+    charStart: tok.charStart,
+    charEnd: tok.charEnd,
+  }));
 }
 
 /** The Workers AI whisper output object itself (not the REST envelope): reads `segments[].words[]` and ignores malformed entries. */
@@ -235,14 +244,19 @@ export class RestAligner implements Aligner {
   }
 
   async transcribeWords(audio: Uint8Array, _mime: string, language: string): Promise<AsrWord[]> {
-    const res = await this.doFetch(`https://api.cloudflare.com/client/v4/accounts/${this.accountId}/ai/run/${WHISPER_MODEL}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${this.token}`, "content-type": "application/json" },
-      body: JSON.stringify({ audio: toBase64(audio), task: "transcribe", language }),
-    });
+    const res = await this.doFetch(
+      `https://api.cloudflare.com/client/v4/accounts/${this.accountId}/ai/run/${WHISPER_MODEL}`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ audio: toBase64(audio), task: "transcribe", language }),
+      },
+    );
     const body = await res.text().catch(() => "");
     const fail = () =>
-      new Error(`Workers AI request failed: HTTP ${res.status}: ${body.replaceAll(this.token, "[token]").slice(0, 300)}`);
+      new Error(
+        `Workers AI request failed: HTTP ${res.status}: ${body.replaceAll(this.token, "[token]").slice(0, 300)}`,
+      );
     if (!res.ok) throw fail();
     let j: unknown;
     try {
@@ -264,7 +278,10 @@ export class LocalWhisperAligner implements Aligner {
 
   private readonly doFetch: typeof fetch;
 
-  constructor(private readonly url: string, doFetch?: typeof fetch) {
+  constructor(
+    private readonly url: string,
+    doFetch?: typeof fetch,
+  ) {
     this.doFetch = doFetch ?? ((...a) => fetch(...a));
   }
 
@@ -272,7 +289,11 @@ export class LocalWhisperAligner implements Aligner {
     const u = new URL(this.url);
     u.searchParams.set("language", language);
     // A Uint8Array is a valid body in Node and Workers alike; the cast only satisfies @types/node's ArrayBuffer-typed BodyInit.
-    const res = await this.doFetch(u.href, { method: "POST", headers: { "content-type": mime }, body: audio as Uint8Array<ArrayBuffer> });
+    const res = await this.doFetch(u.href, {
+      method: "POST",
+      headers: { "content-type": mime },
+      body: audio as Uint8Array<ArrayBuffer>,
+    });
     if (!res.ok) throw new Error(`local whisper answered ${res.status}`);
     const out = (await res.json().catch(() => null)) as { words?: unknown } | null;
     return wordsFromWhisper({ segments: [{ words: out?.words }] });

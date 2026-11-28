@@ -4,7 +4,9 @@ export function goodPart(extra: Partial<AuthoredPart> = {}): AuthoredPart {
   return {
     title: "A small idea",
     narration: "Here is [a]one idea.",
-    scenes: [{ at: "a", elements: [{ type: "text", at: "a", x: 100, y: 300, text: "One idea", size: 60, color: "ink" }] }],
+    scenes: [
+      { at: "a", elements: [{ type: "text", at: "a", x: 100, y: 300, text: "One idea", size: 60, color: "ink" }] },
+    ],
     ...extra,
   };
 }

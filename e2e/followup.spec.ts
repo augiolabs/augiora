@@ -19,10 +19,16 @@ async function ask(page: Page, text: string): Promise<void> {
 }
 
 const playback = (page: Page) =>
-  page.evaluate(() => ({ t: window.__agu.audioTime(), paused: window.__agu.audioPaused(), part: window.__agu.activePart() }));
+  page.evaluate(() => ({
+    t: window.__agu.audioTime(),
+    paused: window.__agu.audioPaused(),
+    part: window.__agu.activePart(),
+  }));
 
 const feedNs = (page: Page) =>
-  page.evaluate(async () => ((await (await fetch("/api/feed")).json()) as { parts: { n: number }[] }).parts.map((p) => p.n));
+  page.evaluate(async () =>
+    ((await (await fetch("/api/feed")).json()) as { parts: { n: number }[] }).parts.map((p) => p.n),
+  );
 
 test("a typed question becomes an AI follow-up that plays, while the first part keeps playing", async ({ page }) => {
   await ready(page);
@@ -71,7 +77,8 @@ test("an out-of-scope question gets a searched part with links", async ({ page }
   await expect(added.locator(".sources")).toBeVisible();
   const links = added.locator(".sources a");
   await expect(links).not.toHaveCount(0);
-  for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(href).toMatch(/^https:\/\//);
+  for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))
+    expect(href).toMatch(/^https:\/\//);
   await expect(links.first()).toHaveAttribute("href", "https://developers.cloudflare.com/workflows/");
 });
 

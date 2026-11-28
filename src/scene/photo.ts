@@ -34,7 +34,8 @@ export function licenseVerdict(shortName: string | undefined, nonFree = false): 
   const s = (shortName ?? "").replace(/\s+/g, " ").trim();
   if (nonFree) return { ok: false, reason: "the source marks the file as non-free" };
   if (!s) return { ok: false, reason: "no licence stated" };
-  if (/\b(NC|ND)\b|non-?commercial|no-?deriv|fair use|non-?free/i.test(s)) return { ok: false, reason: `${s} is not a free licence (NC, ND or fair use)` };
+  if (/\b(NC|ND)\b|non-?commercial|no-?deriv|fair use|non-?free/i.test(s))
+    return { ok: false, reason: `${s} is not a free licence (NC, ND or fair use)` };
   if (/^CC0( 1\.0)?( universal)?$/i.test(s)) return { ok: true, kind: "cc0" };
   if (/^(public domain|PD)([- ].*)?$/i.test(s)) return { ok: true, kind: "pd" };
   // The suffix is a ported licence's name: any lowercase word of 2 or more letters, optionally hyphen-joined.
@@ -104,7 +105,10 @@ export function wrapWords(text: string, maxWidth: number, measure: (s: string) =
  * photo's own shape is fitted into the box from `x`/`y` (default 60, 60) to `w` (default to x 1020) by the space
  * left above the credit band and the bottom band (y 1560), centred horizontally in that box.
  */
-export function photoBox(el: Pick<PhotoElement, "x" | "y" | "w" | "h">, photo: { width: number; height: number }): Rect {
+export function photoBox(
+  el: Pick<PhotoElement, "x" | "y" | "w" | "h">,
+  photo: { width: number; height: number },
+): Rect {
   const x = el.x ?? CLIP_BOX.x;
   const y = el.y ?? CLIP_BOX.y;
   const bottom = CLIP_BOX.y + CLIP_BOX.h - CREDIT_BAND;

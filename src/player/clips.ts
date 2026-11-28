@@ -38,7 +38,10 @@ export class ClipMedia {
           video.preload = "metadata";
           video.dataset.key = key;
           // MP4 first for Safari and iOS; browsers without H.264 (Playwright's Chromium) fall through to WebM.
-          const sources: [string | undefined, string][] = [[pane.mp4, 'video/mp4; codecs="avc1.640028"'], [pane.webm, 'video/webm; codecs="vp9"']];
+          const sources: [string | undefined, string][] = [
+            [pane.mp4, 'video/mp4; codecs="avc1.640028"'],
+            [pane.webm, 'video/webm; codecs="vp9"'],
+          ];
           for (const [src, type] of sources) {
             if (!src) continue;
             const s = document.createElement("source");
@@ -80,10 +83,15 @@ export class ClipMedia {
       }
       const run = playing && s.time < s.pane.duration - 0.06;
       if (v.playbackRate !== s.pane.speed) v.playbackRate = s.pane.speed;
-      if (v.readyState >= HAVE_METADATA && !v.seeking && Math.abs(v.currentTime - s.time) > (run ? DRIFT_PLAYING : DRIFT_HELD)) {
+      if (
+        v.readyState >= HAVE_METADATA &&
+        !v.seeking &&
+        Math.abs(v.currentTime - s.time) > (run ? DRIFT_PLAYING : DRIFT_HELD)
+      ) {
         v.currentTime = s.time;
       }
-      if (run && v.paused) v.play().catch(() => {}); // the poster stays if it cannot play
+      if (run && v.paused)
+        v.play().catch(() => {}); // the poster stays if it cannot play
       else if (!run && !v.paused) v.pause();
     }
     for (const [key, m] of this.media) if (!live.has(key) && !m.video.paused) m.video.pause();
@@ -95,13 +103,23 @@ export class ClipMedia {
     const ready = () =>
       states.every((s) => {
         const v = this.media.get(s.key)?.video;
-        return !s.visible || !v || v.error || (v.readyState >= HAVE_CURRENT_DATA && !v.seeking && Math.abs(v.currentTime - s.time) <= DRIFT_HELD);
+        return (
+          !s.visible ||
+          !v ||
+          v.error ||
+          (v.readyState >= HAVE_CURRENT_DATA && !v.seeking && Math.abs(v.currentTime - s.time) <= DRIFT_HELD)
+        );
       });
     while (!ready() && performance.now() < end) await new Promise((r) => setTimeout(r, 30));
   }
 
   /** Dev and e2e: where each video is. */
   state(): { key: string; time: number; paused: boolean; ready: number }[] {
-    return [...this.media].map(([key, m]) => ({ key, time: m.video.currentTime, paused: m.video.paused, ready: m.video.readyState }));
+    return [...this.media].map(([key, m]) => ({
+      key,
+      time: m.video.currentTime,
+      paused: m.video.paused,
+      ready: m.video.readyState,
+    }));
   }
 }

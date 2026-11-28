@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { augioLimitsFrom, limitsFrom, release, releaseMany, reserve, reserveMany, utcDay, visitorKey } from "../../worker/limits";
+import {
+  augioLimitsFrom,
+  limitsFrom,
+  release,
+  releaseMany,
+  reserve,
+  reserveMany,
+  utcDay,
+  visitorKey,
+} from "../../worker/limits";
 import { makeEnv } from "./helpers";
 
 const lim = { global: 5, visitor: 3 };
@@ -8,7 +17,10 @@ const lim = { global: 5, visitor: 3 };
 describe("limits", () => {
   it("defaults to 3 a day overall and 2 per visitor (ElevenLabs Creator quota), with env overrides", () => {
     expect(limitsFrom(makeEnv().env)).toEqual({ global: 3, visitor: 2 });
-    expect(limitsFrom(makeEnv({ GLOBAL_DAILY_LIMIT: "7", VISITOR_DAILY_LIMIT: "2" }).env)).toEqual({ global: 7, visitor: 2 });
+    expect(limitsFrom(makeEnv({ GLOBAL_DAILY_LIMIT: "7", VISITOR_DAILY_LIMIT: "2" }).env)).toEqual({
+      global: 7,
+      visitor: 2,
+    });
   });
 
   it("wrangler.jsonc sets the same limits as vars", () => {
@@ -68,7 +80,9 @@ describe("limits", () => {
 });
 
 describe("reserveMany", () => {
-  const count = async (db: D1Database, scope: string) => (await db.prepare("SELECT count FROM daily_counts WHERE scope = ?").bind(scope).first<{ count: number }>())?.count ?? 0;
+  const count = async (db: D1Database, scope: string) =>
+    (await db.prepare("SELECT count FROM daily_counts WHERE scope = ?").bind(scope).first<{ count: number }>())
+      ?.count ?? 0;
 
   it("spends every scope or none: a refusal names the scope and gives back what it took", async () => {
     const { db } = makeEnv();
@@ -80,21 +94,31 @@ describe("reserveMany", () => {
     expect(await reserveMany(db, "d", scopes(2, 2, 1))).toEqual({ ok: true });
     expect(await reserveMany(db, "d", scopes(2, 2, 1))).toEqual({ ok: false, scope: "aug:g" });
     expect([await count(db, "v:a"), await count(db, "sess:s"), await count(db, "aug:g")]).toEqual([1, 1, 1]);
-    expect(await reserveMany(db, "d", [{ scope: "v:a", limit: 1 }, { scope: "x", limit: 5 }])).toEqual({ ok: false, scope: "v:a" });
+    expect(
+      await reserveMany(db, "d", [
+        { scope: "v:a", limit: 1 },
+        { scope: "x", limit: 5 },
+      ]),
+    ).toEqual({ ok: false, scope: "v:a" });
     expect(await count(db, "x")).toBe(0);
   });
 
   it("a zero limit refuses at once, and concurrent callers never pass the cap", async () => {
     const { db } = makeEnv();
     expect(await reserveMany(db, "d", [{ scope: "z", limit: 0 }])).toEqual({ ok: false, scope: "z" });
-    const out = await Promise.all(Array.from({ length: 30 }, () => reserveMany(db, "d", [{ scope: "shared", limit: 4 }])));
+    const out = await Promise.all(
+      Array.from({ length: 30 }, () => reserveMany(db, "d", [{ scope: "shared", limit: 4 }])),
+    );
     expect(out.filter((r) => r.ok)).toHaveLength(4);
     expect(await count(db, "shared")).toBe(4);
   });
 
   it("releaseMany gives each scope one back and never goes below zero", async () => {
     const { db } = makeEnv();
-    await reserveMany(db, "d", [{ scope: "a", limit: 3 }, { scope: "b", limit: 3 }]);
+    await reserveMany(db, "d", [
+      { scope: "a", limit: 3 },
+      { scope: "b", limit: 3 },
+    ]);
     await releaseMany(db, "d", ["a", "b", "never-taken"]);
     expect([await count(db, "a"), await count(db, "b"), await count(db, "never-taken")]).toEqual([0, 0, 0]);
   });
@@ -111,7 +135,11 @@ describe("reserveMany", () => {
 describe("augioLimitsFrom", () => {
   it("defaults to 10 a session, 30 an augio and 100 a creator, with env overrides and a fallback for junk", () => {
     expect(augioLimitsFrom(makeEnv().env)).toEqual({ session: 10, augio: 30, creator: 100 });
-    expect(augioLimitsFrom(makeEnv({ SESSION_DAILY_LIMIT: "3", AUGIO_DAILY_LIMIT: "0", CREATOR_DAILY_LIMIT: "250" }).env)).toEqual({ session: 3, augio: 0, creator: 250 });
-    expect(augioLimitsFrom(makeEnv({ SESSION_DAILY_LIMIT: "-1", AUGIO_DAILY_LIMIT: "x", CREATOR_DAILY_LIMIT: "2.5" }).env)).toEqual({ session: 10, augio: 30, creator: 100 });
+    expect(
+      augioLimitsFrom(makeEnv({ SESSION_DAILY_LIMIT: "3", AUGIO_DAILY_LIMIT: "0", CREATOR_DAILY_LIMIT: "250" }).env),
+    ).toEqual({ session: 3, augio: 0, creator: 250 });
+    expect(
+      augioLimitsFrom(makeEnv({ SESSION_DAILY_LIMIT: "-1", AUGIO_DAILY_LIMIT: "x", CREATOR_DAILY_LIMIT: "2.5" }).env),
+    ).toEqual({ session: 10, augio: 30, creator: 100 });
   });
 });

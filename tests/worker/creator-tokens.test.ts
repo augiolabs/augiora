@@ -10,11 +10,25 @@ type Scopes = ("read" | "publish" | "voice" | "tokens")[];
 
 async function creator(env: Env, id: string, handle: string, scopes: Scopes = ["read", "publish", "tokens"]) {
   await env.DB.prepare("INSERT INTO creators (id, handle, name) VALUES (?, ?, ?)").bind(id, handle, handle).run();
-  return createToken(env.DB, { creatorId: id, description: "first", scopes, expiresAt: new Date(NOW.getTime() + 30 * 86_400_000) });
+  return createToken(env.DB, {
+    creatorId: id,
+    description: "first",
+    scopes,
+    expiresAt: new Date(NOW.getTime() + 30 * 86_400_000),
+  });
 }
 const api = (token: string, method: string, path: string, body?: unknown) =>
-  new Request(`https://x.test/api/creator${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-const works = async (env: Env, token: string, now = NOW) => (await authenticate(new Request("https://x.test/", { headers: { authorization: `Bearer ${token}` } }), env.DB, now)) !== null;
+  new Request(`https://x.test/api/creator${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+const works = async (env: Env, token: string, now = NOW) =>
+  (await authenticate(
+    new Request("https://x.test/", { headers: { authorization: `Bearer ${token}` } }),
+    env.DB,
+    now,
+  )) !== null;
 
 describe("token management", () => {
   test("creating a token returns it once and it authenticates with exactly the requested scopes", async () => {
@@ -24,11 +38,18 @@ describe("token management", () => {
     expect(res.status).toBe(200);
     const made = (await res.json()) as { id: string; token: string };
     expect(made.token).toMatch(/^augio_[0-9a-f]{16}_[0-9a-f]{64}$/);
-    const p = await authenticate(new Request("https://x.test/", { headers: { authorization: `Bearer ${made.token}` } }), env.DB, NOW);
+    const p = await authenticate(
+      new Request("https://x.test/", { headers: { authorization: `Bearer ${made.token}` } }),
+      env.DB,
+      NOW,
+    );
     expect(p).toMatchObject({ creatorId: "c1", scopes: ["read"], tokenId: made.id });
     expect(await works(env, made.token, new Date(NOW.getTime() + 31 * 86_400_000))).toBe(false);
     const row = env.DB as unknown as { raw: import("node:sqlite").DatabaseSync };
-    expect((row.raw.prepare("SELECT created_by FROM api_tokens WHERE id = ?").get(made.id) as { created_by: string }).created_by).toBe(first.id);
+    expect(
+      (row.raw.prepare("SELECT created_by FROM api_tokens WHERE id = ?").get(made.id) as { created_by: string })
+        .created_by,
+    ).toBe(first.id);
   });
 
   test("the list shows ids, scopes, expiry, pause and last use, never a secret or hash", async () => {
@@ -37,7 +58,14 @@ describe("token management", () => {
     const res = await call(env, api(first.token, "GET", "/tokens"));
     const body = await res.text();
     expect(res.status).toBe(200);
-    const list = JSON.parse(body) as { id: string; description: string; scopes: string[]; expires_at: string | null; paused: number | boolean; last_used_at: string | null }[];
+    const list = JSON.parse(body) as {
+      id: string;
+      description: string;
+      scopes: string[];
+      expires_at: string | null;
+      paused: number | boolean;
+      last_used_at: string | null;
+    }[];
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: first.id, description: "first", scopes: ["read", "publish", "tokens"] });
     expect(list[0]!.last_used_at).toBe(NOW.toISOString());
@@ -49,27 +77,51 @@ describe("token management", () => {
   test("a scope the caller lacks is refused with 403, an unknown scope or bad numbers with 400", async () => {
     const { env } = makeEnv();
     const first = await creator(env, "c1", "fuszti", ["read", "tokens"]);
-    expect((await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: ["publish"], days: 30 }))).status).toBe(403);
-    expect((await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: ["root"], days: 30 }))).status).toBe(400);
-    expect((await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: [], days: 30 }))).status).toBe(400);
-    expect((await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: ["read"], days: 0 }))).status).toBe(400);
-    expect((await call(env, api(first.token, "POST", "/tokens", { description: "x".repeat(81), scopes: ["read"], days: 5 }))).status).toBe(400);
+    expect(
+      (await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: ["publish"], days: 30 })))
+        .status,
+    ).toBe(403);
+    expect(
+      (await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: ["root"], days: 30 }))).status,
+    ).toBe(400);
+    expect(
+      (await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: [], days: 30 }))).status,
+    ).toBe(400);
+    expect(
+      (await call(env, api(first.token, "POST", "/tokens", { description: "x", scopes: ["read"], days: 0 }))).status,
+    ).toBe(400);
+    expect(
+      (await call(env, api(first.token, "POST", "/tokens", { description: "x".repeat(81), scopes: ["read"], days: 5 })))
+        .status,
+    ).toBe(400);
     expect((await call(env, api(first.token, "POST", "/tokens", "nope"))).status).toBe(400);
-    const dflt = await call(env, api(first.token, "POST", "/tokens", { description: "default days", scopes: ["read"] }));
+    const dflt = await call(
+      env,
+      api(first.token, "POST", "/tokens", { description: "default days", scopes: ["read"] }),
+    );
     expect(dflt.status).toBe(200);
   });
 
   test("a creator cannot hold more than 50 tokens", async () => {
     const { env } = makeEnv();
     const first = await creator(env, "c1", "fuszti");
-    for (let i = 0; i < 49; i++) await createToken(env.DB, { creatorId: "c1", description: `t${i}`, scopes: ["read"], expiresAt: null });
-    expect((await call(env, api(first.token, "POST", "/tokens", { description: "one too many", scopes: ["read"], days: 5 }))).status).toBe(409);
+    for (let i = 0; i < 49; i++)
+      await createToken(env.DB, { creatorId: "c1", description: `t${i}`, scopes: ["read"], expiresAt: null });
+    expect(
+      (await call(env, api(first.token, "POST", "/tokens", { description: "one too many", scopes: ["read"], days: 5 })))
+        .status,
+    ).toBe(409);
   });
 
   test("rolling keeps the id, stops the old token and returns a new one", async () => {
     const { env } = makeEnv();
     const first = await creator(env, "c1", "fuszti");
-    const other = await createToken(env.DB, { creatorId: "c1", description: "laptop", scopes: ["read"], expiresAt: null });
+    const other = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "laptop",
+      scopes: ["read"],
+      expiresAt: null,
+    });
     const res = await call(env, api(first.token, "POST", `/tokens/${other.id}/roll`));
     expect(res.status).toBe(200);
     const rolled = (await res.json()) as { id: string; token: string };
@@ -85,7 +137,10 @@ describe("token management", () => {
     const t = await createToken(env.DB, { creatorId: "c1", description: "laptop", scopes: ["read"], expiresAt: null });
     expect((await call(env, api(first.token, "POST", `/tokens/${t.id}/pause`))).status).toBe(200);
     expect(await works(env, t.token)).toBe(false);
-    const withPause = (await (await call(env, api(first.token, "GET", "/tokens"))).json()) as { id: string; paused: number | boolean }[];
+    const withPause = (await (await call(env, api(first.token, "GET", "/tokens"))).json()) as {
+      id: string;
+      paused: number | boolean;
+    }[];
     expect(Boolean(withPause.find((x) => x.id === t.id)!.paused)).toBe(true);
     expect((await call(env, api(first.token, "POST", `/tokens/${t.id}/resume`))).status).toBe(200);
     expect(await works(env, t.token)).toBe(true);
@@ -98,7 +153,12 @@ describe("token management", () => {
     const { env } = makeEnv();
     const mine = await creator(env, "c1", "fuszti");
     const theirs = await creator(env, "c2", "cubix");
-    for (const [m, p] of [["POST", "roll"], ["POST", "pause"], ["POST", "resume"], ["DELETE", ""]] as const) {
+    for (const [m, p] of [
+      ["POST", "roll"],
+      ["POST", "pause"],
+      ["POST", "resume"],
+      ["DELETE", ""],
+    ] as const) {
       const res = await call(env, api(mine.token, m, p ? `/tokens/${theirs.id}/${p}` : `/tokens/${theirs.id}`));
       expect([m, p, res.status]).toEqual([m, p, 404]);
     }
@@ -111,9 +171,34 @@ describe("token management", () => {
   test("a token without the tokens scope cannot touch token routes", async () => {
     const { env } = makeEnv();
     await creator(env, "c1", "fuszti");
-    const ro = await createToken(env.DB, { creatorId: "c1", description: "ro", scopes: ["read", "publish"], expiresAt: null });
-    for (const [m, p] of [["GET", "/tokens"], ["POST", "/tokens"], ["POST", `/tokens/${ro.id}/roll`], ["POST", `/tokens/${ro.id}/pause`], ["DELETE", `/tokens/${ro.id}`]] as const) {
-      expect([m, p, (await call(env, api(ro.token, m, p, m === "POST" && p === "/tokens" ? { description: "x", scopes: ["read"], days: 3 } : undefined))).status]).toEqual([m, p, 403]);
+    const ro = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "ro",
+      scopes: ["read", "publish"],
+      expiresAt: null,
+    });
+    for (const [m, p] of [
+      ["GET", "/tokens"],
+      ["POST", "/tokens"],
+      ["POST", `/tokens/${ro.id}/roll`],
+      ["POST", `/tokens/${ro.id}/pause`],
+      ["DELETE", `/tokens/${ro.id}`],
+    ] as const) {
+      expect([
+        m,
+        p,
+        (
+          await call(
+            env,
+            api(
+              ro.token,
+              m,
+              p,
+              m === "POST" && p === "/tokens" ? { description: "x", scopes: ["read"], days: 3 } : undefined,
+            ),
+          )
+        ).status,
+      ]).toEqual([m, p, 403]);
     }
     expect(await works(env, ro.token)).toBe(true);
   });
@@ -123,9 +208,24 @@ describe("a token cannot reach past its own level", () => {
   test("a tokens-only token cannot roll or resume a token with scopes it lacks, and the target keeps working", async () => {
     const { env } = makeEnv();
     await creator(env, "c1", "fuszti");
-    const helper = await createToken(env.DB, { creatorId: "c1", description: "assistant", scopes: ["read", "tokens"], expiresAt: null });
-    const strong = await createToken(env.DB, { creatorId: "c1", description: "publisher", scopes: ["publish", "voice"], expiresAt: null });
-    const weak = await createToken(env.DB, { creatorId: "c1", description: "reader", scopes: ["read"], expiresAt: null });
+    const helper = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "assistant",
+      scopes: ["read", "tokens"],
+      expiresAt: null,
+    });
+    const strong = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "publisher",
+      scopes: ["publish", "voice"],
+      expiresAt: null,
+    });
+    const weak = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "reader",
+      scopes: ["read"],
+      expiresAt: null,
+    });
     expect((await call(env, api(helper.token, "POST", `/tokens/${strong.id}/roll`))).status).toBe(403);
     expect(await works(env, strong.token)).toBe(true); // the old secret still works: nothing was rolled
     await call(env, api(helper.token, "POST", `/tokens/${strong.id}/pause`)); // pausing only lowers power
@@ -141,22 +241,43 @@ describe("a token cannot reach past its own level", () => {
   test("a child token never outlives the token that made it", async () => {
     const { env } = makeEnv();
     await env.DB.prepare("INSERT INTO creators (id, handle, name) VALUES ('c1', 'fuszti', 'F')").run();
-    const parent = await createToken(env.DB, { creatorId: "c1", description: "short", scopes: ["read", "tokens"], expiresAt: new Date(NOW.getTime() + 2 * 86_400_000) });
-    const long = (await (await call(env, api(parent.token, "POST", "/tokens", { description: "greedy", scopes: ["read"], days: 3650 }))).json()) as { id: string };
-    const short = (await (await call(env, api(parent.token, "POST", "/tokens", { description: "modest", scopes: ["read"], days: 1 }))).json()) as { id: string };
-    const expiry = (id: string) => (env.DB as unknown as { raw: import("node:sqlite").DatabaseSync }).raw.prepare("SELECT expires_at FROM api_tokens WHERE id = ?").get(id) as { expires_at: string };
+    const parent = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "short",
+      scopes: ["read", "tokens"],
+      expiresAt: new Date(NOW.getTime() + 2 * 86_400_000),
+    });
+    const long = (await (
+      await call(env, api(parent.token, "POST", "/tokens", { description: "greedy", scopes: ["read"], days: 3650 }))
+    ).json()) as { id: string };
+    const short = (await (
+      await call(env, api(parent.token, "POST", "/tokens", { description: "modest", scopes: ["read"], days: 1 }))
+    ).json()) as { id: string };
+    const expiry = (id: string) =>
+      (env.DB as unknown as { raw: import("node:sqlite").DatabaseSync }).raw
+        .prepare("SELECT expires_at FROM api_tokens WHERE id = ?")
+        .get(id) as { expires_at: string };
     expect(expiry(long.id).expires_at).toBe(new Date(NOW.getTime() + 2 * 86_400_000).toISOString());
     expect(expiry(short.id).expires_at).toBe(new Date(NOW.getTime() + 86_400_000).toISOString());
     // a parent that never expires hands out what is asked
-    const forever = await createToken(env.DB, { creatorId: "c1", description: "forever", scopes: ["read", "tokens"], expiresAt: null });
-    const child = (await (await call(env, api(forever.token, "POST", "/tokens", { description: "x", scopes: ["read"], days: 400 }))).json()) as { id: string };
+    const forever = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "forever",
+      scopes: ["read", "tokens"],
+      expiresAt: null,
+    });
+    const child = (await (
+      await call(env, api(forever.token, "POST", "/tokens", { description: "x", scopes: ["read"], days: 400 }))
+    ).json()) as { id: string };
     expect(expiry(child.id).expires_at).toBe(new Date(NOW.getTime() + 400 * 86_400_000).toISOString());
   });
 });
 
 describe("reading questions", () => {
   async function ask(env: Env, augioId: string, session: string, text: string, at: string, version: number | null = 1) {
-    await env.DB.prepare("INSERT INTO questions (id, text, part, second, augio_id, session_id, version, created_at) VALUES (?, ?, 1, 0, ?, ?, ?, ?)")
+    await env.DB.prepare(
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version, created_at) VALUES (?, ?, 1, 0, ?, ?, ?, ?)",
+    )
       .bind(`q-${text}`, text, augioId, session, version, at)
       .run();
   }
@@ -195,11 +316,24 @@ describe("reading questions", () => {
     const s = "c".repeat(32);
     await ask(env, "g1", s, "one", "2026-11-20T09:00:00.000Z");
     await ask(env, "g2", s, "two", "2026-11-20T09:00:00.000Z");
-    const a = ((await (await call(env, api(first.token, "GET", "/augios/intro/questions"))).json()) as { label: string }[])[0]!.label;
-    const b = ((await (await call(env, api(first.token, "GET", "/augios/other/questions"))).json()) as { label: string }[])[0]!.label;
+    const a = (
+      (await (await call(env, api(first.token, "GET", "/augios/intro/questions"))).json()) as { label: string }[]
+    )[0]!.label;
+    const b = (
+      (await (await call(env, api(first.token, "GET", "/augios/other/questions"))).json()) as { label: string }[]
+    )[0]!.label;
     expect(a).not.toBe(b);
-    for (let i = 0; i < 205; i++) await ask(env, "g1", s, `bulk-${i}`, `2026-11-20T10:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`);
-    expect(((await (await call(env, api(first.token, "GET", "/augios/intro/questions"))).json()) as unknown[]).length).toBe(200);
+    for (let i = 0; i < 205; i++)
+      await ask(
+        env,
+        "g1",
+        s,
+        `bulk-${i}`,
+        `2026-11-20T10:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
+      );
+    expect(
+      ((await (await call(env, api(first.token, "GET", "/augios/intro/questions"))).json()) as unknown[]).length,
+    ).toBe(200);
   });
 
   test("another creator's slug is 404, and a token without read cannot read", async () => {
@@ -210,7 +344,12 @@ describe("reading questions", () => {
     await ask(env, "g2", "d".repeat(32), "private", "2026-11-20T09:00:00.000Z");
     expect((await call(env, api(mine.token, "GET", "/augios/secret-one/questions"))).status).toBe(404);
     expect((await call(env, api(mine.token, "GET", "/augios/A_B/questions"))).status).toBe(400);
-    const pub = await createToken(env.DB, { creatorId: "c1", description: "pub", scopes: ["publish"], expiresAt: null });
+    const pub = await createToken(env.DB, {
+      creatorId: "c1",
+      description: "pub",
+      scopes: ["publish"],
+      expiresAt: null,
+    });
     await augio(env, "g1", "c1", "intro");
     expect((await call(env, api(pub.token, "GET", "/augios/intro/questions"))).status).toBe(403);
   });

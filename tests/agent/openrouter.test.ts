@@ -18,7 +18,10 @@ describe("createOpenRouterModel", () => {
       url = u;
       body = JSON.parse(String(init.body));
       auth = new Headers(init.headers).get("authorization") ?? "";
-      return Response.json({ choices: [{ message: { content: "hi" } }], usage: { prompt_tokens: 3, completion_tokens: 2, cost: 0.0001 } });
+      return Response.json({
+        choices: [{ message: { content: "hi" } }],
+        usage: { prompt_tokens: 3, completion_tokens: 2, cost: 0.0001 },
+      });
     }) as unknown as typeof fetch;
     const m = createOpenRouterModel({ apiKey: "test-key", fetch: f });
     const r = await m.chat([{ role: "user", content: "q" }], []);
@@ -37,7 +40,10 @@ describe("createOpenRouterModel", () => {
       body = JSON.parse(String(init.body));
       return Response.json({ choices: [{ message: { content: "x" } }], usage: {} });
     }) as unknown as typeof fetch;
-    await createOpenRouterModel({ apiKey: "k", model: "z-ai/glm-5.3-flash", fetch: f }).chat([{ role: "user", content: "q" }], []);
+    await createOpenRouterModel({ apiKey: "k", model: "z-ai/glm-5.3-flash", fetch: f }).chat(
+      [{ role: "user", content: "q" }],
+      [],
+    );
     expect(body.model).toBe("z-ai/glm-5.3-flash");
   });
 });

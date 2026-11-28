@@ -29,4 +29,6 @@ const api = process.env.AGU_API;
 /** A second agu next to the first: AGU_PUBLIC is the folder holding its feed/ (`npm run thread -- --out <AGU_PUBLIC>/feed`). */
 const publicDir = process.env.AGU_PUBLIC || "public";
 
-export default defineConfig(api ? { publicDir, server: { proxy: { "/api": api } } } : { publicDir, plugins: [feedApi()] });
+export default defineConfig(
+  api ? { publicDir, server: { proxy: { "/api": api } } } : { publicDir, plugins: [feedApi()] },
+);

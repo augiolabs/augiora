@@ -6,7 +6,12 @@ export const TEST_SECRET_PASS = "1x0000000000000000000000000000000AA";
 export const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 /** True when Cloudflare confirms the token. The fetch is injectable so tests never reach the network. */
-export async function verifyTurnstile(token: string, ip: string, env: Env, fetchFn: typeof fetch = fetch): Promise<boolean> {
+export async function verifyTurnstile(
+  token: string,
+  ip: string,
+  env: Env,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
   if (!token || token.length > 2048) return false;
   const secret = env.TURNSTILE_SECRET ?? (useFakes(env) ? TEST_SECRET_PASS : undefined);
   if (!secret) return false;
@@ -37,5 +42,10 @@ export function qaPass(req: Request, env: Env): boolean {
 /** The human check before anything is spent: the QA pass, else the request's Turnstile token. */
 export async function humanCheck(req: Request, env: Env, fetchFn: typeof fetch = fetch): Promise<boolean> {
   if (qaPass(req, env)) return true;
-  return verifyTurnstile(req.headers.get("x-turnstile-token") ?? "", req.headers.get("cf-connecting-ip") ?? "local", env, fetchFn);
+  return verifyTurnstile(
+    req.headers.get("x-turnstile-token") ?? "",
+    req.headers.get("cf-connecting-ip") ?? "local",
+    env,
+    fetchFn,
+  );
 }

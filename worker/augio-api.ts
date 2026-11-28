@@ -17,7 +17,8 @@ import { humanCheck } from "./turnstile";
 const ROUTE = /^\/api\/a\/([a-z0-9-]{2,40})\/([a-z0-9-]{2,40})(\/.*)?$/;
 const AUDIO_TYPES: Record<string, string> = { wav: "audio/wav", mp3: "audio/mpeg", bin: "application/octet-stream" };
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const notFound = () => json({ error: "not_found" }, 404);
 
 type Feed = { version: number; parts: TimedPart[]; photos: Record<string, PhotoSource> };
@@ -37,7 +38,9 @@ const lastMain = (feed: Feed): number => feed.parts.reduce((m, p) => Math.max(m,
 
 /** The session's follow-ups, numbered after the live main thread so a republish with more parts never collides with them. */
 async function followups(env: Env, a: LiveAugio, sid: string, mainLast: number): Promise<TimedPart[]> {
-  const { results } = await env.DB.prepare("SELECT n, json FROM parts WHERE augio_id = ? AND session_id = ? ORDER BY n").bind(a.id, sid).all<{ n: number; json: string }>();
+  const { results } = await env.DB.prepare("SELECT n, json FROM parts WHERE augio_id = ? AND session_id = ? ORDER BY n")
+    .bind(a.id, sid)
+    .all<{ n: number; json: string }>();
   return results.map((r) => ({ ...(JSON.parse(r.json) as TimedPart), n: mainLast + r.n }));
 }
 
@@ -72,7 +75,11 @@ async function readAugio(req: Request, env: Env, a: LiveAugio, now: Date, full: 
   const sid = await sessionOf(req, env, a, now);
   const parts = [...feed.parts, ...(sid ? await followups(env, a, sid, lastMain(feed)) : [])];
   if (!full) return json({ parts });
-  return json({ config: { title: a.config.title, language: a.config.language, version: a.version, creator: a.creatorName }, parts, photos: feed.photos ?? {} });
+  return json({
+    config: { title: a.config.title, language: a.config.language, version: a.version, creator: a.creatorName },
+    parts,
+    photos: feed.photos ?? {},
+  });
 }
 
 async function startSession(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Date): Promise<Response> {
@@ -84,7 +91,12 @@ async function ask(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Dat
   const sid = await sessionOf(req, env, a, now);
   if (!sid) return json({ error: "session" }, 401);
   // Fail before any count is spent when the real voice or model is not set up.
-  const providers = providersFor(env, { language: a.config.language, voice: a.config.voice.id, style: a.config.voice.style, model: a.config.voice.model });
+  const providers = providersFor(env, {
+    language: a.config.language,
+    voice: a.config.voice.id,
+    style: a.config.voice.style,
+    model: a.config.voice.model,
+  });
   if (!providers) return json({ error: "not_configured" }, 503);
   const ctx = contextOf(req);
   if (!ctx) return json({ error: "bad_context" }, 400);
@@ -127,14 +139,24 @@ async function ask(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Dat
   try {
     if (audio) {
       const stt = deps.stt ?? providers.stt;
-      text = validText(await stt.transcribe(audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength) as ArrayBuffer, req.headers.get("content-type") ?? "", a.config.language));
+      text = validText(
+        await stt.transcribe(
+          audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength) as ArrayBuffer,
+          req.headers.get("content-type") ?? "",
+          a.config.language,
+        ),
+      );
       if (text === null) {
         await releaseMany(env.DB, day, spent);
         return json({ error: "bad_text" }, 400);
       }
     }
     const id = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, text, ctx.part, ctx.second, a.id, sid, a.version).run();
+    await env.DB.prepare(
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(id, text, ctx.part, ctx.second, a.id, sid, a.version)
+      .run();
     try {
       await env.WORKFLOW.create({ id, params: { id } });
     } catch (e) {
@@ -152,7 +174,9 @@ async function ask(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Dat
 async function askStatus(req: Request, env: Env, a: LiveAugio, id: string, now: Date): Promise<Response> {
   const sid = await sessionOf(req, env, a, now);
   if (!sid) return notFound();
-  const q = await env.DB.prepare("SELECT status, refusal, part_n, steps FROM questions WHERE id = ? AND augio_id = ? AND session_id = ?")
+  const q = await env.DB.prepare(
+    "SELECT status, refusal, part_n, steps FROM questions WHERE id = ? AND augio_id = ? AND session_id = ?",
+  )
     .bind(id, a.id, sid)
     .first<{ status: string; refusal: string | null; part_n: number | null; steps: string | null }>();
   if (!q) return notFound();
@@ -175,7 +199,9 @@ async function askStatus(req: Request, env: Env, a: LiveAugio, id: string, now: 
  * (a random UUID) is the capability; the file lives under its session's folder and is found through the question row.
  */
 async function serveFollowupAudio(req: Request, env: Env, a: LiveAugio, id: string, ext: string): Promise<Response> {
-  const q = await env.DB.prepare("SELECT session_id FROM questions WHERE id = ? AND augio_id = ?").bind(id, a.id).first<{ session_id: string }>();
+  const q = await env.DB.prepare("SELECT session_id FROM questions WHERE id = ? AND augio_id = ?")
+    .bind(id, a.id)
+    .first<{ session_id: string }>();
   if (!q) return notFound();
   return serveObject(req, env.AUDIO, `augios/${a.creatorId}/${a.slug}/followups/${q.session_id}/${id}.${ext}`, {
     "content-type": AUDIO_TYPES[ext]!,
