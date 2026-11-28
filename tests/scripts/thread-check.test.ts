@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -79,6 +80,64 @@ describe("groundingProblems", () => {
   it("skips ordinary capitalised words at the start of a sentence", () => {
     expect(groundingProblems([part("[a]Here we go. Then it works?")], "nothing")).toEqual([]);
   });
+
+  it("flags Hungarian and Spanish names the source does not have", () => {
+    const hu = groundingProblems(
+      [part("[a]Ezt Kovács írta, nem Ádám. Then Kovac wrote it.")],
+      "A note that names neither person.",
+    );
+    expect(hu).toEqual([
+      expect.stringContaining('"Kovács"'),
+      expect.stringContaining('"Ádám"'),
+      expect.stringContaining('"Kovac"'),
+    ]);
+    const es = groundingProblems([part("[a]Luego José escribió, no Ángel.")], "Nadie firmó la nota.");
+    expect(es).toEqual([expect.stringContaining('"José"'), expect.stringContaining('"Ángel"')]);
+  });
+
+  it("accepts Hungarian and Spanish names the source does have", () => {
+    expect(
+      groundingProblems(
+        [part("[a]Ezt Kovács írta, nem Ádám. Then Kovac wrote it.")],
+        "Ezt Kovács írta, nem Ádám. Then Kovac wrote it.",
+      ),
+    ).toEqual([]);
+    expect(groundingProblems([part("[a]Luego José escribió, no Ángel.")], "Luego José escribió, no Ángel.")).toEqual(
+      [],
+    );
+  });
+
+  it("does not treat an accented letter as a word boundary", () => {
+    expect(groundingProblems([part("[a]Then Bor grew.")], "The boróka grew here.")).toEqual([
+      expect.stringContaining('"Bor"'),
+    ]);
+    expect(groundingProblems([part("[a]Then Boróka grew.")], "The boróka grew here.")).toEqual([]);
+  });
+
+  it("flags an accented acronym the source does not have", () => {
+    expect(groundingProblems([part("[a]Then MÁV runs it.")], "A train company.")).toEqual([
+      expect.stringContaining('"MÁV"'),
+    ]);
+  });
+
+  it("reads a name wrapped in Hungarian or Spanish quotes", () => {
+    expect(groundingProblems([part("[a]Ezt „Kovács” írta.")], "no names")).toEqual([
+      expect.stringContaining('"Kovács"'),
+    ]);
+    expect(groundingProblems([part("[a]Luego «José» firmó.")], "sin nombres")).toEqual([
+      expect.stringContaining('"José"'),
+    ]);
+    expect(groundingProblems([part("[a]¿Habló Ángel?")], "sin nombres")).toEqual([expect.stringContaining('"Ángel"')]);
+  });
+
+  it("ends a sentence when a guillemet follows the period", () => {
+    expect(groundingProblems([part("[a]Luego «José.» Here we go.")], "Luego José habló.")).toEqual([]);
+  });
+
+  // The ASCII letter scan used to stop at ó, so this token was read as the number word "five".
+  it("does not treat an accent as the end of an English number word", () => {
+    expect(groundingProblems([part("[a]Then fiveó remains.")], "no digits here")).toEqual([]);
+  });
 });
 
 describe("grounding sources", () => {
@@ -134,6 +193,18 @@ describe("claimTable", () => {
     expect(rows.map((r) => r.sentence)).toEqual(["You need about five minutes.", "Plan for several iterations."]);
     expect(rows[1]!.best).toContain("iterations");
     expect(rows[1]!.overlap).toBeGreaterThan(0.5);
+  });
+
+  it("finds a Hungarian sentence quoted from the source", () => {
+    const line = "Működő különítmény áll fölé.";
+    const rows = claimTable([part(`[a]${line}`)], `Bevezető.\n${line}`);
+    expect(rows[0]).toMatchObject({ sentence: line, best: line, file: "source.md" });
+  });
+
+  it("finds a Spanish sentence whose accented words the ASCII pattern split apart", () => {
+    const line = "El niño está aquí.";
+    const rows = claimTable([part(`[a]${line}`)], line);
+    expect(rows[0]).toMatchObject({ sentence: line, best: line, file: "source.md" });
   });
 });
 
@@ -252,6 +323,44 @@ describe("npm run thread --out", () => {
     const feed = JSON.parse(readFileSync(join(out, "feed.json"), "utf8")) as { parts: { audioUrl: string }[] };
     expect(feed.parts[0]!.audioUrl).toBe("/feed/part-1.wav");
     expect(existsSync(join(out, "part-1.wav"))).toBe(true);
+  });
+});
+
+describe("npm run thread:check", () => {
+  const root = join(import.meta.dirname, "..", "..");
+  const fixtures = join(root, "tests", "fixtures");
+
+  /** The real npm script, against a fixture augio outside content/. */
+  function run(slug: string): { status: number; output: string } {
+    const env = { ...process.env, AUGIO_CONTENT_DIR: fixtures };
+    try {
+      const output = execFileSync("npm", ["run", "thread:check", "--", "--slug", slug], {
+        cwd: root,
+        encoding: "utf8",
+        env,
+      });
+      return { status: 0, output };
+    } catch (e) {
+      const err = e as { status?: number; stdout?: string; stderr?: string };
+      return { status: err.status ?? 1, output: `${err.stderr ?? ""}${err.stdout ?? ""}` };
+    }
+  }
+
+  // The first source line is a short accented sentence. The second is unaccented padding so the part still
+  // lasts 30-60 s; the only problem the command should report is the invented name.
+  it.each([
+    ["hu-grounding", "Kovács"],
+    ["es-grounding", "José"],
+  ])("flags an invented name in %s and matches the quoted source line", (slug, name) => {
+    const quote = readFileSync(join(fixtures, slug, "source.md"), "utf8")
+      .split("\n")[0]!
+      .trim();
+    const { status, output } = run(slug);
+    expect(status).toBe(1);
+    expect(output).toContain(`part 1 narration: "${name}" is not in the source`);
+    expect(output).toContain(`1.00  ${quote}`);
+    expect(output).toContain(`<- source.md: ${quote}`);
+    expect(output).toMatch(/\n1 problems:\n/);
   });
 });
 

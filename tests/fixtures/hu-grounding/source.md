@@ -1,0 +1,2 @@
+Működő különítmény áll fölé.
+A jegyzet ezutan hosszan elmondja a folyoparti varakozast, a hid epiteset, a reggeli kodot, a hideg szelet es a csendes partot, ahol a munka csak akkor indul, ha mindenki a helyen van, a lista teljes, az ellatmany megerkezett, es senki sem siet a kodben, mert a parancs a teljes nevsort varja a parton reggel, ugyanazzal a listaval es ugyanazzal a csenddel a viz mellett most.
