@@ -4,8 +4,10 @@ import { defineConfig } from "@playwright/test";
 const PORT = Number(process.env.AGU_E2E_PORT) || 5179;
 /** e2e/followup.spec.ts: a second Vite player that proxies /api to a local `wrangler dev` with fakes. */
 export const WORKER_PLAYER_PORT = Number(process.env.AGU_E2E_WORKER_PLAYER_PORT) || 5180;
-const WORKER_PORT = Number(process.env.AGU_E2E_WORKER_PORT) || 8789;
-const STATE = ".wrangler/e2e";
+/** The local Worker the suite boots. e2e/theme-publish.spec.ts publishes to it. */
+export const WORKER_PORT = Number(process.env.AGU_E2E_WORKER_PORT) || 8789;
+/** D1 and R2 for that Worker. Wiped at the start of every run. */
+export const E2E_STATE = ".wrangler/e2e";
 
 export default defineConfig({
   testDir: "e2e",
@@ -32,8 +34,8 @@ export default defineConfig({
     {
       // Fresh local state each run; fakes only (worker/local.env), never .dev.vars or real keys.
       command:
-        `rm -rf ${STATE} && npx wrangler d1 migrations apply agu --local --persist-to ${STATE} && ` +
-        `npx wrangler dev --local --port ${WORKER_PORT} --persist-to ${STATE} --env-file worker/local.env --var VISITOR_DAILY_LIMIT:20 --var GLOBAL_DAILY_LIMIT:50`,
+        `rm -rf ${E2E_STATE} && npx wrangler d1 migrations apply agu --local --persist-to ${E2E_STATE} && ` +
+        `npx wrangler dev --local --port ${WORKER_PORT} --persist-to ${E2E_STATE} --env-file worker/local.env --var VISITOR_DAILY_LIMIT:20 --var GLOBAL_DAILY_LIMIT:50`,
       url: `http://localhost:${WORKER_PORT}/api/feed`,
       reuseExistingServer: false,
       timeout: 90_000,

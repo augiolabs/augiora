@@ -82,7 +82,7 @@ Left out now, but additive when needed: `users`, `creator_members(role)` and ses
 
 **(call)** The creator uploads the *source* of an augio and the voice results, not a finished feed; the Worker validates and compiles, so a creator can never hand the player a forged timed part.
 
-Version contents (paths inside the version): `augio.json` (title, language, theme, voice reference, presence image name), `thread.json` (authored parts, as today), `speech/part-N.json` (`{ text, mime, durationSec, words[], audio }` from the platform's speak endpoint) and the audio file it names, `clips/*` and `photos/*` (media plus their JSON, as today), `curated/*.md` (notes the follow-up agent may read), `assets/*` (the avatar).
+Version contents (paths inside the version): `augio.json` (title, language, theme, voice reference), `thread.json` (authored parts, as today), `speech/part-N.json` (`{ text, mime, durationSec, words[], audio }` from the platform's speak endpoint) and the audio file it names, `clips/*` and `photos/*` (media plus their JSON, as today), `curated/*.md` (notes the follow-up agent may read), `assets/*` (the avatar file named by `theme.presence` when its kind is `avatar`).
 
 Flow: `PUT /api/creator/augios/<slug>/versions/<n>/files/<path>` per file (needs `publish`; size cap 50 MB per file, 300 MB per version, allow-listed extensions and content types, the client's SHA-256 passed to R2 so the Worker never hashes a large body) → `POST .../publish` with a manifest (path, size, SHA-256, content type for every file). The Worker checks every listed object exists with that hash, re-runs `validatePart` on each authored part with the clip and photo libraries built from the uploaded JSON, runs `compilePart` with a replay voice that returns the uploaded speech for exactly the spoken text (the text hash must match), writes `feed.json` for the version, validates `augio.json` (below), and only then sets `current_version` in D1. A failed publish leaves the live version untouched. Unpublish sets `status = hidden`.
 
@@ -104,7 +104,33 @@ Photo licences are asserted by the creator's uploaded JSON. **(call)** The Worke
 
 `augio.json.theme`: `{ colors: { bg, ink, muted, rule, emphasis, link }` as hex, `fonts: { serif, mono }` from the menu, `presence }`. The Worker validates: hex only, contrast against `bg` of at least 4.5:1 for `ink` (WCAG AA, which keeps ordinary brand palettes valid) and at least 3:1 for `muted`, `emphasis` and `link` (all board text is 36 px or larger, so the large-text floor applies), font names in the menu, presence image present in the version and a safe image type. Content stays theme-neutral: scenes keep the semantic names `ink`, `muted`, `emphasis`, `link`, so one `thread.json` renders in any theme. `src/render/theme.ts`'s single constant becomes a `Theme` value passed through frame, captions, monogram and the player's drawing code (29 uses in 5 files). The player also localises its own labels and the disclosure to the augio's language (en, hu, es).
 
-Presence **(call; the owner has not chosen yet)**: the default is the creator's avatar image in a circle with the same voice-reactive glow and a ring pulse at each syllable onset, falling back to the creator's initials; the V.F.A monogram stays available as a built-in presence for the owner's own augios. The size and position rules in `docs/spec.md` ("Look") apply to every presence.
+Presence **(call; the owner has not chosen yet)**: the default is the creator's avatar image in a circle with the same voice-reactive glow and a ring pulse at each syllable onset, falling back to the creator's initials; the V.F.A monogram stays available as a built-in presence for the owner's own augios. The size and position rules in `docs/spec.md` ("Look") apply to every presence. The data shape that can express all three is pinned below; which one a creator uses is still their choice. The document the validator ships as the default uses the monogram, because that is what the player draws today.
+
+#### Schema the validator pins (2026-11-28)
+
+These calls close the gaps that left the font menu, the presence shape and a client-side validator undefined. They are builder decisions. A later change edits this section.
+
+**Where `presence` lives.** Inside `theme`, not as its own field of `augio.json`. This section already puts it there. The contents list used to say "presence image name" beside the theme; that name is the avatar file under `assets/`, which a top-level string cannot tell apart from initials or the monogram.
+
+**Presence shape.**
+
+- `{ "kind": "avatar", "image": "<file>" }`. `image` is a lowercase file name ending in `.webp`, `.png`, `.jpg` or `.jpeg`. SVG is refused. The version must contain `assets/<file>`.
+- `{ "kind": "initials", "text": "<letters>" }`. `text` is optional. When present it is 1 to 4 Unicode letters and nothing else, so it cannot be a URL. When it is absent, the player derives the letters from the creator's name; that derivation is M2.
+- `{ "kind": "monogram" }`. The built-in V.F.A monogram. No file.
+
+**Font menu.** Family names, written in `theme.json` exactly as below, not as CSS stacks. Three of each role. Each face is under the SIL Open Font License and published on Fontsource with a Latin-ext subset, so Hungarian and Spanish are covered and a later milestone can bundle the face without a new licence. `FONT_MENU` in `src/render/theme.ts` is this list.
+
+- serif: STIX Two Text (the face the player already loads), Source Serif 4, Literata
+- sans: Source Sans 3, Inter, IBM Plex Sans
+- mono: IBM Plex Mono (the face the player already loads), JetBrains Mono, Source Code Pro
+
+`fonts` is `{ serif, mono }`, both required, each a name from that role's list. Sans is on the menu because the design asks for a sans family, and it is not a `fonts` field yet: prose is the serif and code is the mono. A `fonts.sans` key is an unknown field until something on the board uses it. The player still loads only the two faces in `THEME`; accepting the other names is the contract, and loading them is M2.
+
+**Contrast.** Against `colors.bg`, the WCAG 2 relative-luminance ratio (`contrastRatio` in `src/theme/validate.ts`): `ink` at least 4.5:1, and `muted`, `emphasis` and `link` at least 3:1. `rule` has no floor. It is not text. The board uses it as a hairline and as the flat colour behind a clip or photo that has not loaded, and the shipped token `#2B2C2D` on `#101112` is about 1.35:1. A 3:1 floor would reject the only theme the product ships. The "other colours" in call 6 are the three text roles, which is also the list in the paragraph above. The ratio is not rounded: 4.49 fails a 4.5 floor.
+
+**Hex.** `#` and six hex digits. `#RGB`, eight-digit hex, `rgb()` and named colours are rejected. Accepted hex is stored upper case.
+
+**`validateTheme`.** Pure, in `src/theme/validate.ts`, with no `node:` imports, so the Worker, the creator CLI and the skills import the same function. `validateTheme(x, files?)` checks hex, the contrast floors, menu membership and the presence shape. `files` is the version's paths. When it is omitted, an avatar's name and type are still checked and its presence on disk is not, so a skill can judge a proposed palette before the file exists. Publish always passes the version's paths, so a missing avatar is refused there. The creator CLI (`scripts/publish.ts`) runs the check before it spends a voice call. `theme` on `augio.json` is validated when present and is not yet required: the stand-in and the sightseeing fixture have none, and the player still paints from the `THEME` constant. Requiring a theme, and threading it through the renderer, is M2. `DEFAULT_THEME` is `THEME`'s six colours, the two families those stacks name, and `{ "kind": "monogram" }`. It passes.
 
 ### Voice through the platform
 
@@ -142,7 +168,7 @@ All under `voice` scope, all logged in `spend_log`, all capped per creator per d
 
 ## Left to the builder
 
-Table and column details, error shapes, file-size and rate numbers other than those above, the exact font menu, the avatar rendering, `GLOSSARY.md`, how `validatePart` is split so the Worker and the creator CLI share it, how retries and double billing in Workflow steps (deferred review finding) interact with spend logging, and the Playwright coverage.
+Table and column details, error shapes, file-size and rate numbers other than those above, the avatar rendering, `GLOSSARY.md`, how `validatePart` is split so the Worker and the creator CLI share it (`validateTheme` is the pattern: one pure function both import), how retries and double billing in Workflow steps (deferred review finding) interact with spend logging, and the Playwright coverage. The font menu, the presence shape and the contrast floor for `rule` are decided under "Schema the validator pins".
 
 ## Calls to check (mine, not the owner's)
 
@@ -151,7 +177,7 @@ Table and column details, error shapes, file-size and rate numbers other than th
 3. The Worker compiles uploaded source (authored parts plus speech results), not a finished feed.
 4. Signed 30-day session tokens issued behind Turnstile; follow-ups numbered at read time; versions kept while sessions reference them.
 5. Presence defaults to the creator's avatar with initials as the fallback; the V.F.A monogram stays for the owner's own augios. The owner has not chosen this.
-6. A bundled menu of open fonts, no font upload; contrast floor 4.5:1 for ink and 3:1 for the other colours.
+6. A bundled menu of open fonts, no font upload; contrast floor 4.5:1 for ink and 3:1 for muted, emphasis and link. `rule` has no floor (it is a hairline and a media placeholder, and the shipped board token sits far below 3:1). The menu and the `rule` decision are pinned under "Schema the validator pins".
 7. Photos: Commons only, licence re-checked against the Commons API at publish.
 8. Voice: platform endpoints with a 20,000 characters per creator per day cap and a spend log; no replicated voices yet.
 9. Creators read anonymised questions of their own augios through the `read` scope; the owner exports on request.

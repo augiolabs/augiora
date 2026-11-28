@@ -120,7 +120,9 @@ describe("parseAugioConfig", () => {
   it("refuses unknown fields at both levels", () => {
     const top = parseAugioConfig({ ...GOOD_AUGIO, extra: 1 });
     expect(top.ok).toBe(false);
-    if (!top.ok) expect(top.errors.join("\n")).toMatch(/unknown field "extra" \(allowed: title, language, voice\)/);
+    if (!top.ok) {
+      expect(top.errors.join("\n")).toMatch(/unknown field "extra" \(allowed: title, language, voice, theme\)/);
+    }
     const voice = parseAugioConfig({ ...GOOD_AUGIO, voice: { ...GOOD_AUGIO.voice, extra: 1 } });
     expect(voice.ok).toBe(false);
     if (!voice.ok)
