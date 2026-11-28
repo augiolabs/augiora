@@ -1,0 +1,17 @@
+# Generated code runs only in the server sandbox
+
+Date: 2026-10-31, extended 2026-11-18 · Status: accepted
+
+Code the follow-up agent writes runs only in a QuickJS sandbox inside the Worker (`src/agent/sandbox.ts`): no network,
+no secrets, a memory limit and an instruction budget, and its output must pass scene validation. Nothing generated runs
+in the viewer's browser; the player only draws validated scenes. Generated scenes name colours and fonts by theme and
+media by library name, never by URL, because a free URL becomes a tracking beacon, and a part holds at most
+`MAX_ELEMENTS` elements (`src/scene/validate.ts`). Decided
+in `docs/spec.md` ("Follow-ups"), extended to expanders as q33 and q36 in `docs/handoff-augio-mvp.md`, and kept as an
+anti-goal for creator uploads in `docs/superpowers/specs/2026-11-20-multi-augio-creators-design.md`.
+
+## Consequences
+
+- A new scene feature needs a validator rule before the agent or a creator may use it.
+- Today follow-ups cannot import photos or use clips; they can place photos already in the augio's library. Reusing
+  uploaded footage (q15 in the handoff) will need its own validation.

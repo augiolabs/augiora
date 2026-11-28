@@ -66,7 +66,6 @@ export function createTokenSource(deps: TokenSourceDeps): TokenSource {
   let widget: string | null = null; // rendered once
   let pending: Promise<string> | null = null; // the token a concurrent question shares
   let settle: ((token: string) => void) | null = null; // the running challenge's resolution
-  let stale = false; // the delivered token expired: the next call must refresh it
 
   /** GET /api/config once; a missing key, an empty key and a failure all stick as "". */
   async function siteKey(): Promise<string> {
@@ -104,13 +103,11 @@ export function createTokenSource(deps: TokenSourceDeps): TokenSource {
             appearance: "interaction-only", // nothing shows unless Cloudflare needs the visitor
             callback: (token: string) => settle?.(token),
             "error-callback": () => settle?.(""),
-            "expired-callback": () => {
-              stale = true; // past its 300 s life: the token must never be handed out again
-            },
+            // Past its 300 s life the token is never handed out again: every later question resets the widget first.
+            "expired-callback": () => {},
           });
         } else {
-          ts.reset(widget); // a token is single use (and the stale flag says the last one expired): refresh
-          stale = false;
+          ts.reset(widget); // a token is single use: refresh
         }
         ts.execute(widget);
       } catch {

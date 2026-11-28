@@ -74,7 +74,7 @@ describe("createSessionStore", () => {
     await store.get(BASE, turnstile.get);
     expect(calls[0]?.url).toBe(`${BASE}/session`);
     expect(calls[0]?.init.method).toBe("POST");
-    expect((calls[0]?.init.headers as Record<string, string>)["x-turnstile-token"]).toBe("cf-1");
+    expect((calls[0]!.init.headers as Record<string, string>)["x-turnstile-token"]).toBe("cf-1");
   });
 
   it("a fresh page reads the stored token without minting again", async () => {

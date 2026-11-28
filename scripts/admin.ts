@@ -24,6 +24,7 @@ const hex = (n: number): string => Array.from(crypto.getRandomValues(new Uint8Ar
 export function buildCreatorAdd(o: { handle: string; name: string; scopes: Scope[]; days: number; now: Date }): { sql: string; token: string } {
   if (!validHandle(o.handle)) throw new Error(`handle "${o.handle}" is not allowed: use 2-40 characters from a-z, 0-9 and "-", not reserved`);
   const name = o.name.trim();
+  // oxlint-disable-next-line no-control-regex -- refusing control characters is the point
   if (!name || name.length > 80 || /[\u0000-\u001f]/.test(name)) throw new Error("name must be 1-80 printable characters");
   if (o.scopes.length === 0) throw new Error(`at least one scope is needed (${SCOPES.join(", ")})`);
   const badScope = o.scopes.find((s) => !SCOPES.includes(s));

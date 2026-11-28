@@ -30,7 +30,7 @@ describe("sendAsk", () => {
     const blob = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/mp4" });
     await sendAsk(f, { kind: "audio", blob }, { part: 1, second: 0, token: "" });
     expect(calls[0]?.init.body).toBe(blob);
-    expect((calls[0]?.init.headers as Record<string, string>)["Content-Type"]).toBe("audio/mp4");
+    expect((calls[0]!.init.headers as Record<string, string>)["Content-Type"]).toBe("audio/mp4");
   });
 
   it("maps 429 to limited, other failures to error", async () => {
@@ -68,7 +68,7 @@ describe("an augio ask", () => {
   it("sends no session header when there is none", async () => {
     const { f, calls } = fakeFetch(202, "{}");
     await sendAsk(f, { kind: "text", text: "x" }, { part: 1, second: 0, token: "t", base });
-    expect((calls[0]?.init.headers as Record<string, string>)["X-Agu-Session"]).toBeUndefined();
+    expect((calls[0]!.init.headers as Record<string, string>)["X-Agu-Session"]).toBeUndefined();
   });
 
   it("maps a missing or invalid session's 401 to error", async () => {
@@ -80,14 +80,14 @@ describe("an augio ask", () => {
     const { f, calls } = fakeFetch(200, JSON.stringify({ status: "done" }));
     expect(await askStatus(f, "q7", { base, session: "s1.sid.1.sig" })).toEqual({ status: "done" });
     expect(calls[0]?.url).toBe(`${base}/ask/q7`);
-    expect((calls[0]?.init.headers as Record<string, string>)["X-Agu-Session"]).toBe("s1.sid.1.sig");
+    expect((calls[0]!.init.headers as Record<string, string>)["X-Agu-Session"]).toBe("s1.sid.1.sig");
   });
 
   it("without a base stays on /api/ask and /api/ask/<id> exactly as before", async () => {
     const { f, calls } = fakeFetch(202, "{}");
     await sendAsk(f, { kind: "text", text: "x" }, { part: 1, second: 0, token: "t" });
     expect(calls[0]?.url).toBe("/api/ask");
-    expect((calls[0]?.init.headers as Record<string, string>)["X-Agu-Session"]).toBeUndefined();
+    expect((calls[0]!.init.headers as Record<string, string>)["X-Agu-Session"]).toBeUndefined();
     const status = fakeFetch(200, JSON.stringify({ status: "pending" }));
     expect(await askStatus(status.f, "q1", {})).toEqual({ status: "pending" });
     expect(status.calls[0]?.url).toBe("/api/ask/q1");

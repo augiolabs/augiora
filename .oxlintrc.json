@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Why oxlint: docs/adr/0006-oxlint-type-aware-lint.md.
+  "plugins": ["typescript", "oxc"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    // Untrusted JSON values (`unknown`) and request bodies in tests are stringified on purpose.
+    "typescript/no-base-to-string": "off",
+    // Strings are split into code points on purpose (captions, alignment, the fake voice).
+    "typescript/no-misused-spread": "off",
+    // URLSearchParams and validated `unknown` values go into messages and URLs on purpose.
+    "typescript/restrict-template-expressions": "off"
+  },
+  "overrides": [
+    {
+      // Test doubles capture `this` and pass methods around.
+      "files": ["tests/**", "e2e/**"],
+      "rules": { "typescript/no-this-alias": "off", "typescript/unbound-method": "off" }
+    }
+  ]
+}
