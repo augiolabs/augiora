@@ -79,6 +79,64 @@ describe("groundingProblems", () => {
   it("skips ordinary capitalised words at the start of a sentence", () => {
     expect(groundingProblems([part("[a]Here we go. Then it works?")], "nothing")).toEqual([]);
   });
+
+  it("flags Hungarian and Spanish names the source does not have", () => {
+    const hu = groundingProblems(
+      [part("[a]Ezt Kovács írta, nem Ádám. Then Kovac wrote it.")],
+      "A note that names neither person.",
+    );
+    expect(hu).toEqual([
+      expect.stringContaining('"Kovács"'),
+      expect.stringContaining('"Ádám"'),
+      expect.stringContaining('"Kovac"'),
+    ]);
+    const es = groundingProblems([part("[a]Luego José escribió, no Ángel.")], "Nadie firmó la nota.");
+    expect(es).toEqual([expect.stringContaining('"José"'), expect.stringContaining('"Ángel"')]);
+  });
+
+  it("accepts Hungarian and Spanish names the source does have", () => {
+    expect(
+      groundingProblems(
+        [part("[a]Ezt Kovács írta, nem Ádám. Then Kovac wrote it.")],
+        "Ezt Kovács írta, nem Ádám. Then Kovac wrote it.",
+      ),
+    ).toEqual([]);
+    expect(groundingProblems([part("[a]Luego José escribió, no Ángel.")], "Luego José escribió, no Ángel.")).toEqual(
+      [],
+    );
+  });
+
+  it("does not treat an accented letter as a word boundary", () => {
+    expect(groundingProblems([part("[a]Then Bor grew.")], "The boróka grew here.")).toEqual([
+      expect.stringContaining('"Bor"'),
+    ]);
+    expect(groundingProblems([part("[a]Then Boróka grew.")], "The boróka grew here.")).toEqual([]);
+  });
+
+  it("flags an accented acronym the source does not have", () => {
+    expect(groundingProblems([part("[a]Then MÁV runs it.")], "A train company.")).toEqual([
+      expect.stringContaining('"MÁV"'),
+    ]);
+  });
+
+  it("reads a name wrapped in Hungarian or Spanish quotes", () => {
+    expect(groundingProblems([part("[a]Ezt „Kovács” írta.")], "no names")).toEqual([
+      expect.stringContaining('"Kovács"'),
+    ]);
+    expect(groundingProblems([part("[a]Luego «José» firmó.")], "sin nombres")).toEqual([
+      expect.stringContaining('"José"'),
+    ]);
+    expect(groundingProblems([part("[a]¿Habló Ángel?")], "sin nombres")).toEqual([expect.stringContaining('"Ángel"')]);
+  });
+
+  it("ends a sentence when a guillemet follows the period", () => {
+    expect(groundingProblems([part("[a]Luego «José.» Here we go.")], "Luego José habló.")).toEqual([]);
+  });
+
+  // The ASCII letter scan used to stop at ó, so this token was read as the number word "five".
+  it("does not treat an accent as the end of an English number word", () => {
+    expect(groundingProblems([part("[a]Then fiveó remains.")], "no digits here")).toEqual([]);
+  });
 });
 
 describe("grounding sources", () => {
@@ -134,6 +192,18 @@ describe("claimTable", () => {
     expect(rows.map((r) => r.sentence)).toEqual(["You need about five minutes.", "Plan for several iterations."]);
     expect(rows[1]!.best).toContain("iterations");
     expect(rows[1]!.overlap).toBeGreaterThan(0.5);
+  });
+
+  it("finds a Hungarian sentence quoted from the source", () => {
+    const line = "Működő különítmény áll fölé.";
+    const rows = claimTable([part(`[a]${line}`)], `Bevezető.\n${line}`);
+    expect(rows[0]).toMatchObject({ sentence: line, best: line, file: "source.md" });
+  });
+
+  it("finds a Spanish sentence whose accented words the ASCII pattern split apart", () => {
+    const line = "El niño está aquí.";
+    const rows = claimTable([part(`[a]${line}`)], line);
+    expect(rows[0]).toMatchObject({ sentence: line, best: line, file: "source.md" });
   });
 });
 

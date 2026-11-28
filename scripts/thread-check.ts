@@ -112,7 +112,8 @@ function captionSentences(narration: string): string[] {
   let cur: string[] = [];
   for (const w of words) {
     cur.push(w);
-    if (/[.?!:]["')]?$/.test(w)) {
+    // A closing quote may be a guillemet or a curly quote, as in Hungarian and Spanish narration.
+    if (/[.?!:]["')»”’]?$/.test(w)) {
       out.push(cur.join(" "));
       cur = [];
     }
@@ -121,15 +122,25 @@ function captionSentences(narration: string): string[] {
   return out;
 }
 
-/** Terms a reader would take as a fact: names, versions, commands, paths. */
+/**
+ * Terms a reader would take as a fact: names, versions, commands, paths.
+ * Letter classes are Unicode, so Hungarian and Spanish are checked like English: `Kovács` and `José` are names,
+ * and `MÁV` is an acronym. The contraction skip stays ASCII; it only drops English forms such as I'm and That's.
+ */
 function terms(sentence: string): string[] {
   const out: string[] = [];
   const tokens = sentence.split(/\s+/).filter(Boolean);
   tokens.forEach((raw, i) => {
-    const t = raw.replace(/^[("'“‘]+|[)"'”’.,;:?!]+$/g, "");
+    // Wrapping quotes include «», „” and Spanish ¿¡. The trailing class also drops sentence punctuation.
+    const t = raw.replace(/^[("'“‘«„‹¿¡]+|[)"'”’»›.,;:?!]+$/g, "");
     if (t.length < 2 || /^[A-Z][a-z]*'[a-z]+$/.test(t)) return; // I'm, That's
-    const technical = /[./@_~]|[a-z][A-Z]|^[A-Z0-9]{2,}$|[A-Za-z]-[A-Za-z].*[A-Z]/.test(t) && /[A-Za-z]/.test(t);
-    const capital = /^[A-Z][a-z]+$/.test(t);
+    const technical =
+      (/[./@_~]/.test(t) ||
+        /\p{Ll}\p{Lu}/u.test(t) ||
+        /^[\p{Lu}\p{N}]{2,}$/u.test(t) ||
+        /\p{L}-\p{L}.*\p{Lu}/u.test(t)) &&
+      /\p{L}/u.test(t);
+    const capital = /^\p{Lu}\p{Ll}+$/u.test(t);
     if (technical || (capital && i > 0)) out.push(t);
   });
   return out;
@@ -140,8 +151,9 @@ function numbers(text: string): string[] {
 }
 
 const hasNumber = (corpus: string, n: string) => new RegExp(`(?<![\\d.])${esc(n)}(?![\\d]|\\.\\d)`).test(corpus);
+// An accented letter is a word character, so "bor" is not found inside "boróka".
 const hasTerm = (corpus: string, t: string) =>
-  new RegExp(`(?<![a-z0-9])${esc(t.toLowerCase())}(?![a-z0-9])`).test(corpus);
+  new RegExp(`(?<![\\p{L}\\p{N}])${esc(t.toLowerCase())}(?![\\p{L}\\p{N}])`, "u").test(corpus);
 
 function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item[]; code: Item[] } {
   const sentences = captionSentences(part.narration).map((text) => ({ where: `${p} narration`, text }));
@@ -178,7 +190,8 @@ export function groundingProblems(thread: AuthoredPart[], sources: string | Grou
         if (!hasNumber(corpus, n)) errors.push(`${it.where}: number ${n} is not in the source ("${it.text}")`);
       for (const t of terms(it.text))
         if (!hasTerm(corpus, t)) errors.push(`${it.where}: "${t}" is not in the source ("${it.text}")`);
-      for (const w of it.text.toLowerCase().match(/[a-z]+/g) ?? []) {
+      // Number words are letters ("five"); digits are handled above. `\p{L}` keeps "fiveó" from being read as "five".
+      for (const w of it.text.toLowerCase().match(/\p{L}+/gu) ?? []) {
         const d = NUMBER_WORDS[w];
         if (d !== undefined && !hasTerm(corpus, w) && !hasNumber(corpus, d)) {
           errors.push(`${it.where}: "${w}" (${d}) is not in the source ("${it.text}")`);
@@ -198,7 +211,11 @@ const STOP = new Set(
   ),
 );
 const content = (s: string) =>
-  new Set((s.toLowerCase().match(/[a-z0-9][a-z0-9.'/-]*[a-z0-9]/g) ?? []).filter((w) => w.length >= 4 && !STOP.has(w)));
+  new Set(
+    (s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.'/-]*[\p{L}\p{N}]/gu) ?? []).filter(
+      (w) => w.length >= 4 && !STOP.has(w),
+    ),
+  );
 
 export type ClaimRow = { part: number; sentence: string; best: string; file: string; overlap: number };
 
