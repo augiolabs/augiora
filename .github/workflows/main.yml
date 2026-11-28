@@ -27,7 +27,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # Some script tests run ffmpeg through uv (imageio-ffmpeg) and a headless Chromium.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm test
 
