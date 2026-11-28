@@ -1,0 +1,2 @@
+El niño está aquí.
+La nota sigue contando que la plaza permanece abierta por la tarde, que la fuente suena bajo los arboles, que la gente pasea sin prisa y que el archivo guarda el tamano de cada documento publico para quien quiera leerlo con tiempo y sin perder una sola linea del texto citado en la fuente, junto a la plaza y sin cambiar el orden de las frases durante toda la manana siguiente en la ciudad.

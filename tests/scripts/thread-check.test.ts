@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -292,6 +293,44 @@ describe("npm run thread --out", () => {
     const feed = JSON.parse(readFileSync(join(out, "feed.json"), "utf8")) as { parts: { audioUrl: string }[] };
     expect(feed.parts[0]!.audioUrl).toBe("/feed/part-1.wav");
     expect(existsSync(join(out, "part-1.wav"))).toBe(true);
+  });
+});
+
+describe("npm run thread:check", () => {
+  const root = join(import.meta.dirname, "..", "..");
+  const fixtures = join(root, "tests", "fixtures");
+
+  /** The real npm script, against a fixture augio outside content/. */
+  function run(slug: string): { status: number; output: string } {
+    const env = { ...process.env, AUGIO_CONTENT_DIR: fixtures };
+    try {
+      const output = execFileSync("npm", ["run", "thread:check", "--", "--slug", slug], {
+        cwd: root,
+        encoding: "utf8",
+        env,
+      });
+      return { status: 0, output };
+    } catch (e) {
+      const err = e as { status?: number; stdout?: string; stderr?: string };
+      return { status: err.status ?? 1, output: `${err.stderr ?? ""}${err.stdout ?? ""}` };
+    }
+  }
+
+  // The first source line is a short accented sentence. The second is unaccented padding so the part still
+  // lasts 30-60 s; the only problem the command should report is the invented name.
+  it.each([
+    ["hu-grounding", "Kovács"],
+    ["es-grounding", "José"],
+  ])("flags an invented name in %s and matches the quoted source line", (slug, name) => {
+    const quote = readFileSync(join(fixtures, slug, "source.md"), "utf8")
+      .split("\n")[0]!
+      .trim();
+    const { status, output } = run(slug);
+    expect(status).toBe(1);
+    expect(output).toContain(`part 1 narration: "${name}" is not in the source`);
+    expect(output).toContain(`1.00  ${quote}`);
+    expect(output).toContain(`<- source.md: ${quote}`);
+    expect(output).toMatch(/\n1 problems:\n/);
   });
 });
 
