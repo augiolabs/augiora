@@ -76,7 +76,6 @@ async function readAugio(req: Request, env: Env, a: LiveAugio, now: Date, full: 
 }
 
 async function startSession(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Date): Promise<Response> {
-  const ip = req.headers.get("cf-connecting-ip") ?? "local";
   if (!(await humanCheck(req, env, deps.fetch ?? fetch))) return json({ error: "turnstile" }, 403);
   return json({ token: await issueSession(env, a.id, now) });
 }

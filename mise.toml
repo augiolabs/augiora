@@ -1,6 +1,0 @@
-[tools]
-node = "26"
-
-[tasks.check]
-description = "Typecheck, lint and unit tests (the gate CI runs)"
-run = "npm run check"
