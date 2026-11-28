@@ -28,7 +28,7 @@ The decisions behind this layout are in the prod/preview ledger (q1-q51). PRs ci
    2. Print a D1 Time Travel bookmark.
    3. Apply the migrations to `agu`.
    4. Run `wrangler deploy --env prod --secrets-file <tmp>`. The secrets JSON is built in the runner from the environment's secrets and deleted afterwards. Secrets ship with the version, atomically.
-   5. Run the free smoke `node scripts/smoke.mjs https://augiora.com --sitekey`.
+   5. Run the free smoke `node scripts/smoke.mjs https://augiora.com --sitekey --augio fuszti/codebase-tour`.
 
    Any failure opens a GitHub issue labelled `prod-incident`. Prod is **not** rolled back automatically (see [Rollback](#rollback)).
 3. **`migrate the preview D1`** runs on `main` only and applies new migrations to `agu-preview`, so the previews keep up.
