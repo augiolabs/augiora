@@ -6,14 +6,15 @@ import { validHandle } from "../worker/augio";
 import { SCOPES, newToken, type Scope } from "../worker/token";
 
 /**
- * The platform owner's command: `npm run admin -- creator add --handle fuszti --name "Fuszti" [--scopes read,publish] [--days 365] [--save .env.augio] --env dev|prod|local`.
+ * The platform owner's command: `npm run admin -- creator add --handle fuszti --name "Fuszti" [--scopes read,publish] [--days 365] [--save .env.augio] --env preview|prod|local`.
  * It creates a creator and the first token straight in D1 through wrangler and shows the token once (or, with --save, writes it to a private file and never shows it). The SQL carries only
  * the SHA-256 of the secret. Creators are added by hand for now; a signup flow would replace this command, not the tables.
  */
-const USAGE = 'usage: npm run admin -- creator add --handle <handle> --name "<Name>" [--scopes read,publish,voice,tokens] [--days 365] [--save .env.augio] --env dev|prod|local';
+const USAGE = 'usage: npm run admin -- creator add --handle <handle> --name "<Name>" [--scopes read,publish,voice,tokens] [--days 365] [--save .env.augio] --env preview|prod|local';
 const DATABASES = {
-  dev: { name: "agu-dev", args: ["--remote", "--env", "dev"], api: "https://agu-dev.fuszti.com" },
-  prod: { name: "agu", args: ["--remote", "--env", "prod"], api: "https://agu.fuszti.com" },
+  // Every PR preview shares this D1 (unless the PR adds a migration), so a creator added here works on each pr-<N>.augiora.com.
+  preview: { name: "agu-preview", args: ["--remote", "--env", "preview"], api: "https://pr-1.augiora.com" },
+  prod: { name: "agu", args: ["--remote", "--env", "prod"], api: "https://augiora.com" },
   local: { name: "agu", args: ["--local"], api: "http://127.0.0.1:8789" },
 } as const;
 

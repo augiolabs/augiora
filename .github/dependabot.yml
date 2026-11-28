@@ -1,9 +1,19 @@
+# Weekly updates; Dependabot PRs run CI only, never a preview (ledger q28, q36).
 version: 2
 updates:
-  # A release must be 7 days old before Dependabot proposes it, so a compromised version is usually caught first.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    cooldown:
-      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]

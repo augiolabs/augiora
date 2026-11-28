@@ -6,7 +6,7 @@ import { MAX_AUDIO_BYTES, limitsFrom, release, reserve, utcDay, visitorKey } fro
 import type { SttProvider } from "./stt";
 import { providersFor } from "./fakes";
 import { serveObject } from "./range";
-import { verifyTurnstile } from "./turnstile";
+import { humanCheck, qaPass } from "./turnstile";
 
 export type ApiDeps = { fetch?: typeof fetch; now?: () => Date; stt?: SttProvider };
 
@@ -17,7 +17,11 @@ export async function handle(req: Request, env: Env, deps: ApiDeps = {}): Promis
   const url = new URL(req.url);
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/feed") return feed(env);
-  if (req.method === "GET" && path === "/api/config") return json({ turnstileSiteKey: env.TURNSTILE_SITEKEY ?? "" }, 200, { "cache-control": "public, max-age=300" });
+  if (req.method === "GET" && path === "/api/config") {
+    // A QA-pass request gets no site key, so the player shows no widget (like local dev); it is never cached.
+    if (qaPass(req, env)) return json({ turnstileSiteKey: "" }, 200, { "cache-control": "no-store", vary: "x-agu-qa" });
+    return json({ turnstileSiteKey: env.TURNSTILE_SITEKEY ?? "" }, 200, { "cache-control": "public, max-age=300", vary: "x-agu-qa" });
+  }
   if (req.method === "POST" && path === "/api/ask") return ask(req, env, deps);
   const status = /^\/api\/ask\/([\w-]{1,64})$/.exec(path);
   if (req.method === "GET" && status) return askStatus(env, status[1]!);
@@ -79,7 +83,7 @@ async function ask(req: Request, env: Env, deps: ApiDeps): Promise<Response> {
 
   const ip = req.headers.get("cf-connecting-ip") ?? "local";
   const doFetch = deps.fetch ?? fetch;
-  if (!(await verifyTurnstile(req.headers.get("x-turnstile-token") ?? "", ip, env, doFetch))) return json({ error: "turnstile" }, 403);
+  if (!(await humanCheck(req, env, doFetch))) return json({ error: "turnstile" }, 403);
 
   // Counting starts only after Turnstile succeeded.
   const day = utcDay((deps.now ?? (() => new Date()))());

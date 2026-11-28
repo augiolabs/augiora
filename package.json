@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "vitest run",
     "lint": "oxlint",
@@ -18,27 +21,27 @@
     "admin": "node scripts/run-ts.mjs scripts/admin.ts",
     "publish": "node scripts/run-ts.mjs scripts/publish.ts",
     "build": "vite build",
-    "migrate:dev": "wrangler d1 migrations apply agu-dev --remote --env dev",
+    "migrate:preview": "wrangler d1 migrations apply agu-preview --remote --env preview",
     "migrate:prod": "wrangler d1 migrations apply agu --remote --env prod",
     "build:cloud": "mkdir -p .cloud-public && AGU_PUBLIC=.cloud-public vite build",
-    "deploy:dev": "npm run build:cloud && wrangler deploy --env dev",
+    "deploy:preview": "npm run build:cloud && wrangler deploy --env preview",
     "deploy:prod": "npm run build:cloud && wrangler deploy --env prod",
     "whisper:local": "uv run -q --no-project --python 3.12 --with mlx-whisper --with numpy --with imageio-ffmpeg python scripts/local-whisper.py",
     "dev:worker:real": "wrangler dev --local --port 8789 --persist-to .wrangler/try --var AGU_SLUG:stand-in --var LOCAL_STT_URL:http://127.0.0.1:8792/transcribe --var TURNSTILE_SECRET:1x0000000000000000000000000000000AA --var RATE_SECRET:local-dev-only --var VISITOR_DAILY_LIMIT:20 --var GLOBAL_DAILY_LIMIT:50",
     "codebase-source": "node scripts/run-ts.mjs scripts/codebase-source.ts"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261031.1",
+    "@cloudflare/workers-types": "5.20261125.1",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/stix-two-text": "^5.3.0",
-    "@playwright/test": "^1.64.1",
-    "@types/node": "^26.6.6",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.10",
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2007",
     "typescript": "7.0.2",
-    "vite": "^8.3.5",
-    "vitest": "5.0.5",
-    "wrangler": "4.156.0"
+    "vite": "^8.3.8",
+    "vitest": "5.1.2",
+    "wrangler": "4.168.0"
   },
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",

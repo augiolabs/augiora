@@ -1,0 +1,250 @@
+# Step 2 of a PR preview: deploy, smoke, comment, or delete it when the PR closed. A workflow_run workflow always runs
+# as main defines it, whatever the PR changed, and its jobs count as main's, so only they get the "preview" environment
+# (which accepts main only). The PR's artifact is data: the bundle runs on Cloudflare, never here; nothing in it is
+# executed in this workflow, and the PR number and commit come from GitHub, not from the artifact.
+#
+# Tiers (ledger q4, q5, q43, q44 and the preview-tier decision):
+# - trusted (the PR author is in the repo variable PREVIEW_TRUSTED, and the branch is in this repo): automatic, real
+#   providers, the PR's own env.preview vars, shared agu-preview stores (own seeded stores when the PR adds a
+#   migration), HEALTH_TOKEN and QA_TOKEN;
+# - everyone else: nothing, until a maintainer adds the label "preview" (fake mode: no keys, own empty stores, $0) or
+#   "preview-real" (preview keys, own stores seeded with the published augios, no QA or health token). Every commit
+#   then waits for your approval in the "preview-untrusted" environment: the approval is for that exact commit.
+name: preview-deploy
+
+on:
+  workflow_run:
+    workflows: [preview-build]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: preview-deploy-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: decide
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      action: ${{ steps.d.outputs.action }}
+      pr: ${{ steps.d.outputs.pr }}
+      sha: ${{ steps.d.outputs.sha }}
+      tier: ${{ steps.d.outputs.tier }}
+      mode: ${{ steps.d.outputs.mode }}
+      stores: ${{ steps.d.outputs.stores }}
+      ask: ${{ steps.d.outputs.ask }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Download the PR's artifact (data only)
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview
+          path: ${{ runner.temp }}/pr
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+          TRUSTED: ${{ vars.PREVIEW_TRUSTED || github.repository_owner }}
+        run: |
+          pr=$(jq -r '.[0].number // empty' <<< "$EVENT_PRS")
+          # Fork PRs are not listed in the event; find the PR by its head, then check it really is at this commit.
+          [ -n "$pr" ] || pr=$(gh api "repos/$REPO/pulls?state=all&head=$HEAD_OWNER:$HEAD_BRANCH" -q 'map(select(.head.sha == env.HEAD_SHA)) | .[0].number // empty')
+          [ -n "$pr" ] || { echo "no PR at $HEAD_SHA"; echo "action=skip" >> "$GITHUB_OUTPUT"; exit 0; }
+          gh api "repos/$REPO/pulls/$pr" > "$RUNNER_TEMP/pull.json"
+          q() { jq -r "$1" "$RUNNER_TEMP/pull.json"; }
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"; echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$(q .state)" = closed ]; then echo "action=cleanup" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$(q .head.sha)" != "$HEAD_SHA" ]; then echo "stale run: the PR moved on"; echo "action=skip" >> "$GITHUB_OUTPUT"; exit 0; fi
+          author=$(q .user.login); same_repo=$([ "$(q .head.repo.full_name)" = "$REPO" ] && echo true || echo false)
+          labels=$(q '[.labels[].name] | join(",")')
+          has() { [[ ",$labels," == *",$1,"* ]]; }
+          new_migrations=$(comm -23 <(ls "$RUNNER_TEMP/pr/migrations" 2>/dev/null | sort) <(ls migrations | sort) | grep -cE '^[0-9]{4}_[a-z0-9_]+\.sql$' || true)
+          if $same_repo && [[ ",$TRUSTED," == *",$author,"* ]]; then
+            tier=trusted; mode=real
+            stores=$([ "$new_migrations" -gt 0 ] && echo own-seed || echo shared)
+          elif has preview-real; then tier=untrusted; mode=real; stores=own-seed
+          elif has preview; then tier=untrusted; mode=fake; stores=own-empty
+          else echo "$author's PR: no preview label"; echo "action=skip" >> "$GITHUB_OUTPUT"; exit 0; fi
+          ask=$([ "$tier" = trusted ] && has try-question && echo true || echo false)
+          [ -d "$RUNNER_TEMP/pr/out" ] || { echo "the build left no bundle"; exit 1; }
+          printf 'action=deploy\ntier=%s\nmode=%s\nstores=%s\nask=%s\n' "$tier" "$mode" "$stores" "$ask" | tee -a "$GITHUB_OUTPUT"
+
+  approve:
+    name: approve this commit for a preview
+    needs: decide
+    if: needs.decide.outputs.action == 'deploy' && needs.decide.outputs.tier == 'untrusted'
+    runs-on: ubuntu-latest
+    # Required reviewer: the owner. Review the diff of this exact commit before approving; a new push asks again.
+    environment: preview-untrusted
+    steps:
+      - run: echo "approved ${{ needs.decide.outputs.sha }} of PR #${{ needs.decide.outputs.pr }} (${{ needs.decide.outputs.mode }} mode)"
+
+  deploy:
+    name: preview
+    needs: [decide, approve]
+    if: >-
+      always() && needs.decide.outputs.action == 'deploy'
+      && (needs.approve.result == 'success' || (needs.approve.result == 'skipped' && needs.decide.outputs.tier == 'trusted'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: preview
+      url: https://pr-${{ needs.decide.outputs.pr }}.augiora.com
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      PR: ${{ needs.decide.outputs.pr }}
+      SHA: ${{ needs.decide.outputs.sha }}
+      TIER: ${{ needs.decide.outputs.tier }}
+      MODE: ${{ needs.decide.outputs.mode }}
+      STORES: ${{ needs.decide.outputs.stores }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Mark the commit as deploying
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=preview -f description="deploying ($TIER, $MODE)" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview
+          path: ${{ runner.temp }}/pr
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Own D1 and bucket
+        id: own
+        if: env.STORES != 'shared'
+        run: scripts/preview-stores.sh "$PR" "$([ "$STORES" = own-seed ] && echo seed || echo empty)" | tail -1 >> "$GITHUB_OUTPUT"
+      - name: Write the preview config from main's wrangler.jsonc
+        env:
+          OWN_DB: ${{ steps.own.outputs.db }}
+        run: |
+          args=(--pr "$PR" --bundle "$RUNNER_TEMP/pr/out" --assets "$RUNNER_TEMP/pr/dist" --migrations "$RUNNER_TEMP/pr/migrations" --out "$RUNNER_TEMP/preview.json")
+          [ -n "$OWN_DB" ] && args+=(--db "$OWN_DB" --bucket "agu-audio-pr-$PR")
+          [ "$MODE" = fake ] && args+=(--fake)
+          # A trusted PR's own plain vars (never its bindings), so its preview shows what it changes. Older builds
+          # carried no wrangler.jsonc: those keep main's vars.
+          if [ "$TIER" = trusted ] && [ -f "$RUNNER_TEMP/pr/wrangler.jsonc" ]; then args+=(--vars-from "$RUNNER_TEMP/pr/wrangler.jsonc"); fi
+          node scripts/preview-config.mjs "${args[@]}"
+      - name: Apply the PR's migrations to its own D1
+        if: env.STORES != 'shared'
+        run: npx wrangler d1 migrations apply "agu-pr-$PR" --remote -c "$RUNNER_TEMP/preview.json"
+      - name: Deploy with this tier's secrets
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          RATE_SECRET: ${{ secrets.RATE_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          QA_TOKEN: ${{ secrets.QA_TOKEN }}
+        run: |
+          f="$RUNNER_TEMP/secrets.json"
+          trap 'rm -f "$f"' EXIT
+          # Someone else's code can read every secret its Worker gets, so each tier gets only what it needs.
+          case "$TIER/$MODE" in
+            trusted/real)   pick='{OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET, HEALTH_TOKEN, QA_TOKEN}' ;;
+            untrusted/real) pick='{OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET}' ;;
+            untrusted/fake) pick='{}' ;;
+            *) echo "unknown tier/mode"; exit 1 ;;
+          esac
+          jq -n "env | $pick" > "$f"
+          npx wrangler deploy -c "$RUNNER_TEMP/preview.json" --secrets-file "$f" --tag "${SHA::7}" --message "PR #$PR ${SHA::7} ($TIER, $MODE)"
+      - name: Wait for pr-N.augiora.com in public DNS
+        run: |
+          # Asking the runner's resolver before the record exists would cache "no such host" for up to 30 minutes.
+          for i in $(seq 1 30); do [ -n "$(dig +short "pr-$PR.augiora.com" @1.1.1.1)" ] && exit 0; sleep 10; done
+          echo "pr-$PR.augiora.com did not resolve"; exit 1
+      - name: Smoke
+        id: smoke
+        env:
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          QA_TOKEN: ${{ secrets.QA_TOKEN }}
+          ASK: ${{ needs.decide.outputs.ask }}
+        run: |
+          args=(--summary "$RUNNER_TEMP/smoke.md")
+          [ "$TIER" = trusted ] && args+=(--health)
+          [ "$MODE" = real ] && args+=(--augio fuszti/codebase-tour)
+          [ "$ASK" = true ] && args+=(--ask)
+          [ "$TIER" = trusted ] || unset QA_TOKEN
+          node scripts/smoke.mjs "https://pr-$PR.augiora.com" "${args[@]}"
+      - name: Report on the PR
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          state=$([ "$OUTCOME" = success ] && echo success || echo failure)
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=preview -f description="$TIER, $MODE: $OUTCOME" -f target_url="https://pr-$PR.augiora.com" > /dev/null
+          case "$TIER/$MODE/$STORES" in
+            trusted/real/shared) what="real providers, the shared preview data. QA pass: header \`x-agu-qa\` with \`QA_TOKEN\` from \`.env.qa\`." ;;
+            trusted/real/*) what="real providers, its own D1 and bucket (this PR adds a migration), seeded with the published augios." ;;
+            untrusted/real/*) what="real providers (label \`preview-real\`), its own D1 and bucket seeded with the published augios. No QA pass." ;;
+            *) what="fake mode (label \`preview\`): no keys, its own empty D1 and bucket, the bundled stand-in; costs nothing." ;;
+          esac
+          marker="<!-- augiora-preview -->"
+          {
+            echo "$marker"
+            echo "### Preview: https://pr-$PR.augiora.com"
+            echo
+            echo "Commit ${SHA::7}: **$OUTCOME** ($TIER). $what"
+            echo
+            cat "$RUNNER_TEMP/smoke.md" 2>/dev/null || true
+            echo
+            [ "$TIER" = trusted ] && echo "Add the \`try-question\` label to ask one real question (it spends the preview keys)."
+          } > "$RUNNER_TEMP/comment.md"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate -q ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          else gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null; fi
+
+  cleanup:
+    name: delete the preview
+    needs: decide
+    if: needs.decide.outputs.action == 'cleanup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: preview
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: scripts/preview-delete.sh "${{ needs.decide.outputs.pr }}"

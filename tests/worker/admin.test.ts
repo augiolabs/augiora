@@ -56,15 +56,15 @@ describe("buildCreatorAdd", () => {
 describe("main", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  test("creator add runs the SQL on the dev database remotely and prints the token once", async () => {
+  test("creator add runs the SQL on the preview database remotely and prints the token once", async () => {
     const run = vi.fn();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await main("/repo", ["creator", "add", "--handle", "fuszti", "--name", "Fuszti", "--env", "dev"], run);
+    await main("/repo", ["creator", "add", "--handle", "fuszti", "--name", "Fuszti", "--env", "preview"], run);
     expect(run).toHaveBeenCalledTimes(1);
     const [root, args] = run.mock.calls[0]!;
     expect(root).toBe("/repo");
-    expect(args.slice(0, 3)).toEqual(["d1", "execute", "agu-dev"]);
-    expect(args).toEqual(expect.arrayContaining(["--remote", "--env", "dev"]));
+    expect(args.slice(0, 3)).toEqual(["d1", "execute", "agu-preview"]);
+    expect(args).toEqual(expect.arrayContaining(["--remote", "--env", "preview"]));
     const sql = args[args.indexOf("--command") + 1] as string;
     expect(sql).toContain("INSERT INTO creators");
     const out = log.mock.calls.map((c) => c.join(" ")).join("\n");
@@ -84,8 +84,8 @@ describe("main", () => {
     expect(run.mock.calls[1]![1]).not.toContain("--remote");
     const before = run.mock.calls.length;
     await main("/r", ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "staging"], run);
-    await main("/r", ["creator", "add", "--handle", "cubix", "--env", "dev"], run);
-    await main("/r", ["creator", "add", "--handle", "api", "--name", "X", "--env", "dev"], run);
+    await main("/r", ["creator", "add", "--handle", "cubix", "--env", "preview"], run);
+    await main("/r", ["creator", "add", "--handle", "api", "--name", "X", "--env", "preview"], run);
     expect(run.mock.calls.length).toBe(before);
     expect(err).toHaveBeenCalledTimes(3);
   });
@@ -96,7 +96,7 @@ describe("main", () => {
     });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await main("/r", ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "dev"], run);
+    await main("/r", ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview"], run);
     expect(log.mock.calls.join(" ")).not.toMatch(/augio_[0-9a-f]{16}_/);
   });
 
@@ -104,11 +104,11 @@ describe("main", () => {
     const dir = mkdtempSync(join(tmpdir(), "admin-"));
     const run = vi.fn();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await main(dir, ["creator", "add", "--handle", "fuszti", "--name", "Fuszti", "--env", "dev", "--save", ".env.augio"], run);
+    await main(dir, ["creator", "add", "--handle", "fuszti", "--name", "Fuszti", "--env", "preview", "--save", ".env.augio"], run);
     const file = readFileSync(join(dir, ".env.augio"), "utf8");
     const token = /^AUGIO_TOKEN=(augio_[0-9a-f]{16}_[0-9a-f]{64})$/m.exec(file)?.[1];
     expect(token).toBeTruthy();
-    expect(file).toContain("AUGIO_API=https://agu-dev.fuszti.com\n");
+    expect(file).toContain("AUGIO_API=https://pr-1.augiora.com\n");
     expect(statSync(join(dir, ".env.augio")).mode & 0o077).toBe(0);
     const out = log.mock.calls.map((c) => c.join(" ")).join("\n");
     expect(out).not.toContain(token!);
@@ -121,7 +121,7 @@ describe("main", () => {
     const run = vi.fn();
     vi.spyOn(console, "log").mockImplementation(() => {});
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    await main(dir, ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "dev", "--save", ".env.augio"], run);
+    await main(dir, ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview", "--save", ".env.augio"], run);
     expect(run).not.toHaveBeenCalled();
     expect(readFileSync(join(dir, ".env.augio"), "utf8")).toBe("AUGIO_TOKEN=augio_keepme\n");
     expect(err).toHaveBeenCalled();
@@ -134,7 +134,7 @@ describe("main", () => {
     });
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await main(dir, ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "dev", "--save", ".env.augio"], run);
+    await main(dir, ["creator", "add", "--handle", "cubix", "--name", "Cubix", "--env", "preview", "--save", ".env.augio"], run);
     expect(() => readFileSync(join(dir, ".env.augio"), "utf8")).toThrow();
   });
 });
