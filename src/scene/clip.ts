@@ -37,6 +37,8 @@ export type ClipMeta = {
   source?: string;
   /** Web recordings (record-web): the quoted page, its site and the day it was recorded. */
   web?: WebSource;
+  /** The mp4 keeps the take's own audio (a talking-head import with `--audio`). Screen recordings omit it. */
+  audio?: boolean;
 };
 
 export type ClipLibrary = Record<string, ClipMeta>;
@@ -146,9 +148,17 @@ export function viewRects(cam: Camera, src: Size, panel: Rect) {
   };
 }
 
-/** Seconds into the recording at part time `t` for an element that appeared at `t0`; holds the last frame at the end. */
-export function clipTime(pane: { from: number; speed: number; duration: number }, t0: number, t: number): number {
-  const v = pane.from + Math.max(0, t - t0) * pane.speed;
+/**
+ * Seconds into the recording at part time `t`. A screen recording follows the narration clock: `from` plus the time
+ * since the element appeared, times `speed`, holding the last frame at the end. A speech pane (`speech`) is the
+ * part's clock the other way round: part time is recording time, whatever `from`, `speed` and `t0` say.
+ */
+export function clipTime(
+  pane: { from: number; speed: number; duration: number; speech?: boolean },
+  t0: number,
+  t: number,
+): number {
+  const v = pane.speech ? Math.max(0, t) : pane.from + Math.max(0, t - t0) * pane.speed;
   return Math.min(Math.max(v, 0), Math.max(0, pane.duration - 0.05));
 }
 

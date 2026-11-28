@@ -3,8 +3,13 @@ import type { TimedPart } from "../scene/types";
 
 type Media = { video: HTMLVideoElement; poster: HTMLImageElement };
 
-/** Seconds a playing recording may drift from the narration clock before it is re-seeked. */
+/** Seconds a playing screen recording may drift from the narration clock before it is re-seeked. */
 const DRIFT_PLAYING = 0.3;
+/**
+ * Lip sync is tighter than a silent screen recording. Viewers notice sound leading the picture by about 45 ms or
+ * lagging by about 125 ms; 80 ms stays inside that and still lets the browser play without a seek every frame.
+ */
+const DRIFT_SPEECH = 0.08;
 /** While the narration is paused the recording shows exactly its frame. */
 const DRIFT_HELD = 0.04;
 const HAVE_METADATA = 1;
@@ -12,7 +17,9 @@ const HAVE_CURRENT_DATA = 2;
 
 /**
  * The muted <video> and poster of every recording pane. Videos sit in an invisible host in the DOM (iOS decodes
- * them there) and are drawn into the canvas; the narration audio is the clock and the only sound.
+ * them there) and are drawn into the canvas. Sound is always the part's audio element, never the video: a
+ * talking-head part's voice is an extracted track, and the video stays muted so iOS can play it inline without a
+ * second gesture. A speech pane is kept within DRIFT_SPEECH of part time; other panes may drift DRIFT_PLAYING.
  */
 export class ClipMedia {
   private media = new Map<string, Media>();
@@ -82,12 +89,11 @@ export class ClipMedia {
         continue;
       }
       const run = playing && s.time < s.pane.duration - 0.06;
-      if (v.playbackRate !== s.pane.speed) v.playbackRate = s.pane.speed;
-      if (
-        v.readyState >= HAVE_METADATA &&
-        !v.seeking &&
-        Math.abs(v.currentTime - s.time) > (run ? DRIFT_PLAYING : DRIFT_HELD)
-      ) {
+      // A speech pane plays at 1x: part time is recording time. Seeking it harder keeps the mouth with the voice.
+      const rate = s.pane.speech ? 1 : s.pane.speed;
+      const drift = run ? (s.pane.speech ? DRIFT_SPEECH : DRIFT_PLAYING) : DRIFT_HELD;
+      if (v.playbackRate !== rate) v.playbackRate = rate;
+      if (v.readyState >= HAVE_METADATA && !v.seeking && Math.abs(v.currentTime - s.time) > drift) {
         v.currentTime = s.time;
       }
       if (run && v.paused)

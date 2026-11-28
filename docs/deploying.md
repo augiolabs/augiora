@@ -159,6 +159,7 @@ Your augios live **outside this repo**, for example in `~/augio-content/<slug>/`
 
 - `AUGIO_CONTENT_DIR=~/augio-content npm run publish -- --slug <slug> --voice gemini --dry` prints how many characters a real run would voice. Cached parts cost nothing.
 - `npm run publish -- --content-dir ~/augio-content --slug <slug> --voice gemini` voices the augio, uploads every file (each checked by its SHA-256) and publishes it. The link is `<API>/<handle>/<slug>`.
+- A part with `speech: { clip }` is not voiced. Pass `--aligner cloudflare` or `--aligner local`; publish aligns that clip's audio and uploads the extract. A thread of only such parts does not call the TTS voice. Mixed threads voice the other parts as before.
 - `npm run codebase-source -- --dir ~/augio-content/codebase-tour [--check]` rebuilds the codebase tour's `source.md` from this repo's lines.
 - The creator API lives under `/api/creator/`, with the scopes `read`, `publish`, `voice` and `tokens`. To hide an augio, call `POST /api/creator/augios/<slug>/hide`. Publishing it again makes it live.
 

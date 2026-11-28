@@ -33,11 +33,28 @@ Agu is a narrated explainer thread. A viewer stops it, asks a question aloud or 
 
 Decided 2026-10-31. A `clip` element plays a screen recording inside the blackboard frame: a thin chalk-line border, no shadow. The frame defaults to the scene safe area (y 60-1560), clear of the caption band and the monogram. Layout `single`, or `stacked` with the terminal on top (40 %) and the browser below (60 %), each its own recording.
 
-- Timing: the element and its camera keyframes are timed by narration markers, never seconds. The recording's time follows the narration clock (part time since the element appeared × `speed`, from `from`), so it pauses when the narration pauses and holds its last frame at the end.
+- Timing: the element and its camera keyframes are timed by narration markers, never seconds. A screen recording's time follows the narration clock (part time since the element appeared × `speed`, from `from`), so it pauses when the narration pauses and holds its last frame at the end. A talking-head part is the exception: the recording is the clock (below).
 - Camera: keyframes frame a rect in recording pixels (or centre on it at a `zoom`), eased over 0.9 s.
 - Validation: recordings exist, rects lie inside the recording, markers exist. A terminal pane whose text is under 11 px tall on a 390 px phone is a warning, which decides stacked or alternating.
 - Assets: `content/<slug>/clips/<name>.mp4` (H.264 for iOS) and `.webm` (VP9) plus a poster frame and a JSON, made by `npm run clip` (docs/recording-a-clip.md). The build copies them to the feed; R2 upload comes with deploy and needs the same CORS header as audio, because the player draws video into its canvas.
-- Player: muted, inline `<video>` elements drawn into the canvas; narration is the only sound. The poster shows while a video loads or if it cannot play. Follow-ups cannot use clips.
+- Player: muted, inline `<video>` elements drawn into the canvas. The poster shows while a video loads or if it cannot play. Sound is the part's narration: synthesized, or, for a talking-head part, the recording's own voice played from an extracted track. The video stays muted either way. Follow-ups cannot use clips.
+
+### Talking to camera
+
+Decided 2026-11-28. A part may use a clip's own voice as its sound, instead of synthesized narration. The creator imports the take with `npm run clip -- import <file> --slug <slug> --name <name> --audio` (the mp4 keeps an AAC track; the webm stays a silent picture fallback; the clip JSON sets `audio: true`). The part names that clip:
+
+```json
+{ "title": "…", "narration": "[hi] The words they actually said.", "speech": { "clip": "hi-there" }, "scenes": [ … ] }
+```
+
+- The narration is the transcript. Markers and `{caption|spoken}` work as they do for synthesized parts, and captions show the transcript. Word times come from aligning the recording (Whisper, the same aligner as Gemini) against that transcript at build and publish. The Worker never calls a voice or an aligner for these parts: it replays `speech/part-N.json` the way it replays uploaded speech. `textSha256` is the hash of the transcript, so a changed word is a new publish and a new alignment. Alignment still accepts a transcript when about 80% of its words are recognised and interpolates the rest; a larger mismatch fails.
+- One speech clip per part, and it is on screen the whole time: one pane, `from` 0, `speed` 1, its scene marker at the first word, lasting until the narration ends. No `[pause]` markers and no voice tags — the recording's own silences and tone are the performance. The style lint does not apply; a transcript is not a TTS script. The transcript may be up to 8000 characters. The face does not fade in or out.
+- Clock: part time and recording time are the same. The player still plays an `<audio>` element, and that file is a mono 64 kbit/s MP3 extracted from the clip (`audio/part-N.mp3`), not the mp4. The video stays muted and is seeked back when it drifts more than 80 ms while playing (a silent screen recording may drift 300 ms). Other panes in the same part, and every synthesized part, keep the narration clock. The level meter reads the audio element, so the monogram still follows the voice. The monogram stays where it always sits, including over a face.
+- A thread may mix synthesized parts and talking-head parts. The voice changes between them; the platform does not match loudness. Follow-ups stay synthesized in the creator's TTS voice and cannot set `speech`. The existing "AI follow-up" label and the spoken AI line are the disclosure that the answer is generated.
+- Build and publish take `--aligner cloudflare|local` for these parts instead of a voice. A thread of only talking-head parts does not call TTS. `npm run thread` and `npm run publish` with `--dry` count 0 voice characters for them.
+- Caps are unchanged: 50 MiB per file, 300 MiB per version. A 1080×1920 H.264 take at about 2.5 Mbit/s fits roughly two and a half minutes in one file; a longer take is split. The platform does not transcode and does not raise the cap.
+- iOS: the video is muted and inline, so the existing first tap unlocks the audio element and part changes swap that element's source, as they do for synthesized narration. The video is never unmuted. Extracted audio uses the same CORS header as narration; the video is drawn into the canvas and already needs that header. It is not routed through Web Audio.
+- The speech file's duration and the clip's duration may differ by at most half a second. A larger gap is a different take and publish refuses it.
 
 ## Photos
 

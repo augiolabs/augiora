@@ -113,6 +113,13 @@ describe("clip time follows the narration clock", () => {
   it("holds the last frame at the end", () => {
     expect(clipTime(pane, 4, 60)).toBeCloseTo(9.95);
   });
+  it("maps a speech pane 1:1 onto part time, ignoring from, speed and when the element appeared", () => {
+    const speech = { from: 2, speed: 1.5, duration: 10, speech: true };
+    expect(clipTime(speech, 4, 0)).toBe(0);
+    expect(clipTime(speech, 4, 3)).toBe(3);
+    expect(clipTime(speech, 4, 6)).toBe(6);
+    expect(clipTime(speech, 4, 60)).toBeCloseTo(9.95);
+  });
 });
 
 describe("legibility", () => {
@@ -269,6 +276,8 @@ describe("compile and render", () => {
     const [term, web] = el.panes;
     expect(term!.mp4).toBe("/feed/clips/term.mp4");
     expect(term!.from).toBe(0);
+    expect(term!.speech).toBeUndefined();
+    expect(timed.speechClip).toBeUndefined();
     expect(web!.speed).toBe(2);
     expect(term!.camera[0]!.t0).toBeCloseTo("Here it runs. ".length / 15.5);
     expect(web!.camera[0]!.t0).toBeGreaterThan(term!.camera[0]!.t0);
@@ -362,6 +371,8 @@ describe("ClipMedia.sync", () => {
     readyState: number;
     seeking: boolean;
     playbackRate: number;
+    muted: boolean;
+    playsInline: boolean;
     error: null;
     preload: string;
     play(): Promise<void>;
@@ -373,7 +384,7 @@ describe("ClipMedia.sync", () => {
     videos.length = 0;
   });
 
-  function setup() {
+  function setup(over: Partial<TimedClipPane> = {}, t0 = 1) {
     vi.stubGlobal("document", {
       createElement: (tag: string) => {
         if (tag !== "video") return { setAttribute() {} };
@@ -383,6 +394,8 @@ describe("ClipMedia.sync", () => {
           readyState: 4,
           seeking: false,
           playbackRate: 1,
+          muted: false,
+          playsInline: false,
           error: null,
           preload: "",
           dataset: {},
@@ -419,7 +432,7 @@ describe("ClipMedia.sync", () => {
       captions: [],
       pauses: [],
       elements: [
-        { type: "clip", at: "s", layout: "single", panes: [pane({ speed: 2 })], t0: 1, t1: 9 } as TimedElement,
+        { type: "clip", at: "s", layout: "single", panes: [pane({ speed: 2, ...over })], t0, t1: 9 } as TimedElement,
       ],
     };
     media.prepare(p, true);
@@ -448,9 +461,31 @@ describe("ClipMedia.sync", () => {
     v.currentTime = 2.1; // small drift while playing is left alone
     media.sync(clipPlayback(p, 2), true);
     expect(v.currentTime).toBe(2.1);
+    v.currentTime = 2.25; // still inside the 300 ms screen-recording budget
+    media.sync(clipPlayback(p, 2), true);
+    expect(v.currentTime).toBe(2.25);
+    v.currentTime = 2.4;
+    media.sync(clipPlayback(p, 2), true);
+    expect(v.currentTime).toBe(2);
     media.sync(clipPlayback(p, 2), false);
     expect(v.paused).toBe(true);
     expect(v.currentTime).toBe(2); // held exactly on the narration's frame
+  });
+
+  it("keeps a speech pane muted, at 1x, and within 80 ms of part time", () => {
+    const { media, p, v } = setup({ speech: true, speed: 2, from: 3, duration: 10 }, 0);
+    expect(v.muted).toBe(true);
+    expect(v.playsInline).toBe(true);
+    media.sync(clipPlayback(p, 2), true);
+    expect(v.paused).toBe(false);
+    expect(v.playbackRate).toBe(1);
+    expect(v.currentTime).toBe(2); // part time, not from + (t - t0) * speed
+    v.currentTime = 2.05; // inside the 80 ms lip-sync budget
+    media.sync(clipPlayback(p, 2), true);
+    expect(v.currentTime).toBe(2.05);
+    v.currentTime = 2.2;
+    media.sync(clipPlayback(p, 2), true);
+    expect(v.currentTime).toBe(2);
   });
 
   it("pauses panes that are not visible and holds at the end", () => {

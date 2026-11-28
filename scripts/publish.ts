@@ -6,11 +6,15 @@ import { parseNarration } from "../src/scene/narration";
 import type { PhotoLibrary } from "../src/scene/photo";
 import type { AuthoredPart } from "../src/scene/types";
 import { validatePart } from "../src/scene/validate";
-import type { TtsProvider } from "../src/tts/types";
+import { alignRecording } from "../src/tts/clip-speech";
+import type { Aligner, TtsProvider } from "../src/tts/types";
+import { FakeTts } from "../src/tts/fake";
 import { contentTypeFor, parseManifest, type VersionFile } from "../worker/augio";
 import { textSha256 } from "../worker/replay-tts";
-import { arg, charsToSpend, readVar, selectVoice } from "./build-thread";
+import { alignerFor, arg, charsToSpend, readVar, selectVoice, speechPartCount, type CachedTts } from "./build-thread";
 import { loadClips } from "./clip";
+import { extractClipWav } from "./clip-speech";
+import { encodeMp3 } from "./mp3-tts";
 import { loadPhotos } from "./photo";
 import { DEFAULT_SLUG, contentBase, contentPaths } from "./thread-check";
 
@@ -28,10 +32,44 @@ function readParts(threadPath: string, clips: ClipLibrary, photos: PhotoLibrary)
   });
 }
 
-/** Characters of spoken narration across all parts: what a publish would voice with the free fake voice. */
+/**
+ * Aligns one talking-head part and returns the MP3 the player will play. Words and duration come from the recording,
+ * not from a voice. The speech file still points at `audio/part-N.mp3`, which is what the Worker already accepts.
+ */
+async function alignClipPart(
+  part: AuthoredPart,
+  n: number,
+  spoken: string,
+  clips: ClipLibrary,
+  clipsDir: string,
+  aligner: Aligner | undefined,
+  language: string,
+) {
+  const name = part.speech?.clip;
+  if (!name) throw new Error(`part ${n}: missing speech clip`);
+  if (!aligner) {
+    throw new Error(`part ${n}: clip ${JSON.stringify(name)}'s audio needs an aligner; TTS is not used for this part`);
+  }
+  const meta = clips[name];
+  if (!meta) throw new Error(`part ${n}: clip ${JSON.stringify(name)} is not in the library`);
+  const wav = extractClipWav(join(clipsDir, meta.mp4));
+  const aligned = await alignRecording(spoken, {
+    aligner,
+    audio: wav,
+    mime: "audio/wav",
+    language,
+    durationSec: meta.duration,
+  });
+  return { ...aligned, audio: encodeMp3(aligned.audio), mime: "audio/mpeg" };
+}
+
+/** Characters of spoken narration a publish would voice. Clip-audio parts are aligned, not synthesized. */
 function narrationChars(threadPath: string): number {
-  const parts = JSON.parse(readFileSync(threadPath, "utf8")) as { narration: string }[];
-  return parts.reduce((n, p) => n + parseNarration(p.narration).spoken.length, 0);
+  const parts = JSON.parse(readFileSync(threadPath, "utf8")) as { narration?: string; speech?: unknown }[];
+  return parts.reduce((n, p) => {
+    if (p.speech !== undefined || typeof p.narration !== "string") return n;
+    return n + parseNarration(p.narration).spoken.length;
+  }, 0);
 }
 
 /**
@@ -45,6 +83,10 @@ export async function assembleVersion(o: {
   slug: string;
   tts: TtsProvider;
   contentDir?: string;
+  /** Required for a part whose speech is a clip's own audio. */
+  aligner?: Aligner;
+  /** BCP-47 primary tag for `aligner`. Default `en`. */
+  language?: string;
 }): Promise<{ files: Map<string, Uint8Array>; manifest: { files: VersionFile[] } }> {
   const { dir, thread } = contentPaths(o.root, o.slug, o.contentDir);
   const lib = loadClips(join(dir, "clips"));
@@ -54,25 +96,30 @@ export async function assembleVersion(o: {
   const files = new Map<string, Uint8Array>();
   files.set("augio.json", enc(readFileSync(join(dir, "augio.json"), "utf8")));
   files.set("thread.json", enc(readFileSync(thread, "utf8")));
+  const language = o.language ?? "en";
   for (const [i, part] of parts.entries()) {
     const n = i + 1;
     const spoken = parseNarration(part.narration).spoken;
-    const r = await o.tts.synthesize(spoken);
-    const ext = EXT[r.mime];
-    if (!ext) throw new Error(`part ${n}: unsupported audio type ${r.mime}`);
+    // A talking-head part is aligned here, the same way buildThread aligns it, and shipped as audio/part-N.mp3.
+    // The Worker replays this file and never calls a voice. Other parts are synthesized as before.
+    const voiced = part.speech
+      ? await alignClipPart(part, n, spoken, lib.clips, join(dir, "clips"), o.aligner, language)
+      : await o.tts.synthesize(spoken);
+    const ext = EXT[voiced.mime];
+    if (!ext) throw new Error(`part ${n}: unsupported audio type ${voiced.mime}`);
     files.set(
       `speech/part-${n}.json`,
       enc(
         JSON.stringify({
           textSha256: await textSha256(spoken),
-          mime: r.mime,
-          durationSec: r.durationSec,
-          words: r.words,
+          mime: voiced.mime,
+          durationSec: voiced.durationSec,
+          words: voiced.words,
           audio: `audio/part-${n}.${ext}`,
         }),
       ),
     );
-    files.set(`audio/part-${n}.${ext}`, r.audio);
+    files.set(`audio/part-${n}.${ext}`, voiced.audio);
   }
   // Like buildThread's copyClips/copyPhotos: only the clips the thread plays, but the whole photo library.
   const used = new Set(
@@ -172,7 +219,8 @@ type AugioVoice = { language?: string; voice?: { id?: string; style?: string; mo
  * assembles content/<slug>/ (default stand-in) into the files of a version, voiced the way the folder's augio.json says,
  * uploads them one by one to the creator API and publishes. AUGIO_TOKEN and AUGIO_API come from the environment or
  * .env.augio in the repo root (--api wins). --dry only prints the characters a publish would voice and uploads nothing.
- * The token is never printed.
+ * A part with `speech.clip` is aligned (`--aligner`) instead of voiced. A thread of only such parts does not call a
+ * TTS voice. The token is never printed.
  */
 export async function main(root: string, argv = process.argv.slice(2), fetchFn?: typeof fetch) {
   try {
@@ -193,17 +241,58 @@ async function run(root: string, argv: string[], fetchFn?: typeof fetch) {
   if (!existsSync(augioFile))
     throw new Error(`no augio.json at ${augioFile}; publish takes the voice and language from it`);
   const augio = JSON.parse(readFileSync(augioFile, "utf8")) as AugioVoice;
-  const selected = await selectVoice(root, argv, {
-    voice: augio.voice?.id,
-    model: augio.voice?.model,
-    style: augio.voice?.style,
-    language: augio.language,
-  });
-  if (!selected) return; // selectVoice already said what is missing
+  const clipAudio = speechPartCount(paths.thread);
+  const partCount = (JSON.parse(readFileSync(paths.thread, "utf8")) as unknown[]).length;
+  const onlyClipAudio = partCount > 0 && clipAudio === partCount;
+  let tts: TtsProvider;
+  let aligner: Aligner | undefined;
+  let language: string;
+  let label: string;
+  let cache: CachedTts | undefined;
+  if (onlyClipAudio) {
+    const which = arg(argv, "--aligner");
+    if (!which) {
+      throw new Error(
+        `content/${slug}: every part uses a clip's own audio; pass --aligner cloudflare or --aligner local. No voice is synthesized.`,
+      );
+    }
+    const built = alignerFor(root, argv, which);
+    if (!built) return;
+    aligner = built;
+    language = arg(argv, "--lang") ?? augio.language ?? "en";
+    if (!/^[a-z]{2,3}$/.test(language)) {
+      throw new Error(`--lang must be a BCP-47 primary tag such as en, hu or es, not ${JSON.stringify(language)}`);
+    }
+    tts = new FakeTts(); // never called: every part carries its own audio
+    label = "clip audio";
+  } else {
+    const selected = await selectVoice(root, argv, {
+      voice: augio.voice?.id,
+      model: augio.voice?.model,
+      style: augio.voice?.style,
+      language: augio.language,
+    });
+    if (!selected) return; // selectVoice already said what is missing
+    tts = selected.tts;
+    aligner = selected.aligner;
+    language = selected.language;
+    label = selected.label;
+    cache = selected.cache;
+    if (clipAudio > 0 && !aligner) {
+      throw new Error(
+        `content/${slug}: a part uses a clip's own audio; pass --aligner cloudflare or --aligner local. TTS is not used for that part.`,
+      );
+    }
+  }
   if (argv.includes("--dry")) {
-    const chars = selected.cache ? charsToSpend(paths.thread, selected.cache) : narrationChars(paths.thread);
+    if (onlyClipAudio) {
+      console.log(`content/${slug}: a publish would align ${clipAudio} clip-audio part(s) and voice 0 characters`);
+      return;
+    }
+    const chars = cache ? charsToSpend(paths.thread, cache) : narrationChars(paths.thread);
+    const extra = clipAudio ? `; ${clipAudio} part(s) use a clip's audio and are aligned, not voiced` : "";
     console.log(
-      `content/${slug}: a publish would voice ${chars} characters with the ${selected.label} voice${selected.cache ? " (cached parts cost nothing)" : ""}`,
+      `content/${slug}: a publish would voice ${chars} characters with the ${label} voice${cache ? " (cached parts cost nothing)" : ""}${extra}`,
     );
     return;
   }
@@ -215,11 +304,9 @@ async function run(root: string, argv: string[], fetchFn?: typeof fetch) {
       `${what} must be set (env or .env.augio in the repo root; the token is printed once by npm run admin -- creator add)`,
     );
   }
-  const { files, manifest } = await assembleVersion({ root, slug, tts: selected.tts, contentDir });
+  const { files, manifest } = await assembleVersion({ root, slug, tts, contentDir, aligner, language });
   const parts = manifest.files.filter((f) => /^speech\/part-\d+\.json$/.test(f.path)).length;
-  console.log(
-    `content/${slug}: voiced ${parts} parts into ${manifest.files.length} files with the ${selected.label} voice`,
-  );
+  console.log(`content/${slug}: voiced ${parts} parts into ${manifest.files.length} files with the ${label} voice`);
   const version = await nextVersion(api, token, slug, fetchFn);
   console.log(`content/${slug}: uploading ${manifest.files.length} files as version ${version}`);
   const { link } = await uploadVersion({ api, token, slug, version, files, manifest, fetchFn });

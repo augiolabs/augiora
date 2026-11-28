@@ -1,0 +1,10 @@
+{
+  "note": "espeak-ng en-us at 130 wpm, one wav per word, concatenated with 0.40s of silence. start/end are the measured spans of those word clips.",
+  "narration": "[hi] Hello [there] there. [watch] Watch this.",
+  "words": [
+    { "word": "Hello", "start": 0, "end": 1.1 },
+    { "word": "there", "start": 1.5, "end": 2.53 },
+    { "word": "Watch", "start": 2.93, "end": 3.95 },
+    { "word": "this", "start": 4.35, "end": 5.31 }
+  ]
+}

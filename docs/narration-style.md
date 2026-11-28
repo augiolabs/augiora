@@ -1,6 +1,6 @@
 # Narration style
 
-Rules for every agu narration: main threads drafted by the local skill and AI follow-ups. Goal: warm, lightly enthusiastic, never cringe. Research of 2026-10-31.
+Rules for every synthesized agu narration: main threads drafted by the local skill and AI follow-ups. Goal: warm, lightly enthusiastic, never cringe. Research of 2026-10-31. A part whose sound is a clip's own voice is a transcript of that recording; scene validation does not apply these rules to it (see "Talking to camera" in docs/spec.md).
 
 ## Voice
 

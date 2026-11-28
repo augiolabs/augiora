@@ -1,13 +1,30 @@
-import { parseNarration } from "./narration";
-import type { TtsProvider } from "../tts/types";
-import { TtsTimingError } from "../tts/types";
+import { alignRecording, SPEECH_DURATION_SLOP, type ClipSpeechInput } from "../tts/clip-speech";
+import { TtsTimingError, type TtsProvider, type TtsResult } from "../tts/types";
 import { CLIP_BOX, resolveCameraRect, type ClipEvent } from "./clip";
+import { parseNarration } from "./narration";
 import { CREDIT_BAND, creditLine, photoBox } from "./photo";
 import type { AuthoredPart, ClipSource, Element, PhotoSource, TimedElement, TimedPart } from "./types";
 
+export type { ClipSpeechInput };
+
+/** The panes whose recording is `name`: a speech part has exactly one, at from 0 and speed 1. */
+function findSpeechPanes(part: AuthoredPart, name: string): { from?: number; speed?: number }[] {
+  const out: { from?: number; speed?: number }[] = [];
+  for (const scene of part.scenes) {
+    for (const el of scene.elements) {
+      if (el.type !== "clip") continue;
+      for (const pane of el.panes) if (pane.src === name) out.push(pane);
+    }
+  }
+  return out;
+}
+
 /**
- * Compiles an authored part into seconds-based timing against the provider's word timings. `clips` maps recording
- * names to their URLs and size (and record-web events, which resolve `event:<label>` camera rects), `photos` library photo names to their URLs, size and credit.
+ * Compiles an authored part into seconds-based timing. Synthesized parts use `tts`. A part with `speech.clip` uses
+ * `clipSpeech` (an aligner over the clip's extracted audio) when the caller has the bytes, or `tts` when the words
+ * were already aligned (the Worker's replay voice). `clips` maps recording names to their URLs and size (and
+ * record-web events, which resolve `event:<label>` camera rects), `photos` library photo names to their URLs, size
+ * and credit.
  */
 export async function compilePart(
   part: AuthoredPart,
@@ -16,9 +33,35 @@ export async function compilePart(
   audioUrl: string,
   clips: Record<string, ClipSource & { events?: ClipEvent[] }> = {},
   photos: Record<string, PhotoSource> = {},
+  clipSpeech?: ClipSpeechInput,
 ): Promise<{ timed: TimedPart; audio: Uint8Array; mime: string }> {
   const parsed = parseNarration(part.narration);
-  const res = await tts.synthesize(parsed.spoken);
+  const speechName = part.speech?.clip;
+  if (speechName) {
+    const found = findSpeechPanes(part, speechName);
+    if (found.length !== 1) {
+      throw new Error(`clip ${JSON.stringify(speechName)} must be exactly one pane of the part, found ${found.length}`);
+    }
+    const pane = found[0]!;
+    if ((pane.from ?? 0) !== 0 || (pane.speed ?? 1) !== 1) {
+      throw new Error(`clip ${JSON.stringify(speechName)} is the part's speech, so from must be 0 and speed must be 1`);
+    }
+  } else if (clipSpeech) {
+    throw new Error("an aligner was given for a part whose speech is synthesized");
+  }
+  const speechSrc = speechName ? clips[speechName] : undefined;
+  if (speechName && !speechSrc) throw new Error(`clip ${JSON.stringify(speechName)} has no recording to play`);
+
+  // Replay (no clipSpeech) still goes through `tts`: the Worker has the aligned words and never the audio bytes.
+  const res: TtsResult =
+    speechName && speechSrc && clipSpeech
+      ? await alignRecording(parsed.spoken, { ...clipSpeech, durationSec: speechSrc.duration })
+      : await tts.synthesize(parsed.spoken);
+  if (speechName && speechSrc && Math.abs(res.durationSec - speechSrc.duration) > SPEECH_DURATION_SLOP) {
+    throw new Error(
+      `part speech is ${res.durationSec.toFixed(2)}s but clip ${JSON.stringify(speechName)} is ${speechSrc.duration.toFixed(2)}s; re-align the recording`,
+    );
+  }
   // The API times tag characters too; a tag is never a caption or a marker target, so its words are dropped.
   const inTag = (w: { charStart: number; charEnd: number }) =>
     parsed.tags.some((t) => w.charStart < t.spokenEnd && w.charEnd > t.spokenStart);
@@ -63,20 +106,26 @@ export async function compilePart(
     const sceneEnd = i + 1 < starts.length ? (starts[i + 1] as number) : dur;
     const resolve = (name: string) => (name === "s" ? sceneStart : name === "end" ? sceneEnd : markerTime(name));
     for (const el of scene.elements) {
-      const t0 = Math.min(resolve(el.at), dur);
+      let t0 = Math.min(resolve(el.at), dur);
       const until = el.until === undefined ? sceneEnd : resolve(el.until);
       if (until < resolve(el.at)) {
         throw new Error(
           `scene "${scene.at}": until ${el.until === undefined ? "(scene end)" : JSON.stringify(el.until)} resolves before at ${JSON.stringify(el.at)} (${until.toFixed(2)}s < ${resolve(el.at).toFixed(2)}s)`,
         );
       }
-      const t1 = Math.min(until, dur);
+      let t1 = Math.min(until, dur);
       if (t1 < t0) {
         throw new Error(
           `scene "${scene.at}": element ends (${t1.toFixed(2)}s) before it starts (${t0.toFixed(2)}s); check at ${JSON.stringify(el.at)} and until ${JSON.stringify(el.until)}`,
         );
       }
-      elements.push(timedElement(el, t0, t1, resolve, clips, photos));
+      // The face is on screen for the whole part, including a breath before the first word. Markers still time
+      // the camera and every other element. Leading silence would otherwise hide the clip until the first word.
+      if (speechName && el.type === "clip" && el.panes.some((p) => p.src === speechName)) {
+        t0 = 0;
+        t1 = dur;
+      }
+      elements.push(timedElement(el, t0, t1, resolve, clips, photos, speechName));
     }
   });
 
@@ -89,6 +138,7 @@ export async function compilePart(
     captions,
     pauses: parsed.pauses.map(timeAt),
     elements,
+    ...(speechName ? { speechClip: speechName } : {}),
   };
   if (part.followup) timed.followup = part.followup;
   const shown = [
@@ -105,6 +155,7 @@ function timedElement(
   resolve: (name: string) => number,
   clips: Record<string, ClipSource & { events?: ClipEvent[] }>,
   photos: Record<string, PhotoSource>,
+  speechName: string | undefined,
 ): TimedElement {
   if (el.type === "photo") {
     const p = photos[el.src];
@@ -138,7 +189,15 @@ function timedElement(
           return { at: k.at, rect: r.rect, ...(k.zoom !== undefined ? { zoom: k.zoom } : {}), t0: resolve(k.at) };
         })
         .sort((a, b) => a.t0 - b.t0);
-      return { ...src, src: p.src, from: p.from ?? 0, speed: p.speed ?? 1, camera };
+      const speech = speechName !== undefined && p.src === speechName;
+      return {
+        ...src,
+        src: p.src,
+        from: p.from ?? 0,
+        speed: p.speed ?? 1,
+        camera,
+        ...(speech ? { speech: true } : {}),
+      };
     });
     const credits = [...new Set(panes.flatMap((p) => (p.credit ? [p.credit] : [])))];
     // The credit line sits under the frame, so a web recording's default frame ends one credit band higher. The
