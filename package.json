@@ -9,6 +9,8 @@
   "scripts": {
     "test": "vitest run",
     "lint": "oxlint",
+    "format": "biome format --write",
+    "format:check": "biome format",
     "check": "npm run typecheck && npm run lint && npm test",
     "thread": "node scripts/thread.mjs",
     "thread:check": "node scripts/run-ts.mjs scripts/thread-check.ts",
@@ -31,6 +33,7 @@
     "codebase-source": "node scripts/run-ts.mjs scripts/codebase-source.ts"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.8",
     "@cloudflare/workers-types": "5.20261125.1",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/stix-two-text": "^5.3.0",
