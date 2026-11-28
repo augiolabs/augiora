@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # A release must be 7 days old before Dependabot proposes it, so a compromised version is usually caught first.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
