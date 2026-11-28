@@ -1,0 +1,18 @@
+{
+  "name": "cathedral-facade",
+  "description": "Valencia Cathedral, the Baroque west façade (Puerta de los Hierros) seen from the square",
+  "width": 2000,
+  "height": 3000,
+  "webp": "cathedral-facade.webp",
+  "jpg": "cathedral-facade.jpg",
+  "title": "File:Valencia cathedral 2022 - west façade.jpg",
+  "credit": {
+    "author": "Fernando Pascullo",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Valencia_cathedral_2022_-_west_fa%C3%A7ade.jpg",
+    "source": "Wikimedia Commons"
+  },
+  "attributionRequired": true,
+  "retrieved": "2026-10-31"
+}

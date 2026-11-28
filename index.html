@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>agu</title>
+  </head>
+  <body>
+    <main id="feed" aria-label="Explainer feed"></main>
+    <div id="turnstile-box" class="turnstile" aria-live="polite"></div>
+    <div class="bar" id="bar">
+      <p class="status sc" id="status" role="status" aria-live="polite"></p>
+      <form class="controls" id="ask-form" autocomplete="off">
+        <button type="button" class="btn sc" id="transport" aria-label="Play">Play</button>
+        <input class="field" id="ask-text" type="text" name="question" placeholder="Ask a question" aria-label="Ask a question" enterkeyhint="send" />
+        <button type="button" class="btn sc" id="mic" aria-label="Microphone" aria-pressed="false">Mic off</button>
+        <button type="submit" class="btn sc" id="send">Ask</button>
+      </form>
+    </div>
+    <script type="module" src="/src/player/main.ts"></script>
+  </body>
+</html>

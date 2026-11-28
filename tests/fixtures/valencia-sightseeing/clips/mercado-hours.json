@@ -1,0 +1,52 @@
+{
+  "name": "mercado-hours",
+  "kind": "browser",
+  "width": 1170,
+  "height": 2616,
+  "duration": 10.4,
+  "fps": 30,
+  "mp4": "mercado-hours.mp4",
+  "webm": "mercado-hours.webm",
+  "poster": "mercado-hours.jpg",
+  "source": "valencia-mercado.mjs",
+  "events": [
+    {
+      "label": "hours-heading",
+      "t": 3.29,
+      "rect": [
+        153,
+        745,
+        321,
+        59
+      ]
+    },
+    {
+      "label": "opening-hours",
+      "t": 5.55,
+      "rect": [
+        153,
+        820,
+        426,
+        122
+      ]
+    },
+    {
+      "label": "closing-days",
+      "t": 7.8,
+      "rect": [
+        153,
+        970,
+        277,
+        134
+      ]
+    }
+  ],
+  "web": {
+    "url": "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/central-market",
+    "site": "visitvalencia.com",
+    "recorded": "2026-11-01",
+    "urlBar": 84,
+    "viewport": "390x844",
+    "mobile": true
+  }
+}

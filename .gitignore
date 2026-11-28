@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env*
+test-results/
+playwright-report/
+.superpowers/
+public/feed/
+.voice-design/
+.cache/
+.feeds/
+.cloud-public/
+.DS_Store

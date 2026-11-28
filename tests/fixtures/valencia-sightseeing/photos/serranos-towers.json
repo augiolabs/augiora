@@ -1,0 +1,18 @@
+{
+  "name": "serranos-towers",
+  "description": "The Serranos Towers, the 14th-century gate of the old city wall, seen from the square in front",
+  "width": 2000,
+  "height": 1500,
+  "webp": "serranos-towers.webp",
+  "jpg": "serranos-towers.jpg",
+  "title": "File:Torres de Serranos in Ciutat Vella, Valencia, Spain.jpg",
+  "credit": {
+    "author": "MCAE Consulting",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Torres_de_Serranos_in_Ciutat_Vella,_Valencia,_Spain.jpg",
+    "source": "Wikimedia Commons"
+  },
+  "attributionRequired": false,
+  "retrieved": "2026-10-31"
+}

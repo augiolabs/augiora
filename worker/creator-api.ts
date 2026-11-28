@@ -1,0 +1,302 @@
+import { MAX_TOKENS, SCOPES, authenticate, authorize, countTokens, createToken, deleteToken, listTokens, rollToken, setPaused, tokenScopes, type Principal, type Scope } from "./auth";
+import { LIMITS, contentTypeFor, parseManifest, safeFilePath, validSlug, versionPrefix, type VersionFile } from "./augio";
+import { checkPhotoLicenses } from "./commons";
+import type { Env } from "./env";
+import { compileVersion } from "./publish-compile";
+import { sessionLabel } from "./session";
+import { randomHex } from "./token";
+
+/**
+ * The creator API, `/api/creator/...`: a creator's token uploads the files of a version one by one, then publishes it. The
+ * Worker checks every file against the manifest, compiles the thread with the uploaded speech, re-checks photo licences and
+ * only then makes the version current. Every query is scoped by the token's creator, so another creator's slugs, versions and
+ * files answer exactly like missing ones.
+ */
+export type CreatorDeps = { fetch?: typeof fetch; now?: () => Date };
+
+/** Text files (JSON, Markdown) are read into memory by publish, so they are capped far below media. */
+export const TEXT_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_PUBLISH_BODY = 1024 * 1024;
+/** Every follow-up reads all of a version's notes into the model's prompt, so their total is capped (cost and context). */
+export const MAX_CURATED_BYTES = 200_000;
+const SERVER_WRITTEN = new Set(["feed.json"]);
+const SHA_RE = /^[0-9a-f]{64}$/;
+
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
+const fail = (status: number, error: string, extra: Record<string, unknown> = {}) => json({ error, ...extra }, status);
+
+const isText = (path: string): boolean => path.endsWith(".json") || path.endsWith(".md");
+
+/** Every object under a prefix. R2 may return fewer than `limit` per page (it does when metadata is included), so follow the cursor. */
+async function listAll(bucket: R2Bucket, prefix: string, include?: ("customMetadata" | "httpMetadata")[]): Promise<{ objects: R2Object[]; complete: boolean }> {
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  // A version holds at most LIMITS.files files, so a handful of pages is plenty; more means something is wrong.
+  for (let page = 0; page < 20; page++) {
+    const r = await bucket.list({ prefix, limit: 1000, ...(include ? { include } : {}), ...(cursor ? { cursor } : {}) });
+    objects.push(...r.objects);
+    if (!r.truncated) return { objects, complete: true };
+    cursor = r.cursor;
+  }
+  return { objects, complete: false };
+}
+
+export async function handleCreator(req: Request, env: Env, deps: CreatorDeps = {}): Promise<Response> {
+  const path = new URL(req.url).pathname;
+  const m = req.method;
+  const put = m === "PUT" ? /^\/api\/creator\/augios\/([^/]+)\/versions\/(\d{1,6})\/files\/(.+)$/.exec(path) : null;
+  const publish = m === "POST" ? /^\/api\/creator\/augios\/([^/]+)\/versions\/(\d{1,6})\/publish$/.exec(path) : null;
+  const hide = m === "POST" ? /^\/api\/creator\/augios\/([^/]+)\/hide$/.exec(path) : null;
+  const questions = m === "GET" ? /^\/api\/creator\/augios\/([^/]+)\/questions$/.exec(path) : null;
+  const list = m === "GET" && path === "/api/creator/augios";
+  const tokenList = m === "GET" && path === "/api/creator/tokens";
+  const tokenNew = m === "POST" && path === "/api/creator/tokens";
+  const tokenAct = m === "POST" ? /^\/api\/creator\/tokens\/([^/]+)\/(roll|pause|resume)$/.exec(path) : null;
+  const tokenDel = m === "DELETE" ? /^\/api\/creator\/tokens\/([^/]+)$/.exec(path) : null;
+  if (!put && !publish && !hide && !questions && !list && !tokenList && !tokenNew && !tokenAct && !tokenDel) return fail(404, "not_found");
+
+  const now = deps.now?.() ?? new Date();
+  const who = await authenticate(req, env.DB, now);
+  if (!who) return fail(401, "unauthorized");
+  const need = (scope: Scope) => (authorize(who, scope) ? null : fail(403, "forbidden"));
+
+  if (list) return need("read") ?? listAugios(env, who);
+  if (questions) return need("read") ?? readQuestions(env, who, decodeURIComponent(questions[1]!));
+  if (hide) return need("publish") ?? hideAugio(env, who, decodeURIComponent(hide[1]!));
+  if (put) return need("publish") ?? putFile(req, env, who, put[1]!, Number(put[2]), put[3]!);
+  if (publish) return need("publish") ?? publishVersion(req, env, who, publish[1]!, Number(publish[2]), deps);
+  if (tokenList) return need("tokens") ?? json(await listTokens(env.DB, who.creatorId));
+  if (tokenNew) return need("tokens") ?? newTokenFor(req, env, who, now);
+  if (tokenAct) return need("tokens") ?? tokenAction(env, who, tokenAct[1]!, tokenAct[2] as "roll" | "pause" | "resume");
+  return need("tokens") ?? ((await deleteToken(env.DB, who.creatorId, tokenDel![1]!)) ? json({ ok: true }) : fail(404, "not_found"));
+}
+
+async function newTokenFor(req: Request, env: Env, who: Principal, now: Date): Promise<Response> {
+  let body: { description?: unknown; scopes?: unknown; days?: unknown };
+  try {
+    const text = await req.text();
+    if (text.length > 4096) return fail(413, "body_too_large");
+    body = JSON.parse(text) as typeof body;
+  } catch {
+    return fail(400, "bad_body");
+  }
+  if (typeof body !== "object" || body === null) return fail(400, "bad_body");
+  const description = body.description ?? "";
+  const days = body.days ?? 365;
+  const scopes = body.scopes;
+  if (typeof description !== "string" || description.length > 80) return fail(400, "bad_description");
+  if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 3650) return fail(400, "bad_days");
+  if (!Array.isArray(scopes) || scopes.length === 0 || scopes.some((s) => !SCOPES.includes(s as Scope))) return fail(400, "bad_scopes");
+  // A token can only hand out scopes it has itself.
+  if (scopes.some((s) => !authorize(who, s as Scope))) return fail(403, "forbidden");
+  if ((await countTokens(env.DB, who.creatorId)) >= MAX_TOKENS) return fail(409, "too_many_tokens", { message: `at most ${MAX_TOKENS} tokens; delete one first` });
+  // A child never outlives the token that made it, so expiry cannot be extended by minting.
+  const wanted = now.getTime() + days * 86_400_000;
+  const expiresAt = new Date(who.expiresAt === null ? wanted : Math.min(wanted, Date.parse(who.expiresAt)));
+  const made = await createToken(env.DB, { creatorId: who.creatorId, description, scopes: scopes as Scope[], expiresAt, createdBy: who.tokenId });
+  return json(made);
+}
+
+async function tokenAction(env: Env, who: Principal, id: string, action: "roll" | "pause" | "resume"): Promise<Response> {
+  if (action !== "pause") {
+    // Rolling hands over a new secret and resuming re-arms a token, so both need the caller to hold every scope the target has.
+    const target = await tokenScopes(env.DB, who.creatorId, id);
+    if (target === null) return fail(404, "not_found");
+    if (target.some((s) => !authorize(who, s))) return fail(403, "forbidden");
+  }
+  if (action === "roll") {
+    const rolled = await rollToken(env.DB, who.creatorId, id);
+    return rolled ? json(rolled) : fail(404, "not_found");
+  }
+  return (await setPaused(env.DB, who.creatorId, id, action === "pause")) ? json({ ok: true }) : fail(404, "not_found");
+}
+
+/** The creator's own readers' questions: text, status, time and an anonymised label, never an IP or a session id. */
+async function readQuestions(env: Env, who: Principal, slug: string): Promise<Response> {
+  if (!validSlug(slug)) return fail(400, "bad_slug");
+  const augio = await env.DB.prepare("SELECT id FROM augios WHERE creator_id = ? AND slug = ?").bind(who.creatorId, slug).first<{ id: string }>();
+  if (!augio) return fail(404, "not_found");
+  const { results } = await env.DB.prepare("SELECT text, status, created_at AS at, session_id FROM questions WHERE augio_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 200")
+    .bind(augio.id)
+    .all<{ text: string; status: string; at: string; session_id: string }>();
+  return json(await Promise.all(results.map(async (q) => ({ text: q.text, status: q.status, at: q.at, label: q.session_id ? await sessionLabel(env, augio.id, q.session_id) : "" }))));
+}
+
+async function listAugios(env: Env, who: Principal): Promise<Response> {
+  const { results } = await env.DB.prepare("SELECT slug, status, current_version AS version FROM augios WHERE creator_id = ? ORDER BY created_at, slug")
+    .bind(who.creatorId)
+    .all<{ slug: string; status: string; version: number | null }>();
+  return json(results);
+}
+
+async function hideAugio(env: Env, who: Principal, slug: string): Promise<Response> {
+  if (!validSlug(slug)) return fail(400, "bad_slug");
+  const r = await env.DB.prepare("UPDATE augios SET status = 'hidden' WHERE creator_id = ? AND slug = ?").bind(who.creatorId, slug).run();
+  return (r.meta.changes ?? 0) === 0 ? fail(404, "not_found") : json({ ok: true });
+}
+
+type Opened = { augioId: string } | { response: Response };
+
+/** The augio and version a file may be uploaded to: an open version, or the next number once the last one is published. */
+async function openVersion(env: Env, who: Principal, slug: string, version: number): Promise<Opened> {
+  let augio = await env.DB.prepare("SELECT id FROM augios WHERE creator_id = ? AND slug = ?").bind(who.creatorId, slug).first<{ id: string }>();
+  if (!augio) {
+    if (version !== 1) return { response: fail(409, "version_order", { message: "a new augio starts at version 1" }) };
+    await env.DB.prepare("INSERT OR IGNORE INTO augios (id, creator_id, slug) VALUES (?, ?, ?)").bind(randomHex(8), who.creatorId, slug).run();
+    augio = await env.DB.prepare("SELECT id FROM augios WHERE creator_id = ? AND slug = ?").bind(who.creatorId, slug).first<{ id: string }>();
+    if (!augio) return { response: fail(500, "internal") };
+  }
+  const row = await env.DB.prepare("SELECT status FROM augio_versions WHERE augio_id = ? AND version = ?").bind(augio.id, version).first<{ status: string }>();
+  if (row) return row.status === "uploading" ? { augioId: augio.id } : { response: fail(409, "version_published", { message: `version ${version} is published; upload a new version` }) };
+  const last = await env.DB.prepare("SELECT version, status FROM augio_versions WHERE augio_id = ? ORDER BY version DESC LIMIT 1").bind(augio.id).first<{ version: number; status: string }>();
+  const next = last ? last.version + 1 : 1;
+  if (version !== next) return { response: fail(409, "version_order", { message: `the next version is ${next}` }) };
+  if (last && last.status !== "published") return { response: fail(409, "version_order", { message: `finish version ${last.version} first` }) };
+  await env.DB.prepare("INSERT OR IGNORE INTO augio_versions (augio_id, version) VALUES (?, ?)").bind(augio.id, version).run();
+  return { augioId: augio.id };
+}
+
+async function putFile(req: Request, env: Env, who: Principal, slug: string, version: number, rawPath: string): Promise<Response> {
+  if (!validSlug(slug)) return fail(400, "bad_slug");
+  if (version < 1) return fail(400, "bad_version");
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return fail(400, "bad_path");
+  }
+  if (safeFilePath(path) === null || SERVER_WRITTEN.has(path)) return fail(400, "bad_path");
+  const sha = req.headers.get("x-content-sha256") ?? "";
+  if (!SHA_RE.test(sha)) return fail(400, "bad_sha", { message: "send x-content-sha256: the lowercase hex SHA-256 of the file" });
+  const lengthHeader = req.headers.get("content-length") ?? "";
+  const size = /^\d{1,15}$/.test(lengthHeader) ? Number(lengthHeader) : NaN;
+  if (Number.isNaN(size)) return fail(413, "length_required", { message: "send a Content-Length" });
+  if (size > (isText(path) ? TEXT_FILE_BYTES : LIMITS.fileBytes)) return fail(413, "file_too_large");
+
+  const opened = await openVersion(env, who, slug, version);
+  if ("response" in opened) return opened.response;
+
+  const prefix = versionPrefix(who.creatorId, slug, version);
+  const key = prefix + path;
+  const existing = await listAll(env.AUDIO, prefix);
+  const others = existing.objects.filter((o) => o.key !== key);
+  if (!existing.complete || others.length + 1 > LIMITS.files || others.reduce((n, o) => n + o.size, 0) + size > LIMITS.versionBytes) {
+    return fail(413, "version_too_large");
+  }
+  try {
+    // R2 verifies the client's hash while storing, so a corrupted or tampered upload never lands.
+    await env.AUDIO.put(key, req.body ?? new Uint8Array(0), { sha256: sha, httpMetadata: { contentType: contentTypeFor(path)! }, customMetadata: { sha256: sha } });
+  } catch (e) {
+    if (/checksum|digest|sha-?256/i.test((e as Error).message)) return fail(400, "checksum_mismatch");
+    throw e;
+  }
+  return new Response(null, { status: 204 });
+}
+
+async function publishVersion(req: Request, env: Env, who: Principal, slug: string, version: number, deps: CreatorDeps): Promise<Response> {
+  if (!validSlug(slug)) return fail(400, "bad_slug");
+  if (version < 1) return fail(400, "bad_version");
+  const length = Number(req.headers.get("content-length") ?? 0);
+  if (length > MAX_PUBLISH_BODY) return fail(413, "body_too_large");
+  let manifest: ReturnType<typeof parseManifest>;
+  try {
+    const text = await req.text();
+    if (text.length > MAX_PUBLISH_BODY) return fail(413, "body_too_large");
+    manifest = parseManifest((JSON.parse(text) as { manifest?: unknown }).manifest);
+  } catch {
+    return fail(400, "bad_manifest", { message: "the body must be JSON: { manifest: { files: [...] } }" });
+  }
+  if (!manifest.ok) return fail(400, "bad_manifest", { message: manifest.error });
+  const files = manifest.files;
+  if (files.some((f) => SERVER_WRITTEN.has(f.path))) return fail(400, "bad_manifest", { message: "feed.json is written by the platform; do not upload it" });
+
+  const augio = await env.DB.prepare("SELECT id FROM augios WHERE creator_id = ? AND slug = ?").bind(who.creatorId, slug).first<{ id: string }>();
+  if (!augio) return fail(404, "not_found");
+  const row = await env.DB.prepare("SELECT status FROM augio_versions WHERE augio_id = ? AND version = ?").bind(augio.id, version).first<{ status: string }>();
+  if (!row) return fail(404, "not_found");
+  if (row.status !== "uploading") return fail(409, "version_published");
+
+  // One list call checks every file (size and the hash R2 verified at upload); Workers Free allows few subrequests per request.
+  const prefix = versionPrefix(who.creatorId, slug, version);
+  const stored = await listAll(env.AUDIO, prefix, ["customMetadata"]);
+  if (!stored.complete) return fail(413, "version_too_large");
+  const byKey = new Map(stored.objects.map((o) => [o.key, o]));
+  const problems = checkUploads(files, prefix, byKey);
+  if (problems.length > 0) return fail(422, "upload_incomplete", { errors: problems });
+  const notes = files.filter((f) => f.path.startsWith("curated/")).reduce((n, f) => n + f.size, 0);
+  if (notes > MAX_CURATED_BYTES) return fail(422, "invalid", { errors: [`curated/: the notes total ${notes} bytes, at most ${MAX_CURATED_BYTES}`] });
+  const listed = new Set(files.map((f) => prefix + f.path));
+  const stray = stored.objects.map((o) => o.key).filter((k) => !listed.has(k));
+  if (stray.length > 0) await env.AUDIO.delete(stray);
+
+  const texts = new Map<string, Uint8Array>();
+  await Promise.all(
+    files
+      .filter((f) => f.path.endsWith(".json"))
+      .map(async (f) => {
+        const obj = await env.AUDIO.get(prefix + f.path);
+        if (obj) texts.set(f.path, new Uint8Array(await obj.arrayBuffer()));
+      }),
+  );
+  const compiled = await compileVersion({ handle: who.handle, slug, version, files: texts, paths: new Set(files.map((f) => f.path)) });
+  if (!compiled.ok) return fail(422, "invalid", { errors: compiled.errors });
+
+  const licence = await checkLicences(texts, deps.fetch ?? fetch);
+  if (licence.length > 0) return fail(422, "invalid", { errors: licence });
+
+  // R2 first, D1 last: the live version only changes once everything it needs is stored.
+  await env.AUDIO.put(prefix + "feed.json", JSON.stringify(compiled.feed), { httpMetadata: { contentType: "application/json" } });
+  const at = (deps.now?.() ?? new Date()).toISOString();
+  const [first] = await env.DB.batch([
+    env.DB.prepare("UPDATE augio_versions SET status = 'published', config = ?1, manifest = ?2, published_at = ?3 WHERE augio_id = ?4 AND version = ?5 AND status = 'uploading'").bind(
+      JSON.stringify(compiled.config),
+      JSON.stringify({ files }),
+      at,
+      augio.id,
+      version,
+    ),
+    env.DB.prepare(
+      "UPDATE augios SET current_version = ?1, status = 'live' WHERE id = ?2 AND creator_id = ?3 AND (SELECT status FROM augio_versions WHERE augio_id = ?2 AND version = ?1) = 'published'",
+    ).bind(version, augio.id, who.creatorId),
+  ]);
+  if ((first?.meta.changes ?? 0) === 0) return fail(409, "version_published");
+  return json({ link: `/${who.handle}/${slug}`, version });
+}
+
+/** Each manifest file must be stored with the stated size and the hash R2 verified at upload. */
+function checkUploads(files: VersionFile[], prefix: string, byKey: Map<string, R2Object>): string[] {
+  const problems: string[] = [];
+  for (const f of files) {
+    const o = byKey.get(prefix + f.path);
+    if (!o) problems.push(`${f.path}: not uploaded`);
+    else if (o.size !== f.size) problems.push(`${f.path}: uploaded ${o.size} bytes, the manifest says ${f.size}`);
+    else if (o.customMetadata?.sha256 !== f.sha256) problems.push(`${f.path}: the uploaded file's hash differs from the manifest`);
+  }
+  return problems;
+}
+
+/**
+ * Re-checks every photos/*.json against Commons: the creator's JSON is not trusted for the licence, so each photo's licence
+ * must be a free one and must be what the credit shows readers. One request per 50 photos.
+ */
+async function checkLicences(texts: Map<string, Uint8Array>, fetchFn: typeof fetch): Promise<string[]> {
+  const photos: { path: string; title: string; name: string; shown: string }[] = [];
+  for (const [path, bytes] of texts) {
+    if (!/^photos\/[^/]+\.json$/.test(path)) continue;
+    let meta: { title?: unknown; name?: unknown; credit?: { license?: unknown } };
+    try {
+      meta = JSON.parse(new TextDecoder().decode(bytes)) as typeof meta;
+    } catch {
+      continue; // compileVersion already reported unreadable JSON
+    }
+    photos.push({ path, title: meta.title as string, name: String(meta.name ?? ""), shown: String(meta.credit?.license ?? "").replace(/\s+/g, " ").trim() });
+  }
+  const answers = await checkPhotoLicenses(photos, fetchFn);
+  const errors: string[] = [];
+  for (const [i, p] of photos.entries()) {
+    const a = answers[i]!;
+    if (!a.ok) errors.push(`${p.path}: ${a.reason}`);
+    else if (a.license.toLowerCase() !== p.shown.toLowerCase()) errors.push(`${p.path}: the credit shows licence "${p.shown}" but Wikimedia Commons says "${a.license}"`);
+  }
+  return errors;
+}

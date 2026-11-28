@@ -1,0 +1,9 @@
+Augiora
+Copyright 2026 Fausztin Asztrik Virag
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material in this repository keeps its own licence:
+- tests/fixtures/valencia-sightseeing/photos/: photographs from Wikimedia Commons. Each photo's JSON file names its
+  author, source page and licence (CC0, public domain, CC BY 2.5/3.0/4.0, CC BY-SA 3.0/4.0).
+- Fonts installed through npm (@fontsource/*) carry the licences of their packages.

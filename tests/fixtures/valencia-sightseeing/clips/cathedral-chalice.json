@@ -1,0 +1,32 @@
+{
+  "name": "cathedral-chalice",
+  "kind": "browser",
+  "width": 1170,
+  "height": 2616,
+  "duration": 6.13,
+  "fps": 30,
+  "mp4": "cathedral-chalice.mp4",
+  "webm": "cathedral-chalice.webm",
+  "poster": "cathedral-chalice.jpg",
+  "source": "valencia-cathedral.mjs",
+  "events": [
+    {
+      "label": "last-supper",
+      "t": 2.83,
+      "rect": [
+        144,
+        713,
+        923,
+        122
+      ]
+    }
+  ],
+  "web": {
+    "url": "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/catedral-valencia-cathedral",
+    "site": "visitvalencia.com",
+    "recorded": "2026-11-01",
+    "urlBar": 84,
+    "viewport": "390x844",
+    "mobile": true
+  }
+}

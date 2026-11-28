@@ -1,0 +1,17 @@
+{
+  "name": "micalet-view",
+  "description": "View from the top of the Micalet over the old town's rooftops and the bell tower of Sant Nicolau",
+  "width": 2000,
+  "height": 1500,
+  "webp": "micalet-view.webp",
+  "jpg": "micalet-view.jpg",
+  "title": "File:Església de sant Nicolau des del Micalet, València.JPG",
+  "credit": {
+    "author": "Joanbanjo",
+    "license": "Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Esgl%C3%A9sia_de_sant_Nicolau_des_del_Micalet,_Val%C3%A8ncia.JPG",
+    "source": "Wikimedia Commons"
+  },
+  "attributionRequired": false,
+  "retrieved": "2026-10-31"
+}

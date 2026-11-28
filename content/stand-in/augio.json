@@ -1,0 +1,9 @@
+{
+  "title": "Stand-in",
+  "language": "en",
+  "voice": {
+    "id": "Sulafat",
+    "style": "Warm, calm, clear teacher; knowledgeable, not salesy.",
+    "model": "gemini-3.8-flash-tts"
+  }
+}

@@ -1,0 +1,1235 @@
+[
+  {
+    "title": "A river turned into a park",
+    "narration": "[open]<warmly> In 1957 a flood put parts of Valencia under five metres of water. [moved]So the city moved the whole river, three kilometres south. [motor]The empty riverbed was meant to become a motorway. [green]People said no. They wanted it green. [park]Today it's a park about nine kilometres long, [links]and it links nearly everything you came to see. [route]Here's the walk. [r1]Start at the market, [r2]cross to the silk exchange, [r3]climb the cathedral tower, [r4]then step down into the riverbed at the Serranos towers. [r5]From there it's about an hour on foot, [r6]all the way to the City of Arts and Sciences. [day2]Got a second day? [pause1][sea]Add the beach and the rice fields of the Albufera.",
+    "scenes": [
+      {
+        "at": "open",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 700,
+            "text": "1957",
+            "size": 200,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 820,
+            "text": "the Great Flood: 5 metres of water",
+            "size": 52,
+            "color": "muted"
+          },
+          {
+            "type": "text",
+            "at": "moved",
+            "x": 60,
+            "y": 1100,
+            "text": "the river moved 3 km south",
+            "size": 64,
+            "color": "ink"
+          },
+          {
+            "type": "arrow",
+            "at": "moved",
+            "points": [
+              [
+                120,
+                1160
+              ],
+              [
+                120,
+                1420
+              ]
+            ],
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "moved",
+            "x": 170,
+            "y": 1320,
+            "text": "south",
+            "size": 48,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "motor",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 400,
+            "text": "The empty riverbed",
+            "size": 88,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 560,
+            "text": "the plan: a motorway",
+            "size": 64,
+            "color": "muted"
+          },
+          {
+            "type": "pill",
+            "at": "green",
+            "x": 60,
+            "y": 800,
+            "text": "we want it green",
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "green",
+            "x": 60,
+            "y": 960,
+            "text": "the citizens' slogan",
+            "size": 48,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "park",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "turia-gardens",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "links",
+                "rect": [
+                  1000,
+                  500,
+                  800,
+                  883
+                ],
+                "dur": 6
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "9 km of park",
+            "size": 96,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "links",
+            "x": 60,
+            "y": 1400,
+            "text": "it links nearly everything",
+            "size": 52,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "route",
+        "elements": [
+          {
+            "type": "box",
+            "at": "r1",
+            "x": 60,
+            "y": 120,
+            "w": 760,
+            "h": 150,
+            "title": "Mercado Central",
+            "color": "emphasis",
+            "sub": "morning market"
+          },
+          {
+            "type": "arrow",
+            "at": "r2",
+            "points": [
+              [
+                200,
+                270
+              ],
+              [
+                200,
+                400
+              ]
+            ],
+            "color": "muted"
+          },
+          {
+            "type": "box",
+            "at": "r2",
+            "x": 60,
+            "y": 400,
+            "w": 760,
+            "h": 150,
+            "title": "La Lonja",
+            "color": "ink",
+            "sub": "the silk exchange"
+          },
+          {
+            "type": "arrow",
+            "at": "r3",
+            "points": [
+              [
+                200,
+                550
+              ],
+              [
+                200,
+                680
+              ]
+            ],
+            "color": "muted"
+          },
+          {
+            "type": "box",
+            "at": "r3",
+            "x": 60,
+            "y": 680,
+            "w": 760,
+            "h": 150,
+            "title": "Cathedral + Micalet",
+            "color": "ink",
+            "sub": "207 steps up"
+          },
+          {
+            "type": "arrow",
+            "at": "r4",
+            "points": [
+              [
+                200,
+                830
+              ],
+              [
+                200,
+                960
+              ]
+            ],
+            "color": "muted"
+          },
+          {
+            "type": "box",
+            "at": "r4",
+            "x": 60,
+            "y": 960,
+            "w": 760,
+            "h": 150,
+            "title": "Torres de Serranos",
+            "color": "ink",
+            "sub": "into the old riverbed"
+          },
+          {
+            "type": "arrow",
+            "at": "r5",
+            "points": [
+              [
+                200,
+                1110
+              ],
+              [
+                200,
+                1340
+              ]
+            ],
+            "color": "emphasis"
+          },
+          {
+            "type": "box",
+            "at": "r6",
+            "x": 60,
+            "y": 1340,
+            "w": 760,
+            "h": 150,
+            "title": "City of Arts and Sciences",
+            "color": "emphasis",
+            "sub": "at sunset"
+          },
+          {
+            "type": "text",
+            "at": "r2",
+            "x": 240,
+            "y": 350,
+            "text": "across the street",
+            "size": 36,
+            "color": "muted"
+          },
+          {
+            "type": "text",
+            "at": "r5",
+            "x": 240,
+            "y": 1200,
+            "text": "about 4 km, about an hour",
+            "size": 40,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "r5",
+            "x": 240,
+            "y": 1250,
+            "text": "through the Turia Gardens",
+            "size": 36,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "day2",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 500,
+            "text": "Got a second day?",
+            "size": 88,
+            "color": "ink"
+          },
+          {
+            "type": "box",
+            "at": "sea",
+            "x": 60,
+            "y": 760,
+            "w": 960,
+            "h": 150,
+            "title": "Malvarrosa beach",
+            "color": "ink",
+            "sub": "the sea, by tram"
+          },
+          {
+            "type": "box",
+            "at": "sea",
+            "x": 60,
+            "y": 1000,
+            "w": 960,
+            "h": 150,
+            "title": "The Albufera",
+            "color": "emphasis",
+            "sub": "lagoon and rice fields"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "The old town in a morning",
+    "narration": "[open]<warmly> Start early, at the Mercado Central. [market]It's a morning market, [sun]closed on Sundays, [stalls]with more than 250 fresh food stalls under iron, tiles and stained glass. [lonja]Right across the street stands La Lonja, the silk exchange, [built]built between 1482 and 1533. [cols]Eight twisted stone columns hold up its hall, [unesco]and it has been {UNESCO|Unesco} World Heritage since 1996. [cath]Next, the cathedral, begun in 1262. [grail]<curious> It keeps a cup said to be the Holy Grail. [climb]Then climb the Micalet, its bell tower. [steps]That's 207 steps up a narrow spiral staircase. [gates]Finish at the Serranos towers, [wall]a gate of the old city wall.",
+    "scenes": [
+      {
+        "at": "open",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "mercado-central",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "open",
+                "rect": [
+                  500,
+                  150,
+                  1000,
+                  1104
+                ],
+                "dur": 3
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "Mercado Central",
+            "size": 96,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1400,
+            "text": "start early",
+            "size": 52,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "market",
+        "elements": [
+          {
+            "type": "clip",
+            "at": "s",
+            "layout": "single",
+            "h": 1000,
+            "panes": [
+              {
+                "src": "mercado-hours",
+                "from": 6,
+                "camera": [
+                  {
+                    "at": "market",
+                    "rect": "event:opening-hours",
+                    "pad": 150
+                  },
+                  {
+                    "at": "sun",
+                    "rect": "event:closing-days",
+                    "pad": 150
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "stalls",
+            "x": 60,
+            "y": 1330,
+            "text": "✓",
+            "size": 72,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "stalls",
+            "x": 140,
+            "y": 1330,
+            "text": "250+ fresh food stalls",
+            "size": 56,
+            "color": "ink"
+          }
+        ]
+      },
+      {
+        "at": "lonja",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "lonja-columns",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "cols",
+                "rect": [
+                  250,
+                  300,
+                  1300,
+                  1435
+                ],
+                "dur": 5
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "La Lonja, the silk exchange",
+            "size": 64,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "built",
+            "x": 60,
+            "y": 1400,
+            "text": "built 1482-1533",
+            "size": 52,
+            "color": "muted",
+            "until": "cols"
+          },
+          {
+            "type": "text",
+            "at": "cols",
+            "x": 60,
+            "y": 1400,
+            "text": "eight twisted stone columns",
+            "size": 52,
+            "color": "muted",
+            "until": "unesco"
+          },
+          {
+            "type": "pill",
+            "at": "unesco",
+            "x": 60,
+            "y": 1350,
+            "text": "UNESCO World Heritage, 1996",
+            "color": "emphasis"
+          }
+        ]
+      },
+      {
+        "at": "cath",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "cathedral-facade",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "cath",
+                "rect": [
+                  300,
+                  700,
+                  1500,
+                  1656
+                ],
+                "dur": 4
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "The cathedral",
+            "size": 96,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1400,
+            "text": "begun in 1262",
+            "size": 52,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "grail",
+        "elements": [
+          {
+            "type": "clip",
+            "at": "s",
+            "layout": "single",
+            "h": 1000,
+            "panes": [
+              {
+                "src": "cathedral-chalice",
+                "from": 2.4,
+                "camera": [
+                  {
+                    "at": "grail",
+                    "rect": "event:last-supper",
+                    "pad": 60
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1330,
+            "text": "the Holy Chalice",
+            "size": 80,
+            "color": "link"
+          }
+        ]
+      },
+      {
+        "at": "climb",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "micalet-view",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "steps",
+                "rect": [
+                  350,
+                  150,
+                  1200,
+                  1324
+                ],
+                "dur": 6
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "Micalet, the bell tower",
+            "size": 72,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "steps",
+            "x": 60,
+            "y": 1400,
+            "text": "207 steps, a narrow spiral staircase",
+            "size": 52,
+            "color": "emphasis"
+          }
+        ]
+      },
+      {
+        "at": "gates",
+        "elements": [
+          {
+            "type": "clip",
+            "at": "s",
+            "layout": "single",
+            "h": 1000,
+            "panes": [
+              {
+                "src": "serranos-gate",
+                "from": 3,
+                "camera": [
+                  {
+                    "at": "gates",
+                    "rect": "event:monumental-gate",
+                    "pad": 60
+                  },
+                  {
+                    "at": "wall",
+                    "rect": "event:main-entrance",
+                    "pad": 60
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1330,
+            "text": "Torres de Serranos",
+            "size": 80,
+            "color": "ink"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Down the riverbed to the future",
+    "narration": "[open]<thoughtful> From the Serranos towers, walk down into the old riverbed. [green]You're in the Turia Gardens now, [ha]about 136 hectares of paths and trees. [bike]If your feet get tired, take a Valenbisi, the public bikes. [half]You can ride the whole park in about half an hour. [gull]Look out for Gulliver Park, a playground built around a giant figure. [far]At the far end, about two kilometres of white buildings fill the riverbed. [cac]<warmly> This is the City of Arts and Sciences, [cala]by Santiago Calatrava, who was born in Valencia. [b1]A planetarium, [b2]a science museum, [b3]an opera house, [b4]and the Oceanogràfic, with 42 million litres of water. [plan]Plan at least four hours for it alone, [sunset]and come back at sunset.",
+    "scenes": [
+      {
+        "at": "open",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "serranos-towers",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "open",
+                "rect": [
+                  700,
+                  300,
+                  1000,
+                  1104
+                ],
+                "dur": 4
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "Into the riverbed",
+            "size": 96,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1400,
+            "text": "from the Serranos towers",
+            "size": 52,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "green",
+        "elements": [
+          {
+            "type": "box",
+            "at": "s",
+            "x": 60,
+            "y": 540,
+            "w": 960,
+            "h": 150,
+            "title": "Turia Gardens",
+            "color": "emphasis",
+            "sub": "about 136 hectares"
+          },
+          {
+            "type": "pill",
+            "at": "bike",
+            "x": 60,
+            "y": 880,
+            "text": "Valenbisi",
+            "color": "link"
+          },
+          {
+            "type": "text",
+            "at": "bike",
+            "x": 400,
+            "y": 925,
+            "text": "public bikes",
+            "size": 48,
+            "color": "muted"
+          },
+          {
+            "type": "text",
+            "at": "half",
+            "x": 60,
+            "y": 1060,
+            "text": "the whole park: about half an hour by bike",
+            "size": 44,
+            "color": "ink"
+          }
+        ]
+      },
+      {
+        "at": "gull",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "gulliver-park",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "gull",
+                "rect": [
+                  450,
+                  250,
+                  1100,
+                  1214
+                ],
+                "dur": 4
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "Gulliver Park",
+            "size": 96,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1400,
+            "text": "a playground around a giant figure",
+            "size": 48,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "far",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "arts-sciences",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "cac",
+                "rect": [
+                  300,
+                  150,
+                  850,
+                  938
+                ],
+                "dur": 6
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "about 2 km of white buildings",
+            "size": 60,
+            "color": "emphasis",
+            "until": "cac"
+          },
+          {
+            "type": "text",
+            "at": "cac",
+            "x": 60,
+            "y": 1300,
+            "text": "City of Arts and Sciences",
+            "size": 64,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "cala",
+            "x": 60,
+            "y": 1400,
+            "text": "Santiago Calatrava",
+            "size": 52,
+            "color": "link"
+          }
+        ]
+      },
+      {
+        "at": "b1",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 360,
+            "text": "City of Arts and Sciences",
+            "size": 64,
+            "color": "muted"
+          },
+          {
+            "type": "text",
+            "at": "b1",
+            "x": 60,
+            "y": 560,
+            "text": "✓",
+            "size": 60,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "b1",
+            "x": 140,
+            "y": 560,
+            "text": "L'Hemisfèric: planetarium",
+            "size": 48,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "b2",
+            "x": 60,
+            "y": 700,
+            "text": "✓",
+            "size": 60,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "b2",
+            "x": 140,
+            "y": 700,
+            "text": "Science Museum",
+            "size": 48,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "b3",
+            "x": 60,
+            "y": 840,
+            "text": "✓",
+            "size": 60,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "b3",
+            "x": 140,
+            "y": 840,
+            "text": "Palau de les Arts: opera",
+            "size": 48,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "b4",
+            "x": 60,
+            "y": 980,
+            "text": "✓",
+            "size": 60,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "b4",
+            "x": 140,
+            "y": 980,
+            "text": "L'Oceanogràfic: 42 million litres",
+            "size": 48,
+            "color": "ink"
+          }
+        ]
+      },
+      {
+        "at": "plan",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 760,
+            "text": "4+ hours",
+            "size": 200,
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 880,
+            "text": "for the Oceanogràfic",
+            "size": 64,
+            "color": "muted"
+          },
+          {
+            "type": "text",
+            "at": "sunset",
+            "x": 60,
+            "y": 1120,
+            "text": "then come back at sunset",
+            "size": 64,
+            "color": "ink"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Sea, rice and fire",
+    "narration": "[open]<warmly> Day two. [tram]Take tram 4 or 6 to Malvarrosa. [sand]With its neighbouring beaches, that's more than three kilometres of golden sand, [marina]and walk the seafront to La Marina. [bus]In the afternoon, bus 24 runs to El Palmar, [lake]a village in the rice fields of the Albufera. [paella]Visit Valencia calls it the birthplace of paella. [pan]The word just means frying pan. [rec]The traditional one has rabbit, chicken, duck and snails. [horch]To drink, try horchata, made from tiger nuts, with fartons. [agua]<lightly amused> And agua de Valencia is not water: it's cava, orange juice, vodka and gin. [fallas]<thoughtful> One more thing. [march]Come between 15 and 19 March, [crema]and on the last night the huge monuments burn. That's Las Fallas.",
+    "scenes": [
+      {
+        "at": "open",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 250,
+            "text": "Day two",
+            "size": 120,
+            "color": "ink"
+          },
+          {
+            "type": "box",
+            "at": "tram",
+            "x": 60,
+            "y": 400,
+            "w": 960,
+            "h": 150,
+            "title": "Tram 4 or 6",
+            "color": "ink",
+            "sub": "to the city beaches"
+          },
+          {
+            "type": "arrow",
+            "at": "sand",
+            "points": [
+              [
+                200,
+                550
+              ],
+              [
+                200,
+                680
+              ]
+            ],
+            "color": "muted"
+          },
+          {
+            "type": "box",
+            "at": "sand",
+            "x": 60,
+            "y": 680,
+            "w": 960,
+            "h": 150,
+            "title": "Malvarrosa beach",
+            "color": "emphasis",
+            "sub": "with its neighbours: 3+ km of sand"
+          },
+          {
+            "type": "arrow",
+            "at": "marina",
+            "points": [
+              [
+                200,
+                830
+              ],
+              [
+                200,
+                960
+              ]
+            ],
+            "color": "muted"
+          },
+          {
+            "type": "box",
+            "at": "marina",
+            "x": 60,
+            "y": 960,
+            "w": 960,
+            "h": 150,
+            "title": "La Marina",
+            "color": "ink",
+            "sub": "the port, along the seafront"
+          }
+        ]
+      },
+      {
+        "at": "bus",
+        "elements": [
+          {
+            "type": "box",
+            "at": "s",
+            "x": 60,
+            "y": 300,
+            "w": 960,
+            "h": 150,
+            "title": "Bus 24",
+            "color": "ink",
+            "sub": "under an hour to the lagoon"
+          },
+          {
+            "type": "arrow",
+            "at": "lake",
+            "points": [
+              [
+                200,
+                450
+              ],
+              [
+                200,
+                600
+              ]
+            ],
+            "color": "muted"
+          },
+          {
+            "type": "box",
+            "at": "lake",
+            "x": 60,
+            "y": 600,
+            "w": 960,
+            "h": 150,
+            "title": "El Palmar",
+            "color": "emphasis",
+            "sub": "in the Albufera rice fields"
+          }
+        ]
+      },
+      {
+        "at": "paella",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "paella",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "rec",
+                "rect": [
+                  500,
+                  250,
+                  1100,
+                  1214
+                ],
+                "dur": 5
+              }
+            ]
+          },
+          {
+            "type": "pill",
+            "at": "s",
+            "x": 60,
+            "y": 1240,
+            "text": "birthplace of paella",
+            "color": "emphasis"
+          },
+          {
+            "type": "text",
+            "at": "pan",
+            "x": 60,
+            "y": 1400,
+            "text": "paella = frying pan",
+            "size": 56,
+            "color": "ink",
+            "until": "rec"
+          },
+          {
+            "type": "text",
+            "at": "rec",
+            "x": 60,
+            "y": 1400,
+            "text": "rabbit, chicken, duck, snails",
+            "size": 52,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "horch",
+        "elements": [
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 400,
+            "text": "To drink",
+            "size": 120,
+            "color": "ink"
+          },
+          {
+            "type": "box",
+            "at": "s",
+            "x": 60,
+            "y": 600,
+            "w": 960,
+            "h": 150,
+            "title": "Horchata",
+            "color": "emphasis",
+            "sub": "tiger nuts, with fartons"
+          },
+          {
+            "type": "box",
+            "at": "agua",
+            "x": 60,
+            "y": 960,
+            "w": 960,
+            "h": 150,
+            "title": "Agua de Valencia",
+            "color": "ink",
+            "sub": "cava, orange juice, vodka, gin"
+          },
+          {
+            "type": "text",
+            "at": "agua",
+            "x": 60,
+            "y": 1240,
+            "text": "not water",
+            "size": 64,
+            "color": "muted"
+          }
+        ]
+      },
+      {
+        "at": "fallas",
+        "elements": [
+          {
+            "type": "photo",
+            "at": "s",
+            "src": "falla-monument",
+            "x": 60,
+            "y": 60,
+            "w": 960,
+            "h": 1060,
+            "camera": [
+              {
+                "at": "crema",
+                "rect": [
+                  250,
+                  0,
+                  1087,
+                  1200
+                ],
+                "dur": 5
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "at": "s",
+            "x": 60,
+            "y": 1300,
+            "text": "Las Fallas",
+            "size": 96,
+            "color": "ink"
+          },
+          {
+            "type": "text",
+            "at": "march",
+            "x": 60,
+            "y": 1400,
+            "text": "15-19 March",
+            "size": 64,
+            "color": "emphasis",
+            "until": "crema"
+          },
+          {
+            "type": "text",
+            "at": "crema",
+            "x": 60,
+            "y": 1400,
+            "text": "the last night: the monuments burn",
+            "size": 52,
+            "color": "muted"
+          }
+        ]
+      }
+    ]
+  }
+]

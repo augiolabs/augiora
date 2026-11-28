@@ -1,0 +1,82 @@
+{
+  "name": "agu",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  // The top level is the LOCAL configuration: no routes, no account ids, placeholder database id. `npm run dev` runs it
+  // with wrangler's local mode. The two cloud environments below (`--env dev`, `--env prod`) must repeat every binding,
+  // because wrangler does not inherit bindings or vars into an environment. See docs/deploying.md.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // The Worker answers the API and the media; every other path is a static file (the player) served by the assets binding.
+    "run_worker_first": ["/api/*", "/m/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "agu", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "agu-audio" }],
+  // Whisper: speech-to-text for questions, and word timings for the Gemini voice. Local dev runs `wrangler dev --local` (remote bindings off; this account has no workers.dev subdomain), so env.AI is absent there: STT is fake, or local mlx-whisper via LOCAL_STT_URL (`npm run dev:worker:real`).
+  "ai": { "binding": "AI" },
+  "workflows": [{ "name": "agu-ask", "binding": "WORKFLOW", "class_name": "AskWorkflow" }],
+  // Local limits. Fake dev reads worker/local.env (--env-file); `npm run dev:worker:real` reads the real keys from .dev.vars.
+  "vars": { "GLOBAL_DAILY_LIMIT": "3", "VISITOR_DAILY_LIMIT": "2" },
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+
+  "env": {
+    // Cloud test environment: real providers, Cloudflare's always-pass Turnstile test keys (public values), generous limits.
+    // Secrets (never in this file): OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET.
+    // No AGU_SLUG: this deployment hosts many augios (creators publish them), so the single-augio routes answer 404.
+    "dev": {
+      "name": "agu-dev",
+      "observability": { "enabled": true },
+      "workers_dev": false,
+      "routes": [{ "pattern": "agu-dev.fuszti.com", "custom_domain": true }],
+      // "/" goes to the Worker too (it can redirect to the home augio); /<handle>/<slug> falls back to the player's index.html.
+      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/"], "not_found_handling": "single-page-application" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "agu-dev", "database_id": "3152cb2e-bfc3-40b9-b60f-4ceb72c434a0", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "agu-audio-dev" }],
+      "ai": { "binding": "AI" },
+      "workflows": [{ "name": "agu-ask-dev", "binding": "WORKFLOW", "class_name": "AskWorkflow" }],
+      "vars": {
+        "ROOT_REDIRECT": "/fuszti/claude-code-setup",
+        "GLOBAL_DAILY_LIMIT": "50",
+        "VISITOR_DAILY_LIMIT": "20",
+        "SESSION_DAILY_LIMIT": "20",
+        "AUGIO_DAILY_LIMIT": "50",
+        "CREATOR_DAILY_LIMIT": "100",
+        "AGU_MAX_RUN_USD": "0.05",
+        "TURNSTILE_SITEKEY": "1x00000000000000000000BB",
+        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
+      },
+      "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }]
+    },
+    // Production: real Turnstile widget (site key below, secret via `wrangler secret put TURNSTILE_SECRET`), launch limits.
+    // Secrets: OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET.
+    "prod": {
+      "name": "agu",
+      "workers_dev": false,
+      "routes": [{ "pattern": "agu.fuszti.com", "custom_domain": true }],
+      // "/" goes to the Worker too (it can redirect to the home augio); /<handle>/<slug> falls back to the player's index.html.
+      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/"], "not_found_handling": "single-page-application" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "agu", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "agu-audio" }],
+      "ai": { "binding": "AI" },
+      "workflows": [{ "name": "agu-ask", "binding": "WORKFLOW", "class_name": "AskWorkflow" }],
+      "vars": {
+        "ROOT_REDIRECT": "/fuszti/claude-code-setup",
+        "GLOBAL_DAILY_LIMIT": "3",
+        "VISITOR_DAILY_LIMIT": "2",
+        "SESSION_DAILY_LIMIT": "2",
+        "AUGIO_DAILY_LIMIT": "3",
+        "CREATOR_DAILY_LIMIT": "3",
+        "AGU_MAX_RUN_USD": "0.05",
+        "TURNSTILE_SITEKEY": ""
+      },
+      "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }]
+    }
+  }
+}

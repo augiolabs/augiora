@@ -1,0 +1,42 @@
+{
+  "name": "serranos-gate",
+  "kind": "browser",
+  "width": 1170,
+  "height": 2616,
+  "duration": 7.87,
+  "fps": 30,
+  "mp4": "serranos-gate.mp4",
+  "webm": "serranos-gate.webm",
+  "poster": "serranos-gate.jpg",
+  "source": "valencia-serranos.mjs",
+  "events": [
+    {
+      "label": "monumental-gate",
+      "t": 2.45,
+      "rect": [
+        48,
+        713,
+        923,
+        122
+      ]
+    },
+    {
+      "label": "main-entrance",
+      "t": 5.1,
+      "rect": [
+        48,
+        1073,
+        1041,
+        122
+      ]
+    }
+  ],
+  "web": {
+    "url": "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/serranos-towers",
+    "site": "visitvalencia.com",
+    "recorded": "2026-11-01",
+    "urlBar": 84,
+    "viewport": "390x844",
+    "mobile": true
+  }
+}

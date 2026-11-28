@@ -1,0 +1,17 @@
+{
+  "name": "falla-monument",
+  "description": "A Fallas monument: giant painted figures of the 2010 falla in the town hall square",
+  "width": 1600,
+  "height": 1200,
+  "webp": "falla-monument.webp",
+  "jpg": "falla-monument.jpg",
+  "title": "File:Falla Ayuntamiento 2010.jpg",
+  "credit": {
+    "author": "Davizosky",
+    "license": "Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Falla_Ayuntamiento_2010.jpg",
+    "source": "Wikimedia Commons"
+  },
+  "attributionRequired": false,
+  "retrieved": "2026-10-31"
+}

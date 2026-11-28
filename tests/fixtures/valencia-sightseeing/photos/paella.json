@@ -1,0 +1,18 @@
+{
+  "name": "paella",
+  "description": "Paella valenciana in its wide flat pan: rice with duck, meat and green beans, lemon wedges at the rim",
+  "width": 2000,
+  "height": 1500,
+  "webp": "paella.webp",
+  "jpg": "paella.jpg",
+  "title": "File:Paella valenciana con pato.jpg",
+  "credit": {
+    "author": "Juan Emilio Prades Bel",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Paella_valenciana_con_pato.jpg",
+    "source": "Wikimedia Commons"
+  },
+  "attributionRequired": true,
+  "retrieved": "2026-10-31"
+}

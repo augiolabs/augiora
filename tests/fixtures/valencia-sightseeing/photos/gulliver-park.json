@@ -1,0 +1,18 @@
+{
+  "name": "gulliver-park",
+  "description": "Gulliver Park in the Turia Gardens: a playground built around a giant lying figure",
+  "width": 2000,
+  "height": 1500,
+  "webp": "gulliver-park.webp",
+  "jpg": "gulliver-park.jpg",
+  "title": "File:Gulliver Park in the Garden of Turia in Valencia Spain.jpg",
+  "credit": {
+    "author": "MCAE Consulting",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gulliver_Park_in_the_Garden_of_Turia_in_Valencia_Spain.jpg",
+    "source": "Wikimedia Commons"
+  },
+  "attributionRequired": false,
+  "retrieved": "2026-10-31"
+}

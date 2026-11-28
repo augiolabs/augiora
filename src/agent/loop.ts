@@ -1,0 +1,83 @@
+import type { AuthoredPart } from "../scene/types";
+import { SYSTEM_PROMPT, FIXED_REFUSAL } from "./prompt";
+import { MAX_CALLS_PER_TURN, MAX_MODEL_CALLS, TOOLS, applyEffect, auditInput, executeTool, type ToolState } from "./tools";
+import type { AgentDeps, AgentEvent, AgentInput, AgentResult, Message, RunUsage } from "./types";
+
+export { SYSTEM_PROMPT } from "./prompt";
+export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS } from "./tools";
+
+/** Wraps untrusted text in a delimiter it cannot close: angle brackets are JSON-escaped. */
+export function dataBlock(label: string, value: unknown): string {
+  const json = (JSON.stringify(value) ?? "null").replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+  return `<<<DATA ${label}>>>\n${json}\n<<<END DATA>>>`;
+}
+
+const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
+
+export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentResult> {
+  const step = deps.stepRunner ?? runDirect;
+  const state: ToolState = {
+    curated: Object.fromEntries(input.curated.map((d) => [d.id, d.text])),
+    photos: input.photos ?? {},
+    reviewed: false,
+    searchUsed: false,
+    searched: false,
+    searchUrls: [],
+    scripts: 0,
+  };
+  const usage: RunUsage = { calls: 0, promptTokens: 0, completionTokens: 0, cost: 0 };
+  const events: AgentEvent[] = [];
+  const done = (r: { kind: "part"; part: AuthoredPart } | { kind: "refusal"; message: string }): AgentResult => {
+    const u = { ...usage };
+    if (u.cost === undefined) delete u.cost;
+    return { ...r, usage: u, events };
+  };
+
+  const messages: Message[] = [
+    { role: "system", content: SYSTEM_PROMPT },
+    {
+      role: "user",
+      content: dataBlock("question", {
+        question: input.question,
+        curated_ids: input.curated.map((d) => d.id),
+        ...(input.photos && Object.keys(input.photos).length
+          ? { photos: Object.entries(input.photos).map(([name, p]) => ({ name, description: p.description, width: p.width, height: p.height })) }
+          : {}),
+      }),
+    },
+  ];
+
+  for (let n = 1; n <= MAX_MODEL_CALLS; n++) {
+    const res = await step(`model-${n}`, () => deps.model.chat(messages, TOOLS));
+    usage.calls++;
+    usage.promptTokens += res.usage.promptTokens;
+    usage.completionTokens += res.usage.completionTokens;
+    usage.cost = usage.cost !== undefined && res.usage.cost !== undefined ? usage.cost + res.usage.cost : undefined;
+    if (deps.maxCostUsd !== undefined && (usage.cost === undefined || usage.cost > deps.maxCostUsd)) {
+      return done({ kind: "refusal", message: FIXED_REFUSAL });
+    }
+
+    const calls = res.toolCalls ?? [];
+    messages.push({ role: "assistant", content: res.text ?? null, ...(calls.length ? { toolCalls: calls } : {}) });
+    if (calls.length === 0) {
+      messages.push({ role: "user", content: "Use the tools. Submit a draft, review it and call finish, or call refuse." });
+      continue;
+    }
+    for (const [i, c] of calls.entries()) {
+      events.push({ tool: c.name, input: auditInput(c) });
+      const label = TOOLS.some((t) => t.name === c.name) ? c.name : "unknown_tool";
+      if (i >= MAX_CALLS_PER_TURN) {
+        const error = `at most ${MAX_CALLS_PER_TURN} tool calls per turn; this one was not run`;
+        messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, { error }) });
+        continue;
+      }
+      const out = await step(`tool-${n}-${i}`, () => executeTool(c, state, deps.search, n));
+      applyEffect(state, out.effect);
+      if (out.effect?.kind === "reviewed") state.reviewedAt = n;
+      messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, out.output) });
+      if (out.effect?.kind === "done" && state.draft) return done({ kind: "part", part: state.draft });
+      if (out.effect?.kind === "refuse") return done({ kind: "refusal", message: out.effect.message });
+    }
+  }
+  return done({ kind: "refusal", message: FIXED_REFUSAL });
+}

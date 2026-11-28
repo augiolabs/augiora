@@ -1,0 +1,193 @@
+{
+ "language": "hu",
+ "source": "Workers AI @cf/openai/whisper-large-v3-turbo on a gemini-3.8-flash-tts clip (voice Sulafat), recorded 2026-11-19",
+ "durationSec": 15.84,
+ "text": "A chunking azt csinálja a RAG-ben, hogy a dokumentumot kisebb chunkokra vágja, mielőtt az embedding modell feldolgozza. Ha a chunk túl nagy, a retrieval pontatlan lesz; ha túl kicsi, elvész a kontextus. Ezért érdemes overlapet is használni.",
+ "asr": [
+  {
+   "word": "A",
+   "start": 0,
+   "end": 0.36
+  },
+  {
+   "word": "chunking",
+   "start": 0.36,
+   "end": 0.86
+  },
+  {
+   "word": "azt",
+   "start": 0.86,
+   "end": 1.12
+  },
+  {
+   "word": "csinálja",
+   "start": 1.12,
+   "end": 1.56
+  },
+  {
+   "word": "a",
+   "start": 1.56,
+   "end": 1.7
+  },
+  {
+   "word": "rákban,",
+   "start": 1.7,
+   "end": 2.14
+  },
+  {
+   "word": "hogy",
+   "start": 2.32,
+   "end": 2.6
+  },
+  {
+   "word": "a",
+   "start": 2.6,
+   "end": 2.7
+  },
+  {
+   "word": "dokumentumot",
+   "start": 2.7,
+   "end": 3.42
+  },
+  {
+   "word": "kisebb",
+   "start": 3.42,
+   "end": 3.9
+  },
+  {
+   "word": "chunkokra",
+   "start": 3.9,
+   "end": 4.48
+  },
+  {
+   "word": "vágja,",
+   "start": 4.48,
+   "end": 4.84
+  },
+  {
+   "word": "mielőtt",
+   "start": 4.84,
+   "end": 5.3
+  },
+  {
+   "word": "az",
+   "start": 5.3,
+   "end": 5.46
+  },
+  {
+   "word": "embedding",
+   "start": 5.46,
+   "end": 5.94
+  },
+  {
+   "word": "modell",
+   "start": 5.94,
+   "end": 6.28
+  },
+  {
+   "word": "feldolgozza.",
+   "start": 6.28,
+   "end": 6.98
+  },
+  {
+   "word": "Ha",
+   "start": 7.48,
+   "end": 7.78
+  },
+  {
+   "word": "a",
+   "start": 7.78,
+   "end": 7.94
+  },
+  {
+   "word": "chunk",
+   "start": 7.94,
+   "end": 8.12
+  },
+  {
+   "word": "túl",
+   "start": 8.12,
+   "end": 8.48
+  },
+  {
+   "word": "nagy,",
+   "start": 8.48,
+   "end": 8.8
+  },
+  {
+   "word": "a",
+   "start": 8.9,
+   "end": 9.08
+  },
+  {
+   "word": "retrieval",
+   "start": 9.08,
+   "end": 9.52
+  },
+  {
+   "word": "pontatlan",
+   "start": 9.52,
+   "end": 10.14
+  },
+  {
+   "word": "lesz,",
+   "start": 10.14,
+   "end": 10.44
+  },
+  {
+   "word": "ha",
+   "start": 10.56,
+   "end": 10.78
+  },
+  {
+   "word": "túl",
+   "start": 10.78,
+   "end": 11.14
+  },
+  {
+   "word": "kicsi,",
+   "start": 11.14,
+   "end": 11.5
+  },
+  {
+   "word": "elvész",
+   "start": 11.76,
+   "end": 12.06
+  },
+  {
+   "word": "a",
+   "start": 12.06,
+   "end": 12.22
+  },
+  {
+   "word": "kontextus.",
+   "start": 12.22,
+   "end": 12.82
+  },
+  {
+   "word": "Ezért",
+   "start": 13.06,
+   "end": 13.7
+  },
+  {
+   "word": "érdemes",
+   "start": 13.7,
+   "end": 14.14
+  },
+  {
+   "word": "overlapet",
+   "start": 14.14,
+   "end": 14.82
+  },
+  {
+   "word": "is",
+   "start": 14.82,
+   "end": 14.94
+  },
+  {
+   "word": "használni.",
+   "start": 14.94,
+   "end": 15.46
+  }
+ ]
+}
