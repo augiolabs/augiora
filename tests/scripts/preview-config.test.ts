@@ -49,6 +49,16 @@ describe("previewConfig", () => {
     expect(own.r2_buckets[0]).toEqual({ binding: "AUDIO", bucket_name: "agu-audio-pr-7" });
   });
 
+  it("fake mode: no keys needed, no Workers AI, no redirect to an augio its empty D1 lacks", () => {
+    const fake = previewConfig(base, { pr: 9, bundle: "b", assets: "a", fake: true, db: { name: "agu-pr-9", id: "x" }, bucket: "agu-audio-pr-9" });
+    expect(fake.vars.USE_FAKES).toBe("true");
+    expect(fake.vars.ROOT_REDIRECT).toBeUndefined();
+    expect(fake.ai).toBeUndefined();
+    expect(fake.d1_databases[0].database_name).toBe("agu-pr-9");
+    expect(cfg.ai).toEqual(base.env.preview.ai);
+    expect(cfg.vars.USE_FAKES).toBeUndefined();
+  });
+
   it("refuses a PR number that is not a positive whole number", () => {
     for (const pr of [0, -1, 1.5, Number.NaN]) expect(() => previewConfig(base, { pr, bundle: "b", assets: "a" })).toThrow(/--pr/);
   });

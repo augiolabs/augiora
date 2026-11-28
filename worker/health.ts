@@ -1,15 +1,7 @@
 import type { Env } from "./env";
+import { sameSecret } from "./secret";
 
 type Check = { ok: boolean; status?: number; error?: string };
-
-/** Constant-time string comparison, so the token cannot be guessed byte by byte from response times. */
-function sameSecret(a: string, b: string): boolean {
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return diff === 0;
-}
 
 async function ping(key: string | undefined, fetchFn: typeof fetch, url: string, headers: (k: string) => Record<string, string>): Promise<Check> {
   if (!key) return { ok: false, error: "no key" };

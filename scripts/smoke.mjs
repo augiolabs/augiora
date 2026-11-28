@@ -4,7 +4,7 @@
 // - --augio: the augio API reads that augio, and its first audio file serves a byte range;
 // - --sitekey: /api/config carries a real Turnstile site key (prod);
 // - --health: GET /api/health with $HEALTH_TOKEN, the free provider key pings;
-// - --ask (needs --augio and Turnstile test keys): asks one real typed question and waits for its outcome (spends money);
+// - --ask (needs --augio, and $QA_TOKEN on a trusted preview): asks one real question and waits for its outcome (spends money);
 // - --summary: appends a Markdown table of the results to that file (the PR comment).
 // Exits 1 on the first failure.
 const [base, ...rest] = process.argv.slice(2);
@@ -100,8 +100,9 @@ try {
   if (wantAsk) {
     expect(augio, "--ask needs --augio");
     const ask = async () => {
-      // Cloudflare's always-pass Turnstile test secret accepts this dummy token; prod rejects it, so --ask is preview-only.
-      const turnstile = { "x-turnstile-token": "XXXX.DUMMY.TOKEN.XXXX" };
+      // A trusted preview takes the QA pass ($QA_TOKEN, x-agu-qa) instead of Turnstile; without it, only a preview on
+      // Turnstile's always-pass test secret (fake mode) accepts the dummy token. Prod has neither, so --ask is preview-only.
+      const turnstile = process.env.QA_TOKEN ? { "x-agu-qa": process.env.QA_TOKEN } : { "x-turnstile-token": "XXXX.DUMMY.TOKEN.XXXX" };
       const s = await fetch(url(`/api/a/${augio}/session`), { method: "POST", headers: turnstile });
       expect(s.status === 200, `session: status ${s.status}`);
       const { token } = await s.json();

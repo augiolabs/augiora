@@ -1,4 +1,4 @@
-// `node scripts/preview-config.mjs --pr <N> --bundle <dir> --assets <dir> [--db <name>:<id>] [--bucket <name>] [--migrations <dir>] --out <file>`
+// `node scripts/preview-config.mjs --pr <N> --bundle <dir> --assets <dir> [--fake] [--db <name>:<id>] [--bucket <name>] [--migrations <dir>] --out <file>`
 //
 // Writes the wrangler config that deploys one PR preview (ledger q4, q5, q42, q44). It runs in the deploy job, which
 // holds the Cloudflare token, so it comes from main and reads main's wrangler.jsonc: the PR decides the code that runs
@@ -34,7 +34,9 @@ export function parseJsonc(text) {
 
 /**
  * The preview config: env.preview of `base` with the PR's names, its custom domain pr-<N>.augiora.com, the prebuilt
- * bundle (no_bundle, the wasm and markdown modules found next to index.js) and, for a migration PR, its own D1 and bucket.
+ * bundle (no_bundle, the wasm and markdown modules found next to index.js) and, when given, its own D1 and bucket.
+ * `fake` (a labelled PR of someone else, run without keys): USE_FAKES, no Workers AI binding and no "/" redirect, so the
+ * preview serves the bundled stand-in with the fake model and voice and costs nothing.
  */
 export function previewConfig(base, o) {
   if (!Number.isInteger(o.pr) || o.pr < 1) throw new Error("--pr must be a positive whole number");
@@ -66,10 +68,15 @@ export function previewConfig(base, o) {
       },
     ],
     r2_buckets: [{ ...r2, ...(o.bucket ? { bucket_name: o.bucket } : {}) }],
-    ai: env.ai,
+    ...(o.fake ? {} : { ai: env.ai }),
     workflows: env.workflows.map((w) => ({ ...w, name: `agu-ask-pr-${o.pr}` })),
-    vars: env.vars,
+    vars: o.fake ? fakeVars(env.vars) : env.vars,
   };
+}
+
+function fakeVars(vars) {
+  const { ROOT_REDIRECT: _, ...rest } = vars;
+  return { ...rest, USE_FAKES: "true" };
 }
 
 function main(argv) {
@@ -86,9 +93,10 @@ function main(argv) {
     db: db ? { name: dbName, id: dbId } : undefined,
     bucket: arg("--bucket"),
     migrations: arg("--migrations"),
+    fake: argv.includes("--fake"),
   });
   writeFileSync(arg("--out"), JSON.stringify(config, null, 2));
-  console.log(`wrote the config of ${config.name} on ${config.routes[0].pattern} (D1 ${config.d1_databases[0].database_name}, R2 ${config.r2_buckets[0].bucket_name})`);
+  console.log(`wrote the config of ${config.name} on ${config.routes[0].pattern} (${config.vars.USE_FAKES ? "fake mode, " : ""}D1 ${config.d1_databases[0].database_name}, R2 ${config.r2_buckets[0].bucket_name})`);
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file://").href) main(process.argv.slice(2));

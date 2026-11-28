@@ -11,9 +11,9 @@ deploys from a laptop. Wrangler does not inherit bindings or vars into an enviro
 | D1 | simulated | `agu-preview` (shared), or `agu-pr-<N>` when the PR adds a migration | `agu` |
 | R2 | simulated | `agu-audio-preview` (shared), or `agu-audio-pr-<N>` | `agu-audio` |
 | Workflow | simulated | `agu-ask-pr-<N>` | `agu-ask` |
-| Turnstile | dummy token | Cloudflare's always-pass test keys | the real widget `augiora-prod` |
+| Turnstile | dummy token | the real widget `augiora-preview` (QA pass for trusted previews) | the real widget `augiora-prod` |
 | Daily limits: all visitors / per visitor / per reading session / per augio / per creator | 3/2 (local vars), 10/30/100 defaults | 50/20/20/50/100 (counters shared in the preview D1) | 3/2/2/3/3 |
-| Deployed by | you | `.github/workflows/preview.yml` on each PR push | `.github/workflows/main.yml` on each merge to `main` |
+| Deployed by | you | `preview-build.yml` + `preview-deploy.yml` (see below) | `.github/workflows/main.yml` on each merge to `main` |
 
 All D1 databases and buckets live in Western Europe (`weur`), because questions are personal data.
 The decisions behind this layout are in the prod/preview ledger (q1-q51). PRs cite those ids.
@@ -37,38 +37,60 @@ Fork PRs get CI without secrets and no preview. No workflow uses `pull_request_t
 
 ## PR previews
 
-`.github/workflows/preview.yml` gives every same-repo PR its own Worker, `agu-pr-<N>`, with the Workflow
-`agu-ask-pr-<N>`, on `https://pr-<N>.augiora.com`. It runs on open, on every push and when the `try-question` label
-is added. It works in three jobs:
+Every preview is a Worker `agu-pr-<N>` with the Workflow `agu-ask-pr-<N>`, served at `https://pr-<N>.augiora.com`.
+Three workflows run it:
 
-1. **`build the PR (no secrets)`** runs the PR's code: `npm ci`, `npm run build:cloud`, and
-   `wrangler deploy --dry-run --outdir`. It uploads the bundled Worker, the player's static files and `migrations/` as
-   an artifact.
-2. **`preview`** runs in the GitHub environment `preview`, which holds the Cloudflare token. It runs only `main`'s
-   code: `main`'s lockfile, `main`'s `wrangler.jsonc` and `scripts/preview-config.mjs`. It deploys the PR's prebuilt
-   bundle with `env.preview`'s bindings, so a PR cannot point a preview at prod data. It then:
-   - waits for the DNS record;
-   - runs the smoke with `--health` (and `--ask` when the PR has the `try-question` label);
-   - comments the URL and the results on the PR, updating one comment per PR.
-3. **`delete the preview`** runs when the PR closes or merges. It deletes the Worker and the Workflow, plus a
-   migration PR's own D1 and bucket.
+| Workflow | Runs as | Holds secrets | Does |
+|---|---|---|---|
+| `preview-build.yml` | the PR branch defines it (`pull_request`) | **no** | builds the PR and bundles the Worker (`wrangler deploy --dry-run --outdir`); uploads the bundle, the player files and `migrations/` as an artifact |
+| `preview-deploy.yml` | **`main`** defines it (`workflow_run`) | yes (environment `preview`) | decides the tier, deploys the prebuilt bundle with `main`'s `wrangler.jsonc` and scripts, smokes it, sets the `preview` commit status, comments on the PR; deletes the preview when the PR closes |
+| `preview-janitor.yml` | `main` (daily schedule) | yes | deletes previews of closed PRs and of PRs without a push for 14 days |
 
-**Why the split:** a Cloudflare token cannot be limited to some Workers or databases, so the preview token could also
-change prod. The PR's code and dependencies therefore never run in a job that holds the token.
+### Why the deploy lives in `main`
 
-**The limit of the split:** GitHub runs a `pull_request` workflow as the PR branch defines it. Someone who can push a
-branch can also edit `preview.yml`, so only people trusted with prod get write access. Outside contributors open PRs
-from forks, and forks get no preview. Before giving previews to people you don't trust with prod, move previews to a
-separate Cloudflare account.
+A Cloudflare token cannot be limited to some Workers or databases, so the preview deploy token could also change
+prod. The `preview` environment therefore accepts **only `main`**. A `pull_request` workflow runs as the PR branch
+defines it, and anyone who can push a branch could edit it, so none of those workflows get the token. A
+`workflow_run` workflow always runs as `main` defines it. The deploy treats the PR's artifact as data: nothing in it
+runs in the job. The PR number and commit come from GitHub's event, not from the artifact. The bindings, names and
+domain come from `main`'s `env.preview`, never from the PR.
 
-**Data:**
-- Previews share the D1 `agu-preview` and the bucket `agu-audio-preview`, including the daily counters.
-- A PR that adds a file under `migrations/` gets its own D1, `agu-pr-<N>`. It is seeded once from an export of
-  `agu-preview`, and then the PR's new migrations are applied.
-- Such a PR also gets its own bucket, `agu-audio-pr-<N>`, which starts empty. It is not copied from the preview
-  bucket, because there is no R2 S3 key for the copy. So a migration PR's smoke skips the augio checks.
-- Changes to `wrangler.jsonc` in a PR (new vars or bindings) reach previews only after they merge, because previews
-  use `main`'s config.
+### Tiers
+
+| | Trusted: authors listed in the repo variable `PREVIEW_TRUSTED` (now `fuszti`; your coding agents push as you), with a branch in this repo | Everyone else (forks, other collaborators) |
+|---|---|---|
+| When | automatically, on every push | only with the label `preview` or `preview-real` (added by a maintainer), **and** after you approve each commit in the `preview-untrusted` environment ("Review deployments" in the Actions run) |
+| Mode | real providers (preview keys) | `preview`: **fake mode**: `USE_FAKES`, no keys, no Workers AI, the bundled stand-in; costs nothing. `preview-real`: the preview keys. |
+| Data | shared `agu-preview` and `agu-audio-preview`. A PR that adds a migration gets its own D1 and bucket. | always its own `agu-pr-<N>` D1 and `agu-audio-pr-<N>` bucket |
+| Secrets in the Worker | provider keys, `RATE_SECRET`, `SESSION_SECRET`, `TURNSTILE_SECRET`, `HEALTH_TOKEN`, `QA_TOKEN` | `preview-real`: provider keys, `RATE_SECRET`, `SESSION_SECRET`, `TURNSTILE_SECRET`. `preview`: none. |
+| Smoke | `--health`, `--augio`, and `--ask` with the `try-question` label | `--augio` with `preview-real`, else the basic checks |
+
+**The approval matters.** A preview's Worker can read every secret it is given, and someone else's code could send
+them out. Approve a commit only after reading its diff, and add `preview-real` only when you would trust that code
+with the preview keys. The preview keys are capped (OpenRouter $5 in total); rotate them if in doubt.
+
+**Own stores** (`scripts/preview-stores.sh`) start with `main`'s migrations, then the PR's new ones.
+- "Seeded" means the `creators`, `augios` and `augio_versions` rows of `agu-preview`, plus every file of each live
+  version, copied object by object. It takes about a minute.
+- `api_tokens`, `questions` and the counters are never copied: they hold personal data and token hashes.
+
+**Turnstile:** every preview has the real widget `augiora-preview`, so a bot that finds a preview URL cannot spend the
+keys. Fake previews validate against Turnstile's always-pass test secret, because they hold no secrets.
+
+**Changes to `wrangler.jsonc`** in a PR (new vars or bindings) reach previews only after they merge.
+
+### QA with a coding agent (no captcha)
+
+Trusted previews accept the header `x-agu-qa: <QA_TOKEN>` instead of a Turnstile token. With it, `/api/config` hands
+out no site key, so the player shows no widget. The token is in `.env.qa` (git-ignored, mode 600) and in the `preview`
+environment. Prod and other people's previews never get it. Use it from Playwright:
+
+```ts
+const ctx = await browser.newContext({ extraHTTPHeaders: { "x-agu-qa": process.env.QA_TOKEN! } });
+```
+
+To rotate it, write a new value to `.env.qa` and run `gh secret set QA_TOKEN --env preview`. The next push to a
+trusted PR picks it up.
 
 ### Migrations: expand, then contract
 
@@ -88,11 +110,12 @@ to Wrangler.
 | `GEMINI_API_KEY` | yes | yes | Both keys come from the same Google project ("Augio"), because stored custom voice ids belong to a project. Prepaid credit plus the AI Studio spend cap are the hard ceiling. |
 | `TAVILY_API_KEY` | `augiora-preview` | `augiora-prod` | Without it, the agent's one web search finds nothing. |
 | `HEALTH_TOKEN` | fixed | fixed | Random. It guards `GET /api/health`, which the smoke calls. |
+| `QA_TOKEN` | fixed (trusted previews only) | never | Random. It is the `x-agu-qa` header that skips Turnstile for coding-agent QA (see above). Your copy is in `.env.qa`. |
 | `RATE_SECRET` | fixed | fixed | Random, `openssl rand -hex 32`. It keys the visitor HMAC behind the daily limits. |
 | `SESSION_SECRET` | fixed | fixed | Random. It signs reading-session tokens. |
-| `TURNSTILE_SECRET` | no (public test secret as a var) | yes | The secret of the widget `augiora-prod`. |
+| `TURNSTILE_SECRET` | `augiora-preview` widget | `augiora-prod` widget | Not given to fake-mode previews. |
 
-Environment variables: `CLOUDFLARE_ACCOUNT_ID` in both environments. `TURNSTILE_SITEKEY` is in `production`, and also in `env.prod.vars`.
+GitHub variables: `CLOUDFLARE_ACCOUNT_ID` in both environments, `TURNSTILE_SITEKEY` in `production` (also in `env.prod.vars`), and the repo variable `PREVIEW_TRUSTED` (comma-separated GitHub logins whose PRs get automatic real previews). Environments: `production` and `preview` accept only `main`; `preview-untrusted` holds no secrets and requires your approval.
 
 To rotate a key, store the new value with `gh secret set NAME --env <preview|production>`, piping the value in so it
 is never printed. Then re-run the deploy, or merge anything to `main`.
@@ -165,15 +188,15 @@ Everything except `--ask` is free.
 
 ## Cleaning up a preview by hand
 
-A PR's preview is deleted when the PR closes. If that job fails, re-run it from the Actions tab. If re-running fails
-too, delete the preview's pieces by hand:
+Closing a PR deletes its preview. The daily `preview-janitor` catches any cleanup that failed, and you can also run
+it from the Actions tab. To delete one preview by hand, with a deploy token and the account id in the environment:
 
 ```
-npx wrangler delete --name agu-pr-<N> --force
-npx wrangler workflows delete agu-ask-pr-<N>
-npx wrangler d1 delete agu-pr-<N> -y                # only for migration PRs
-npx wrangler r2 bucket delete agu-audio-pr-<N>      # only for migration PRs, after emptying it
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... scripts/preview-delete.sh <N>
 ```
+
+It deletes the Worker (and so its custom domain), the Workflow, and the PR's own D1 and bucket if it had them. It
+empties the bucket first, because R2 refuses to delete a bucket that still holds objects.
 
 ## Cost guardrails
 

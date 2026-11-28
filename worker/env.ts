@@ -34,6 +34,8 @@ export interface Env {
   TAVILY_API_KEY?: string;
   /** Bearer token for GET /api/health (free provider key pings). Secret. Unset means the endpoint always answers 401. */
   HEALTH_TOKEN?: string;
+  /** Trusted PR previews only: the `x-agu-qa` header value that skips Turnstile for coding-agent QA. Secret; never on prod. */
+  QA_TOKEN?: string;
   /** HMAC key for reading-session tokens. Secret. Only under USE_FAKES may it be missing (a local default is used). */
   SESSION_SECRET?: string;
   /** Daily follow-up caps per reading session, per augio and per creator (defaults 10, 30, 100). */

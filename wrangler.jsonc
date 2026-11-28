@@ -24,10 +24,11 @@
   "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
 
   "env": {
-    // PR previews (deployed by .github/workflows/preview.yml as agu-pr-<N> on pr-<N>.augiora.com, which overrides the
-    // name and the Workflow name). Real providers with the preview keys, Cloudflare's always-pass Turnstile test keys
-    // (public values), generous limits. Previews share this D1 and bucket unless the PR adds a migration.
-    // Secrets (GitHub environment "preview"): OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET.
+    // PR previews: the base of every agu-pr-<N> on pr-<N>.augiora.com, which scripts/preview-config.mjs derives from this
+    // block (names, domain, prebuilt bundle; fake mode for labelled PRs of other people). Real providers with the preview
+    // keys, the real Turnstile widget "augiora-preview", generous limits. Shared D1 and bucket unless the PR gets its own.
+    // Secrets (GitHub environment "preview"): OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET,
+    // SESSION_SECRET, TURNSTILE_SECRET, HEALTH_TOKEN, and QA_TOKEN (trusted previews only).
     // No AGU_SLUG: this deployment hosts many augios (creators publish them), so the single-augio routes answer 404.
     "preview": {
       "name": "agu-preview",
@@ -49,8 +50,7 @@
         "AUGIO_DAILY_LIMIT": "50",
         "CREATOR_DAILY_LIMIT": "100",
         "AGU_MAX_RUN_USD": "0.05",
-        "TURNSTILE_SITEKEY": "1x00000000000000000000BB",
-        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
+        "TURNSTILE_SITEKEY": "0x4AAAAAAGXYe4Jhr211dyB0"
       },
       "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }]
     },
