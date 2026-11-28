@@ -71,7 +71,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       PR: ${{ github.event.pull_request.number }}
-      PR_ARTIFACT: ${{ runner.temp }}/pr
     steps:
       - name: Check out main (trusted tooling), not the PR
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +89,7 @@ jobs:
       - name: Does the PR add a migration?
         id: mig
         run: |
-          new=$(comm -23 <(ls "$PR_ARTIFACT/migrations" | sort) <(ls migrations | sort) | grep -E '^[0-9]{4}_[a-z0-9_]+\.sql$' || true)
+          new=$(comm -23 <(ls "$RUNNER_TEMP/pr/migrations" | sort) <(ls migrations | sort) | grep -E '^[0-9]{4}_[a-z0-9_]+\.sql$' || true)
           if [ -n "$new" ]; then echo "own=true" >> "$GITHUB_OUTPUT"; echo "New migrations: $new"; else echo "own=false" >> "$GITHUB_OUTPUT"; fi
       - name: Own D1 and bucket for a migration PR (seeded from agu-preview on creation)
         if: steps.mig.outputs.own == 'true'
@@ -110,7 +109,7 @@ jobs:
         env:
           OWN_DB: ${{ steps.own.outputs.db }}
         run: |
-          args=(--pr "$PR" --bundle "$PR_ARTIFACT/out" --assets "$PR_ARTIFACT/dist" --migrations "$PR_ARTIFACT/migrations" --out "$RUNNER_TEMP/preview.json")
+          args=(--pr "$PR" --bundle "$RUNNER_TEMP/pr/out" --assets "$RUNNER_TEMP/pr/dist" --migrations "$RUNNER_TEMP/pr/migrations" --out "$RUNNER_TEMP/preview.json")
           if [ -n "$OWN_DB" ]; then args+=(--db "$OWN_DB" --bucket "agu-audio-pr-$PR"); fi
           node scripts/preview-config.mjs "${args[@]}"
       - name: Apply the PR's migrations to its own D1
