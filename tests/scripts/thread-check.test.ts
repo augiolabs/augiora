@@ -182,7 +182,37 @@ describe("content paths", () => {
       mkdirSync(join(root, "content", slug), { recursive: true });
       for (const f of files) writeFileSync(join(root, "content", slug, f), "x");
     }
-    expect(threadSlugs(root)).toEqual(["a-post", "b-post"]);
+    const prev = process.env.AUGIO_CONTENT_DIR;
+    delete process.env.AUGIO_CONTENT_DIR;
+    try {
+      expect(threadSlugs(root)).toEqual(["a-post", "b-post"]);
+    } finally {
+      if (prev === undefined) delete process.env.AUGIO_CONTENT_DIR;
+      else process.env.AUGIO_CONTENT_DIR = prev;
+    }
+  });
+
+  it("lists slugs from AUGIO_CONTENT_DIR, not <root>/content, when that variable is set", () => {
+    const root = mkdtempSync(join(tmpdir(), "agu-slugs-"));
+    const workspace = mkdtempSync(join(tmpdir(), "agu-ws-"));
+    const write = (dir: string, slug: string, files: readonly string[]) => {
+      mkdirSync(join(dir, slug), { recursive: true });
+      for (const f of files) writeFileSync(join(dir, slug, f), "x");
+    };
+    write(join(root, "content"), "repo-only", ["source.md", "thread.json"]);
+    write(workspace, "workspace-augio", ["source.md", "thread.json"]);
+    write(workspace, "draft", ["source.md"]);
+
+    const prev = process.env.AUGIO_CONTENT_DIR;
+    process.env.AUGIO_CONTENT_DIR = workspace;
+    try {
+      expect(threadSlugs(root)).toEqual(["workspace-augio"]);
+      expect(contentPaths(root, "workspace-augio").thread).toBe(join(workspace, "workspace-augio", "thread.json"));
+      expect(threadSlugs(root, join(root, "content"))).toEqual(["repo-only"]);
+    } finally {
+      if (prev === undefined) delete process.env.AUGIO_CONTENT_DIR;
+      else process.env.AUGIO_CONTENT_DIR = prev;
+    }
   });
 });
 
