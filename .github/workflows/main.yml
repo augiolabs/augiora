@@ -96,7 +96,7 @@ jobs:
           jq -n 'env | {OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET}' > "$f"
           npx wrangler deploy --env prod --secrets-file "$f" --tag "${GITHUB_SHA::7}" --message "main ${GITHUB_SHA::7}"
       - name: Smoke
-        run: node scripts/smoke.mjs https://augiora.com --sitekey
+        run: node scripts/smoke.mjs https://augiora.com --sitekey --augio fuszti/codebase-tour
       - name: Open a prod-incident issue
         if: failure()
         env:
