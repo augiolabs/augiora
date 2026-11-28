@@ -1,9 +1,10 @@
-// `node scripts/preview-config.mjs --pr <N> --bundle <dir> --assets <dir> [--fake] [--db <name>:<id>] [--bucket <name>] [--migrations <dir>] --out <file>`
+// `node scripts/preview-config.mjs --pr <N> --bundle <dir> --assets <dir> [--fake] [--vars-from <PR's wrangler.jsonc>] [--db <name>:<id>] [--bucket <name>] [--migrations <dir>] --out <file>`
 //
 // Writes the wrangler config that deploys one PR preview (ledger q4, q5, q42, q44). It runs in the deploy job, which
 // holds the Cloudflare token, so it comes from main and reads main's wrangler.jsonc: the PR decides the code that runs
 // on Cloudflare (the prebuilt bundle and assets), never the bindings, routes or names. A PR that edited wrangler.jsonc
-// to bind prod's D1 would still get env.preview's bindings here.
+// to bind prod's D1 would still get env.preview's bindings here. Only a trusted preview may bring its own plain vars
+// (--vars-from, the PR's env.preview.vars), so the preview shows what the PR will do once merged.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -37,6 +38,7 @@ export function parseJsonc(text) {
  * bundle (no_bundle, the wasm and markdown modules found next to index.js) and, when given, its own D1 and bucket.
  * `fake` (a labelled PR of someone else, run without keys): USE_FAKES, no Workers AI binding and no "/" redirect, so the
  * preview serves the bundled stand-in with the fake model and voice and costs nothing.
+ * `vars` (a trusted PR's own env.preview.vars) replaces main's vars; fake mode ignores it.
  */
 export function previewConfig(base, o) {
   if (!Number.isInteger(o.pr) || o.pr < 1) throw new Error("--pr must be a positive whole number");
@@ -70,8 +72,14 @@ export function previewConfig(base, o) {
     r2_buckets: [{ ...r2, ...(o.bucket ? { bucket_name: o.bucket } : {}) }],
     ...(o.fake ? {} : { ai: env.ai }),
     workflows: env.workflows.map((w) => ({ ...w, name: `agu-ask-pr-${o.pr}` })),
-    vars: o.fake ? fakeVars(env.vars) : env.vars,
+    vars: o.fake ? fakeVars(env.vars) : o.vars ? plainVars(o.vars) : env.vars,
   };
+}
+
+function plainVars(vars) {
+  if (!vars || typeof vars !== "object" || Array.isArray(vars)) throw new Error("the PR's vars must be an object");
+  for (const [k, v] of Object.entries(vars)) if (typeof v !== "string") throw new Error(`the PR's var ${k} must be a string`);
+  return vars;
 }
 
 function fakeVars(vars) {
@@ -85,6 +93,7 @@ function main(argv) {
     return i >= 0 ? argv[i + 1] : undefined;
   };
   const db = arg("--db");
+  const varsFrom = arg("--vars-from");
   const [dbName, dbId] = db ? db.split(":") : [];
   const config = previewConfig(parseJsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")), {
     pr: Number(arg("--pr")),
@@ -94,9 +103,10 @@ function main(argv) {
     bucket: arg("--bucket"),
     migrations: arg("--migrations"),
     fake: argv.includes("--fake"),
+    vars: varsFrom ? parseJsonc(readFileSync(varsFrom, "utf8")).env?.preview?.vars : undefined,
   });
   writeFileSync(arg("--out"), JSON.stringify(config, null, 2));
-  console.log(`wrote the config of ${config.name} on ${config.routes[0].pattern} (${config.vars.USE_FAKES ? "fake mode, " : ""}D1 ${config.d1_databases[0].database_name}, R2 ${config.r2_buckets[0].bucket_name})`);
+  console.log(`wrote the config of ${config.name} on ${config.routes[0].pattern} (${config.vars.USE_FAKES ? "fake mode, " : ""}${varsFrom ? "the PR's vars, " : ""}D1 ${config.d1_databases[0].database_name}, R2 ${config.r2_buckets[0].bucket_name})`);
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file://").href) main(process.argv.slice(2));
