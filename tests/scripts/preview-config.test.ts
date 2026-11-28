@@ -63,3 +63,29 @@ describe("previewConfig", () => {
     for (const pr of [0, -1, 1.5, Number.NaN]) expect(() => previewConfig(base, { pr, bundle: "b", assets: "a" })).toThrow(/--pr/);
   });
 });
+
+describe("previewConfig with the PR's own vars (trusted previews)", () => {
+  const o = { pr: 7, bundle: "/b", assets: "/a" };
+  const prVars = { GLOBAL_DAILY_LIMIT: "9", NEW_FLAG: "on" };
+
+  it("uses the PR's env.preview vars instead of main's, so a var the PR drops is gone", () => {
+    const cfg = previewConfig(base, { ...o, vars: prVars });
+    expect(cfg.vars).toEqual(prVars);
+    expect(cfg.vars.ROOT_REDIRECT).toBeUndefined();
+  });
+
+  it("still takes the bindings, names and domain from main", () => {
+    const cfg = previewConfig(base, { ...o, vars: prVars });
+    expect(cfg.d1_databases[0].database_id).toBe(base.env.preview.d1_databases[0].database_id);
+    expect(cfg.routes[0].pattern).toBe("pr-7.augiora.com");
+  });
+
+  it("refuses vars that are not plain strings", () => {
+    expect(() => previewConfig(base, { ...o, vars: { A: 1 } })).toThrow(/string/);
+    expect(() => previewConfig(base, { ...o, vars: ["x"] })).toThrow(/object/);
+  });
+
+  it("fake mode ignores the PR's vars", () => {
+    expect(previewConfig(base, { ...o, fake: true, vars: prVars }).vars.NEW_FLAG).toBeUndefined();
+  });
+});

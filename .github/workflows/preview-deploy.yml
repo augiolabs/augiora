@@ -5,7 +5,8 @@
 #
 # Tiers (ledger q4, q5, q43, q44 and the preview-tier decision):
 # - trusted (the PR author is in the repo variable PREVIEW_TRUSTED, and the branch is in this repo): automatic, real
-#   providers, shared agu-preview stores (own seeded stores when the PR adds a migration), HEALTH_TOKEN and QA_TOKEN;
+#   providers, the PR's own env.preview vars, shared agu-preview stores (own seeded stores when the PR adds a
+#   migration), HEALTH_TOKEN and QA_TOKEN;
 # - everyone else: nothing, until a maintainer adds the label "preview" (fake mode: no keys, own empty stores, $0) or
 #   "preview-real" (preview keys, own stores seeded with the published augios, no QA or health token). Every commit
 #   then waits for your approval in the "preview-untrusted" environment: the approval is for that exact commit.
@@ -151,6 +152,9 @@ jobs:
           args=(--pr "$PR" --bundle "$RUNNER_TEMP/pr/out" --assets "$RUNNER_TEMP/pr/dist" --migrations "$RUNNER_TEMP/pr/migrations" --out "$RUNNER_TEMP/preview.json")
           [ -n "$OWN_DB" ] && args+=(--db "$OWN_DB" --bucket "agu-audio-pr-$PR")
           [ "$MODE" = fake ] && args+=(--fake)
+          # A trusted PR's own plain vars (never its bindings), so its preview shows what it changes. Older builds
+          # carried no wrangler.jsonc: those keep main's vars.
+          if [ "$TIER" = trusted ] && [ -f "$RUNNER_TEMP/pr/wrangler.jsonc" ]; then args+=(--vars-from "$RUNNER_TEMP/pr/wrangler.jsonc"); fi
           node scripts/preview-config.mjs "${args[@]}"
       - name: Apply the PR's migrations to its own D1
         if: env.STORES != 'shared'

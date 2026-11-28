@@ -42,7 +42,7 @@ Three workflows run it:
 
 | Workflow | Runs as | Holds secrets | Does |
 |---|---|---|---|
-| `preview-build.yml` | the PR branch defines it (`pull_request`) | **no** | builds the PR and bundles the Worker (`wrangler deploy --dry-run --outdir`); uploads the bundle, the player files and `migrations/` as an artifact |
+| `preview-build.yml` | the PR branch defines it (`pull_request`) | **no** | builds the PR and bundles the Worker (`wrangler deploy --dry-run --outdir`); uploads the bundle, the player files, `migrations/` and `wrangler.jsonc` as an artifact |
 | `preview-deploy.yml` | **`main`** defines it (`workflow_run`) | yes (environment `preview`) | decides the tier, deploys the prebuilt bundle with `main`'s `wrangler.jsonc` and scripts, smokes it, sets the `preview` commit status, comments on the PR; deletes the preview when the PR closes |
 | `preview-janitor.yml` | `main` (daily schedule) | yes | deletes previews of closed PRs and of PRs without a push for 14 days |
 
@@ -53,7 +53,7 @@ prod. The `preview` environment therefore accepts **only `main`**. A `pull_reque
 defines it, and anyone who can push a branch could edit it, so none of those workflows get the token. A
 `workflow_run` workflow always runs as `main` defines it. The deploy treats the PR's artifact as data: nothing in it
 runs in the job. The PR number and commit come from GitHub's event, not from the artifact. The bindings, names and
-domain come from `main`'s `env.preview`, never from the PR.
+domain come from `main`'s `env.preview`, never from the PR; only a trusted PR's plain vars do (see below).
 
 ### Tiers
 
@@ -77,7 +77,9 @@ with the preview keys. The preview keys are capped (OpenRouter $5 in total); rot
 **Turnstile:** every preview has the real widget `augiora-preview`, so a bot that finds a preview URL cannot spend the
 keys. Fake previews validate against Turnstile's always-pass test secret, because they hold no secrets.
 
-**Changes to `wrangler.jsonc`** in a PR (new vars or bindings) reach previews only after they merge.
+**Changes to `wrangler.jsonc`:** a trusted preview uses the PR's own `env.preview.vars` (plain strings: limits,
+models, `ROOT_REDIRECT`), so it shows what the PR will do. Bindings, names, routes and the domain always come from
+`main`, and other people's previews always get `main`'s vars, so their PR cannot raise its own limits or cost cap.
 
 ### QA with a coding agent (no captcha)
 
