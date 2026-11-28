@@ -22,7 +22,7 @@ The decisions behind this layout are in the prod/preview ledger (q1-q51). PRs ci
 
 `.github/workflows/main.yml` runs on every PR and every push to `main`:
 
-1. **`typecheck + test`** (it also runs `npm run lint`) and **`gitleaks`** (the full history, the binary pinned by checksum). These are the required checks on `main`. **`e2e`** runs the Playwright suite against a local Worker with fakes; it is not required and does not gate the deploy.
+1. **`typecheck + test`** (it also runs `npm run format:check` and `npm run lint`) and **`gitleaks`** (the full history, the binary pinned by checksum). These are the required checks on `main`. **`e2e`** runs the Playwright suite against a local Worker with fakes; it is not required and does not gate the deploy.
 2. **`deploy augiora.com`** runs on `main` only, in the GitHub environment `production`, which accepts only `main`. Its steps:
    1. Build the player (`npm run build:cloud`).
    2. Print a D1 Time Travel bookmark.

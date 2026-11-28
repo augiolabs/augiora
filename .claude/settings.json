@@ -4,6 +4,7 @@
     "allow": [
       "Bash(npm run check)",
       "Bash(npm run lint)",
+      "Bash(npm run format)",
       "Bash(npm run typecheck)",
       "Bash(npm test)",
       "Bash(npx vitest run *)"
