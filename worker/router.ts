@@ -2,6 +2,7 @@ import { handle, type ApiDeps } from "./api";
 import { handleAugio } from "./augio-api";
 import { handleCreator, type CreatorDeps } from "./creator-api";
 import { useFakes, type Env } from "./env";
+import { handleHealth } from "./health";
 import { serveMedia } from "./media";
 
 export type RouteDeps = ApiDeps & CreatorDeps;
@@ -31,6 +32,7 @@ export async function routeRequest(req: Request, env: Env, deps: RouteDeps = {})
     }
     return serveMedia(req, env, m[1]!, m[2]!, Number(m[3]), file);
   }
+  if (path === "/api/health" && req.method === "GET") return handleHealth(req, env, deps.fetch ?? fetch);
   if (path.startsWith("/api/")) {
     // The player reads this in every mode; the single-augio routes below exist only for the local fakes and a pinned AGU_SLUG.
     if (path === "/api/config" || useFakes(env) || env.AGU_SLUG) return handle(req, env, deps);

@@ -8,7 +8,7 @@ import { providersFor } from "./fakes";
 import { MAX_AUDIO_BYTES, augioLimitsFrom, limitsFrom, releaseMany, reserveMany, utcDay, visitorKey } from "./limits";
 import { serveObject } from "./range";
 import { issueSession, verifySession } from "./session";
-import { verifyTurnstile } from "./turnstile";
+import { humanCheck } from "./turnstile";
 
 /**
  * The public side of one augio, `/api/a/<handle>/<slug>/...`: its main thread, a private reading session, and follow-ups.
@@ -77,7 +77,7 @@ async function readAugio(req: Request, env: Env, a: LiveAugio, now: Date, full: 
 
 async function startSession(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Date): Promise<Response> {
   const ip = req.headers.get("cf-connecting-ip") ?? "local";
-  if (!(await verifyTurnstile(req.headers.get("x-turnstile-token") ?? "", ip, env, deps.fetch ?? fetch))) return json({ error: "turnstile" }, 403);
+  if (!(await humanCheck(req, env, deps.fetch ?? fetch))) return json({ error: "turnstile" }, 403);
   return json({ token: await issueSession(env, a.id, now) });
 }
 
@@ -107,7 +107,7 @@ async function ask(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Dat
   }
 
   const ip = req.headers.get("cf-connecting-ip") ?? "local";
-  if (!(await verifyTurnstile(req.headers.get("x-turnstile-token") ?? "", ip, env, deps.fetch ?? fetch))) return json({ error: "turnstile" }, 403);
+  if (!(await humanCheck(req, env, deps.fetch ?? fetch))) return json({ error: "turnstile" }, 403);
 
   // Counting starts only after Turnstile succeeded. Every scope is spent or none.
   const day = utcDay(now);

@@ -1,0 +1,53 @@
+# Step 1 of a PR preview: build the PR's code with NO secrets and no environment, and hand over the result as an
+# artifact. This file runs as the PR branch defines it (it is a pull_request workflow), so it is untrusted: everything
+# that holds a secret lives in preview-deploy.yml, which GitHub always runs as main defines it. See docs/deploying.md.
+name: preview-build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build the PR (no secrets)
+    if: >-
+      github.event.action != 'closed'
+      && github.actor != 'dependabot[bot]'
+      && (github.event.action != 'labeled' || contains(fromJSON('["preview","preview-real","try-question"]'), github.event.label.name))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build:cloud
+      - name: Bundle the Worker without deploying it
+        run: |
+          npx wrangler deploy --env preview --dry-run --outdir out
+          rm -f out/README.md out/*.map
+          mkdir -p artifact && mv out dist artifact/ && cp -r migrations artifact/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview
+          path: artifact
+          retention-days: 3
+          if-no-files-found: error
+
+  closed:
+    name: PR closed
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PR closed; preview-deploy.yml deletes its preview."
