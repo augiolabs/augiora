@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Augiora: explainers you can interrupt</title>
+    <meta name="description" content="An augio is a short, drawn and narrated explainer. Stop it at any moment, ask a question, and an AI-made follow-up part appears in your feed." />
+  </head>
+  <body>
+    <main class="landing">
+      <header>
+        <p class="mark sc">Augiora</p>
+        <h1>Explainers you can interrupt.</h1>
+        <p class="lede">
+          An <em>augio</em> is a short explainer, drawn and narrated in parts, like a thread of vertical videos. Stop it at
+          any moment and ask a question, spoken or typed. A new part, drawn and narrated by AI from the creator's material,
+          appears in your feed a minute or two later, for you alone.
+        </p>
+      </header>
+
+      <section class="featured" aria-labelledby="featured-title">
+        <p class="kicker sc">Featured augio</p>
+        <a class="card" href="/fuszti/codebase-tour" id="featured-link">
+          <span class="card-title" id="featured-title">How augio works, in the code</span>
+          <span class="card-meta" id="featured-meta">Ten parts on how Augiora itself is built. Ask it anything about the code.</span>
+          <span class="card-cta sc">Watch and ask →</span>
+        </a>
+      </section>
+
+      <section class="how" aria-labelledby="how-title">
+        <h2 id="how-title" class="sc">How it works</h2>
+        <ol>
+          <li><strong>A creator writes the main thread</strong> from a post and the background material they choose. Every reader sees the same parts.</li>
+          <li><strong>You ask</strong> at any second of any part. The question goes to third-party AI models, with no account and no sign-in.</li>
+          <li><strong>An AI agent answers</strong> from the creator's material, with at most one web search, and draws and voices a new part. Each follow-up is labelled as AI-made and is private to your browser session.</li>
+        </ol>
+      </section>
+
+      <footer>
+        <p>
+          Augiora is open source under the Apache 2.0 licence:
+          <a href="https://github.com/augiolabs/augiora">github.com/augiolabs/augiora</a>.
+          Found a security issue? See <a href="https://github.com/augiolabs/augiora/security/policy">the security policy</a>.
+        </p>
+      </footer>
+    </main>
+    <script type="module" src="/src/landing/main.ts"></script>
+  </body>
+</html>

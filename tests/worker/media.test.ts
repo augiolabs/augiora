@@ -117,6 +117,18 @@ describe("routing", () => {
     expect((await get(env, "/fuszti/claude-code-setup")).status).toBe(200); // other paths still go to the assets
   });
 
+  test("without ROOT_REDIRECT, a hosted deployment serves the landing page at /; fakes keep the player there", async () => {
+    const asked: string[] = [];
+    const assets = { fetch: async (r: Request) => (asked.push(new URL(r.url).pathname), new Response("page")) } as unknown as Fetcher;
+    const hosted = makeEnv({ USE_FAKES: undefined, ASSETS: assets }).env;
+    expect((await get(hosted, "/")).status).toBe(200);
+    expect(asked).toEqual(["/landing"]);
+    await get(makeEnv({ ASSETS: assets }).env, "/");
+    expect(asked).toEqual(["/landing", "/"]);
+    await get(hosted, "/fuszti/codebase-tour");
+    expect(asked.at(-1)).toBe("/fuszti/codebase-tour"); // an augio link still opens the player
+  });
+
   test("ROOT_REDIRECT must be a path on this site", async () => {
     for (const bad of ["https://evil.example/", "//evil.example", "javascript:alert(1)"]) {
       const { env } = makeEnv({ ROOT_REDIRECT: bad });

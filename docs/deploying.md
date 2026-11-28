@@ -126,7 +126,7 @@ is never printed. Then re-run the deploy, or merge anything to `main`.
 - Account level: Workers Scripts Edit (this also covers Workflows), D1 Edit, Workers R2 Storage Edit, Account Settings Read, Workers Tail Read, Workers Observability Edit.
 - Zone level, on `augiora.com` only: Workers Routes Edit, DNS Edit and Zone Read.
 
-Plain vars live in `wrangler.jsonc`: `ROOT_REDIRECT` (where `/` goes, a same-site path), `AGU_MODEL`, `AGU_MAX_RUN_USD`,
+Plain vars live in `wrangler.jsonc`: `ROOT_REDIRECT` (optional: a same-site path `/` redirects to; unset, prod and real previews serve the landing page `landing.html`, and fake mode serves the stand-in player), `AGU_MODEL`, `AGU_MAX_RUN_USD`,
 the `*_DAILY_LIMIT`s and `TURNSTILE_SITEKEY`. Cloud environments set no `AGU_SLUG`: one deployment hosts many augios,
 and each augio carries its language and voice in its `augio.json`.
 
@@ -167,7 +167,7 @@ Your augios live **outside this repo**, for example in `~/augio-content/<slug>/`
 `node scripts/smoke.mjs <base url> [--augio <handle>/<slug>] [--sitekey] [--health] [--ask] [--summary <file>]`. It
 checks:
 - `/api/config`;
-- `/` (302 to `ROOT_REDIRECT`, or 200);
+- `/` (200, the landing page; or 302 when `ROOT_REDIRECT` is set);
 - the player shell;
 - with `--augio`, the augio API and an HTTP range read of the augio's first audio file;
 - with `--sitekey`, a real Turnstile site key (prod);

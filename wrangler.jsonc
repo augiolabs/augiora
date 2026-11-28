@@ -34,7 +34,7 @@
       "name": "agu-preview",
       "observability": { "enabled": true },
       "workers_dev": false,
-      // "/" goes to the Worker too (it can redirect to the home augio); /<handle>/<slug> falls back to the player's index.html.
+      // "/" goes to the Worker too (the landing page, or ROOT_REDIRECT when set); /<handle>/<slug> falls back to the player's index.html.
       "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/"], "not_found_handling": "single-page-application" },
       "d1_databases": [
         { "binding": "DB", "database_name": "agu-preview", "database_id": "b3c9e9a9-09b1-4661-95f5-6233c486a344", "migrations_dir": "migrations" }
@@ -43,7 +43,6 @@
       "ai": { "binding": "AI" },
       "workflows": [{ "name": "agu-ask-preview", "binding": "WORKFLOW", "class_name": "AskWorkflow" }],
       "vars": {
-        "ROOT_REDIRECT": "/fuszti/codebase-tour",
         "GLOBAL_DAILY_LIMIT": "50",
         "VISITOR_DAILY_LIMIT": "20",
         "SESSION_DAILY_LIMIT": "20",
@@ -62,7 +61,7 @@
       "observability": { "enabled": true },
       "workers_dev": false,
       "routes": [{ "pattern": "augiora.com", "custom_domain": true }],
-      // "/" goes to the Worker too (it can redirect to the home augio); /<handle>/<slug> falls back to the player's index.html.
+      // "/" goes to the Worker too (the landing page, or ROOT_REDIRECT when set); /<handle>/<slug> falls back to the player's index.html.
       "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/"], "not_found_handling": "single-page-application" },
       "d1_databases": [
         { "binding": "DB", "database_name": "agu", "database_id": "05d17960-5a03-4dea-b4ca-ce13d26f3558", "migrations_dir": "migrations" }
@@ -71,7 +70,6 @@
       "ai": { "binding": "AI" },
       "workflows": [{ "name": "agu-ask", "binding": "WORKFLOW", "class_name": "AskWorkflow" }],
       "vars": {
-        "ROOT_REDIRECT": "/fuszti/codebase-tour",
         "GLOBAL_DAILY_LIMIT": "3",
         "VISITOR_DAILY_LIMIT": "2",
         "SESSION_DAILY_LIMIT": "2",
