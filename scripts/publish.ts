@@ -6,6 +6,7 @@ import { parseNarration } from "../src/scene/narration";
 import type { PhotoLibrary } from "../src/scene/photo";
 import type { AuthoredPart } from "../src/scene/types";
 import { validatePart } from "../src/scene/validate";
+import { validateTheme } from "../src/theme/validate";
 import type { TtsProvider } from "../src/tts/types";
 import { contentTypeFor, parseManifest, type VersionFile } from "../worker/augio";
 import { textSha256 } from "../worker/replay-tts";
@@ -17,6 +18,26 @@ import { DEFAULT_SLUG, contentBase, contentPaths } from "./thread-check";
 const EXT: Record<string, string> = { "audio/mpeg": "mp3", "audio/wav": "wav" };
 const enc = (s: string) => new TextEncoder().encode(s);
 const sha256Hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+/** `augio.json`'s theme when the file has one. Undefined when it has none, or is not JSON (the Worker reports a bad file). */
+function themeOf(text: string): { theme: unknown } | undefined {
+  try {
+    const v = JSON.parse(text) as unknown;
+    if (typeof v === "object" && v !== null && !Array.isArray(v) && "theme" in v) return { theme: v.theme };
+  } catch {
+    // invalid JSON is the Worker's error, at upload
+  }
+  return undefined;
+}
+
+/** File names directly inside content/<slug>/assets, as version paths. Subfolders are not avatars. */
+function assetPaths(dir: string): string[] {
+  const assets = join(dir, "assets");
+  if (!existsSync(assets)) return [];
+  return readdirSync(assets, { withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => `assets/${e.name}`);
+}
 
 /** Validates thread.json the way `npm run thread` does, so a broken part reads the same before any upload. */
 function readParts(threadPath: string, clips: ClipLibrary, photos: PhotoLibrary): AuthoredPart[] {
@@ -37,8 +58,9 @@ function narrationChars(threadPath: string): number {
 /**
  * The files of an uploadable version from content/<slug>/: augio.json and thread.json as they are, one speech JSON
  * and its audio per part (synthesized with `tts`), the media of the clips the thread plays, the media of the WHOLE
- * photo library (follow-ups may show any photo) and every *.md as curated/<name>.md, plus the manifest that tells the
- * platform what to expect. Throws before any upload when the content is broken or the manifest is refused.
+ * photo library (follow-ups may show any photo), every *.md as curated/<name>.md and any files in assets/, plus the
+ * manifest that tells the platform what to expect. A theme in augio.json is checked with validateTheme before any
+ * voice call. Throws before any upload when the content is broken or the manifest is refused.
  */
 export async function assembleVersion(o: {
   root: string;
@@ -47,12 +69,24 @@ export async function assembleVersion(o: {
   contentDir?: string;
 }): Promise<{ files: Map<string, Uint8Array>; manifest: { files: VersionFile[] } }> {
   const { dir, thread } = contentPaths(o.root, o.slug, o.contentDir);
+  const augioPath = join(dir, "augio.json");
+  if (!existsSync(augioPath)) throw new Error(`no augio.json at ${augioPath}`);
+  const augioText = readFileSync(augioPath, "utf8");
+  // Before any voice call: the same validateTheme the Worker runs at publish. An avatar is assets/<name>,
+  // so the planned paths are enough; speech files cannot change the verdict.
+  const assets = assetPaths(dir);
+  const theme = themeOf(augioText);
+  if (theme) {
+    const verdict = validateTheme(theme.theme, ["augio.json", "thread.json", ...assets]);
+    if (!verdict.ok) throw new Error(verdict.errors.map((e) => `augio.json: ${e}`).join("\n"));
+  }
   const lib = loadClips(join(dir, "clips"));
   const pics = loadPhotos(join(dir, "photos"));
   if (lib.errors.length || pics.errors.length) throw new Error([...lib.errors, ...pics.errors].join("\n"));
   const parts = readParts(thread, lib.clips, pics.photos);
   const files = new Map<string, Uint8Array>();
-  files.set("augio.json", enc(readFileSync(join(dir, "augio.json"), "utf8")));
+  files.set("augio.json", enc(augioText));
+  for (const rel of assets) files.set(rel, new Uint8Array(readFileSync(join(dir, rel))));
   files.set("thread.json", enc(readFileSync(thread, "utf8")));
   for (const [i, part] of parts.entries()) {
     const n = i + 1;

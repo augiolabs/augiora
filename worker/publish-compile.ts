@@ -4,15 +4,21 @@ import { parseNarration } from "../src/scene/narration";
 import { licenseVerdict, type PhotoMeta } from "../src/scene/photo";
 import type { AuthoredPart, ClipSource, PhotoSource, TimedPart } from "../src/scene/types";
 import { validatePart } from "../src/scene/validate";
+import { validateTheme, type Theme } from "../src/theme/validate";
 import type { TtsWord } from "../src/tts/types";
 import { mediaUrl } from "./augio";
 import { ReplayTts, textSha256, type SpeechFile } from "./replay-tts";
 
-/** The creator-side augio settings that ship with a version's augio.json. */
+/**
+ * The creator-side augio settings that ship with a version's augio.json.
+ * `theme` is optional: augios published before the theme schema have none, and the player still paints
+ * from the `THEME` constant. When a creator sends one, it is the document `validateTheme` accepted.
+ */
 export type AugioConfig = {
   title: string;
   language: "en" | "hu" | "es";
   voice: { id: string; style: string; model: string };
+  theme?: Theme;
 };
 
 const LANGUAGES = ["en", "hu", "es"] as const;
@@ -234,13 +240,22 @@ function speechFile(n: number, x: unknown, allPaths: ReadonlySet<string>): { fil
   };
 }
 
-/** Parses augio.json; unknown fields at either level are errors so a typo cannot silently change the voice. */
-export function parseAugioConfig(x: unknown): { ok: true; config: AugioConfig } | { ok: false; errors: string[] } {
+const AUGIO_FIELDS = ["title", "language", "voice", "theme"] as const;
+
+/**
+ * Parses augio.json; unknown fields at either level are errors so a typo cannot silently change the voice.
+ * `files` is the version's paths, forwarded to `validateTheme` so an avatar must be among them. Omit it only
+ * when there is no theme (the field is then ignored).
+ */
+export function parseAugioConfig(
+  x: unknown,
+  files?: readonly string[],
+): { ok: true; config: AugioConfig } | { ok: false; errors: string[] } {
   if (!isObj(x)) return { ok: false, errors: ["must be an object with title, language and voice"] };
   const errors: string[] = [];
   for (const k of Object.keys(x))
-    if (!["title", "language", "voice"].includes(k))
-      errors.push(`unknown field ${JSON.stringify(k)} (allowed: title, language, voice)`);
+    if (!(AUGIO_FIELDS as readonly string[]).includes(k))
+      errors.push(`unknown field ${JSON.stringify(k)} (allowed: ${AUGIO_FIELDS.join(", ")})`);
   if (typeof x.title !== "string" || x.title.length < 1 || x.title.length > 120)
     errors.push("title must be a string of 1 to 120 characters");
   if (!(LANGUAGES as readonly string[]).includes(x.language as string))
@@ -258,8 +273,23 @@ export function parseAugioConfig(x: unknown): { ok: true; config: AugioConfig } 
     if (typeof x.voice.model !== "string" || !VOICE_MODELS.includes(x.voice.model as (typeof VOICE_MODELS)[number]))
       errors.push(`voice.model must be ${VOICE_MODELS.join(" or ")}`);
   }
+  let theme: Theme | undefined;
+  if (x.theme !== undefined) {
+    const verdict = validateTheme(x.theme, files);
+    if (!verdict.ok) errors.push(...verdict.errors);
+    else theme = verdict.theme;
+  }
   if (errors.length) return { ok: false, errors };
-  return { ok: true, config: x as AugioConfig };
+  const voice = x.voice as Obj;
+  return {
+    ok: true,
+    config: {
+      title: x.title as string,
+      language: x.language as AugioConfig["language"],
+      voice: { id: voice.id as string, style: voice.style as string, model: voice.model as string },
+      ...(theme ? { theme } : {}),
+    },
+  };
 }
 
 /**
@@ -297,7 +327,7 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
   // augio.json gates the whole version, so its errors stand alone; the rest are collected below.
   const augio = readJson(i.files, "augio.json");
   if (!augio.ok) return { ok: false, errors: [augio.error] };
-  const config = parseAugioConfig(augio.value);
+  const config = parseAugioConfig(augio.value, [...allPaths]);
   if (!config.ok) return { ok: false, errors: config.errors.map((e) => `augio.json: ${e}`) };
 
   const errors: string[] = [];
