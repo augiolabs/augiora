@@ -5,7 +5,7 @@ rules live in `docs/spec.md`, architecture decisions in `docs/adr/`, deploys in 
 
 ## Verify
 
-- Node 22 (`.nvmrc`). `npm run check` must pass before you push.
+- Node 22 (`.nvmrc`). `npm run check` must pass before you push; `npm run format` fixes what its format check reports.
 - `npx playwright test` runs the player and Worker end to end with fakes; it starts its own servers.
 - A lint rule turned off goes in `.oxlintrc.json` with its reason; an inline `oxlint-disable` carries `-- <reason>`.
 

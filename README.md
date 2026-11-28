@@ -48,7 +48,7 @@ AGU_API=http://localhost:8789 npx vite   # in a third terminal
 
 ## Check
 
-- `npm run check`: both typechecks, `oxlint` and the unit tests. CI runs the same.
+- `npm run check`: both typechecks, `oxlint`, the Biome format check and the unit tests. CI runs the same.
 - `npx playwright test`: the player and the Worker end to end with fakes. It starts its own servers.
 
 ## Docs

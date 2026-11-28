@@ -17,5 +17,5 @@ D1 call went unreported.
 
 ## Consequences
 
-- No formatter yet: a repo-wide reformat touches most files, so it comes as its own commit, listed in
+- Biome only formats (`biome.json`, 120 columns, linter off); the one-time reformat is listed in
   `.git-blame-ignore-revs`.
