@@ -49,7 +49,10 @@ describe("onsets", () => {
       expect(os[i]!.piece).not.toBe(os[i - 2]!.piece);
     }
     expect(new Set(os.map((o) => o.piece)).size).toBe(14);
-    for (const o of os) expect(o.amp).toBeGreaterThan(0.6), expect(o.amp).toBeLessThan(0.9);
+    for (const o of os) {
+      expect(o.amp).toBeGreaterThan(0.6);
+      expect(o.amp).toBeLessThan(0.9);
+    }
   });
 
   it("rises over ATTACK and decays exponentially over DECAY", () => {
@@ -108,8 +111,10 @@ describe("glowing monogram", () => {
     for (const o of ops) {
       if (o.type === "poly") {
         for (const [x, y] of o.points) {
-          expect(x).toBeGreaterThanOrEqual(MONOGRAM_BOX.x0), expect(x).toBeLessThanOrEqual(MONOGRAM_BOX.x1);
-          expect(y).toBeGreaterThanOrEqual(MONOGRAM_BOX.y0), expect(y).toBeLessThanOrEqual(MONOGRAM_BOX.y1);
+          expect(x).toBeGreaterThanOrEqual(MONOGRAM_BOX.x0);
+          expect(x).toBeLessThanOrEqual(MONOGRAM_BOX.x1);
+          expect(y).toBeGreaterThanOrEqual(MONOGRAM_BOX.y0);
+          expect(y).toBeLessThanOrEqual(MONOGRAM_BOX.y1);
         }
         continue;
       }

@@ -42,7 +42,6 @@ const sections = new Map<number, Section>();
 let active: Section | null = null;
 let clock = new PauseClock([], 0);
 let displayT = 0;
-let unlocked = false;
 let holdReason: "blocked" | "question" | "ended" | null = null;
 let advanceWhenNew = false;
 
@@ -89,7 +88,6 @@ let level = 0;
 
 /** Called from click or touchend only (iOS): makes the context, resumes it, routes narration through it once it runs. */
 function unlockAudio(): void {
-  unlocked = true;
   if (!ac && useCors) {
     try {
       ac = new AudioContext();
@@ -448,11 +446,13 @@ async function submit(input: AskInput, at?: AskAt): Promise<boolean> {
   return result === "sent";
 }
 
-form.addEventListener("submit", async (ev) => {
+form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const text = textEl.value.trim();
   if (!text) return;
-  if (await submit({ kind: "text", text })) textEl.value = "";
+  void submit({ kind: "text", text }).then((sent) => {
+    if (sent) textEl.value = "";
+  });
 });
 
 function typeInstead(msg: string): void {
@@ -591,7 +591,7 @@ async function main(): Promise<void> {
   else await poll();
   // The single-augio page keeps polling. An augio page only asks again for its own answer (watchQuestion) and when the tab
   // comes back to the front, so idle tabs cost the platform nothing; one deployment serves every creator's readers.
-  if (route.mode === "legacy") setInterval(poll, POLL_MS);
+  if (route.mode === "legacy") setInterval(() => void poll(), POLL_MS);
   else document.addEventListener("visibilitychange", () => void (document.visibilityState === "visible" && poll()));
   const first = sections.get(parts[0]?.n ?? 1);
   if (first) activate(first, true);

@@ -7,6 +7,7 @@ function feedApi(): Plugin {
   return {
     name: "agu-feed-api",
     configureServer(server) {
+      // oxlint-disable-next-line typescript/no-misused-promises -- connect ignores the promise; the body catches every error
       server.middlewares.use("/api/feed", async (req, res, next) => {
         if (req.method !== "GET") return next();
         try {

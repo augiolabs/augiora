@@ -34,7 +34,7 @@ function setup(opts: { key?: string; fail?: boolean; status?: number; timeoutMs?
   let fetches = 0;
   let loads = 0;
   const shown: boolean[] = [];
-  const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
+  const fetchFn = (async (url: string | URL | Request) => {
     fetches++;
     expect(String(url)).toBe("/api/config");
     if (opts.fail) throw new Error("config unreachable");
