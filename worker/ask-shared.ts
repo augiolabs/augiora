@@ -37,5 +37,5 @@ export async function readCapped(req: Request, cap: number): Promise<Uint8Array 
   return out;
 }
 
-export const validText = (t: unknown): string | null => (typeof t === "string" && t.trim() !== "" && t.trim().length <= MAX_TEXT ? t.trim() : null);
-
+export const validText = (t: unknown): string | null =>
+  typeof t === "string" && t.trim() !== "" && t.trim().length <= MAX_TEXT ? t.trim() : null;

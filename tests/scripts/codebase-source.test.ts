@@ -35,14 +35,22 @@ describe("renderSource", () => {
   });
 
   it("refuses a range outside the file", () => {
-    for (const [from, to] of [[0, 2], [3, 2], [2, 5]] as const) {
-      expect(() => renderSource(manifest([{ file: "a.ts", from, to }]), repo())).toThrow(new RegExp(`a\\.ts:${from}-${to}`));
+    for (const [from, to] of [
+      [0, 2],
+      [3, 2],
+      [2, 5],
+    ] as const) {
+      expect(() => renderSource(manifest([{ file: "a.ts", from, to }]), repo())).toThrow(
+        new RegExp(`a\\.ts:${from}-${to}`),
+      );
     }
   });
 
   it("refuses lines that differ from HEAD, so the commit it names stays true", () => {
     const edited = repo({ headText: () => "changed\n  two\nthree\nfour\n" });
-    expect(() => renderSource(manifest([{ file: "a.ts", from: 1, to: 1 }]), edited)).toThrow(/a\.ts:1-1 differs from HEAD/);
+    expect(() => renderSource(manifest([{ file: "a.ts", from: 1, to: 1 }]), edited)).toThrow(
+      /a\.ts:1-1 differs from HEAD/,
+    );
   });
 
   it("accepts lines that match HEAD even when other lines of the file changed", () => {
@@ -51,7 +59,9 @@ describe("renderSource", () => {
   });
 
   it("refuses a file that HEAD does not have", () => {
-    expect(() => renderSource(manifest([{ file: "a.ts", from: 1, to: 1 }]), repo({ headText: () => null }))).toThrow(/a\.ts:1-1 differs from HEAD/);
+    expect(() => renderSource(manifest([{ file: "a.ts", from: 1, to: 1 }]), repo({ headText: () => null }))).toThrow(
+      /a\.ts:1-1 differs from HEAD/,
+    );
   });
 
   it("gives the same text every time", () => {
@@ -69,7 +79,10 @@ describe("main", () => {
   function root(): string {
     const dir = mkdtempSync(join(tmpdir(), "agu-tour-"));
     mkdirSync(join(dir, "content", "codebase-tour"), { recursive: true });
-    writeFileSync(join(dir, "content", "codebase-tour", "excerpts.json"), JSON.stringify(manifest([{ file: "a.ts", from: 1, to: 2 }])));
+    writeFileSync(
+      join(dir, "content", "codebase-tour", "excerpts.json"),
+      JSON.stringify(manifest([{ file: "a.ts", from: 1, to: 2 }])),
+    );
     return dir;
   }
 

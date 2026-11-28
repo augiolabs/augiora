@@ -33,7 +33,13 @@ describe("session tokens", () => {
     const [tag, sid, exp, sig] = t.split(".") as [string, string, string, string];
     const flip = (s: string, i: number) => s.slice(0, i) + (s[i] === "0" ? "1" : "0") + s.slice(i + 1);
     const flipSig = sig.slice(0, 4) + (sig[4] === "A" ? "B" : "A") + sig.slice(5);
-    for (const bad of [`${tag}.${flip(sid, 3)}.${exp}.${sig}`, `${tag}.${sid}.${Number(exp) + 1}.${sig}`, `${tag}.${sid}.${exp}.${flipSig}`, `s2.${sid}.${exp}.${sig}`, `${tag}.${other.split(".")[1]}.${exp}.${sig}`]) {
+    for (const bad of [
+      `${tag}.${flip(sid, 3)}.${exp}.${sig}`,
+      `${tag}.${sid}.${Number(exp) + 1}.${sig}`,
+      `${tag}.${sid}.${exp}.${flipSig}`,
+      `s2.${sid}.${exp}.${sig}`,
+      `${tag}.${other.split(".")[1]}.${exp}.${sig}`,
+    ]) {
       expect(await verifySession(env, "aug1", bad, NOW)).toBeNull();
     }
     expect(await verifySession(env, "aug2", t, NOW)).toBeNull();
@@ -66,7 +72,9 @@ describe("session tokens", () => {
   test("without SESSION_SECRET it throws, unless fakes are on", async () => {
     const { env } = makeEnv({ USE_FAKES: undefined });
     await expect(issueSession(env, "aug1", NOW)).rejects.toThrow(/SESSION_SECRET/);
-    await expect(verifySession(env, "aug1", `s1.${"a".repeat(32)}.99999999999.AAAA`, NOW)).rejects.toThrow(/SESSION_SECRET/);
+    await expect(verifySession(env, "aug1", `s1.${"a".repeat(32)}.99999999999.AAAA`, NOW)).rejects.toThrow(
+      /SESSION_SECRET/,
+    );
     const fake = makeEnv();
     await expect(issueSession(fake.env, "aug1", NOW)).resolves.toMatch(/^s1\./);
   });
@@ -75,9 +83,24 @@ describe("session tokens", () => {
 describe("getLiveAugio", () => {
   test("returns the current version's config, and null for unknown, hidden and suspended", async () => {
     const { env } = makeEnv();
-    const { token, creatorId, augioId } = await seedAugio(env, { handle: "fuszti", slug: "intro", files: await augioFilesFromContent("stand-in", { title: "Hello", language: "hu", voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" } }) });
+    const { token, creatorId, augioId } = await seedAugio(env, {
+      handle: "fuszti",
+      slug: "intro",
+      files: await augioFilesFromContent("stand-in", {
+        title: "Hello",
+        language: "hu",
+        voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" },
+      }),
+    });
     const live = await getLiveAugio(env.DB, "fuszti", "intro");
-    expect(live).toMatchObject({ id: augioId, creatorId, handle: "fuszti", slug: "intro", version: 1, config: { title: "Hello", language: "hu" } });
+    expect(live).toMatchObject({
+      id: augioId,
+      creatorId,
+      handle: "fuszti",
+      slug: "intro",
+      version: 1,
+      config: { title: "Hello", language: "hu" },
+    });
     expect(await getLiveAugio(env.DB, "fuszti", "other")).toBeNull();
     expect(await getLiveAugio(env.DB, "cubix", "intro")).toBeNull();
     await env.DB.prepare("UPDATE augios SET status = 'hidden' WHERE id = ?").bind(augioId).run();

@@ -22,13 +22,25 @@ describe("createOpenAiModel", () => {
     const baseUrl = await serve((body, res) => {
       seen = body;
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({
-        choices: [{ message: { content: null, tool_calls: [{ id: "1", type: "function", function: { name: "finish", arguments: "{}" } }] } }],
-        usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
-      }));
+      res.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: null,
+                tool_calls: [{ id: "1", type: "function", function: { name: "finish", arguments: "{}" } }],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+        }),
+      );
     });
     const m = createOpenAiModel({ baseUrl, apiKey: "k", model: "m", extraBody: { provider: { zdr: true } } });
-    const r = await m.chat([{ role: "user", content: "hi" }], [{ name: "finish", description: "d", parameters: { type: "object", properties: {} } }]);
+    const r = await m.chat(
+      [{ role: "user", content: "hi" }],
+      [{ name: "finish", description: "d", parameters: { type: "object", properties: {} } }],
+    );
     expect(seen.provider).toEqual({ zdr: true });
     expect(seen.tools[0].function.name).toBe("finish");
     expect(r.toolCalls).toEqual([{ id: "1", name: "finish", arguments: "{}" }]);

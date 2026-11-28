@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { keyframes } from "../../scripts/frame-sheet";
-import { GROUNDING_FILES, checkThread, claimTable, contentPaths, groundingProblems, groundingSources, threadSlugs } from "../../scripts/thread-check";
+import {
+  GROUNDING_FILES,
+  checkThread,
+  claimTable,
+  contentPaths,
+  groundingProblems,
+  groundingSources,
+  threadSlugs,
+} from "../../scripts/thread-check";
 import type { AuthoredPart } from "../../src/scene/types";
 
 const SOURCE = `# Setup
@@ -15,20 +23,44 @@ npm install -g @anthropic-ai/claude-code
 \`\`\`
 `;
 
-const part = (narration: string, scenes: AuthoredPart["scenes"] = [{ at: "a", elements: [] }]): AuthoredPart => ({ title: "t", narration, scenes });
-const text = (t: string) => ({ type: "text" as const, at: "s", x: 60, y: 400, text: t, size: 40, color: "ink" as const });
+const part = (narration: string, scenes: AuthoredPart["scenes"] = [{ at: "a", elements: [] }]): AuthoredPart => ({
+  title: "t",
+  narration,
+  scenes,
+});
+const text = (t: string) => ({
+  type: "text" as const,
+  at: "s",
+  x: 60,
+  y: 400,
+  text: t,
+  size: 40,
+  color: "ink" as const,
+});
 
 describe("groundingProblems", () => {
   it("accepts numbers, names, spoken numbers and code lines that the source has", () => {
     const p = part("[a]You need {Node 18|Node eighteen} and five minutes. Then three rounds, with BookStack.", [
-      { at: "a", elements: [text("Node.js 18 or newer"), { type: "code", at: "s", x: 60, y: 600, w: 960, lines: ["npm install -g @anthropic-ai/claude-code"] }] },
+      {
+        at: "a",
+        elements: [
+          text("Node.js 18 or newer"),
+          { type: "code", at: "s", x: 60, y: 600, w: 960, lines: ["npm install -g @anthropic-ai/claude-code"] },
+        ],
+      },
     ]);
     expect(groundingProblems([p], SOURCE)).toEqual([]);
   });
 
   it("rejects a number, a name, a number word and a code line the source does not have", () => {
     const p = part("[a]You need {Node 20|Node twenty} and seven minutes with Docker.", [
-      { at: "a", elements: [text("about 9 minutes"), { type: "code", at: "s", x: 60, y: 600, w: 960, lines: ["brew install claude"] }] },
+      {
+        at: "a",
+        elements: [
+          text("about 9 minutes"),
+          { type: "code", at: "s", x: 60, y: 600, w: 960, lines: ["brew install claude"] },
+        ],
+      },
     ]);
     const errors = groundingProblems([p], SOURCE);
     expect(errors.some((e) => e.includes("number 20"))).toBe(true);
@@ -39,7 +71,9 @@ describe("groundingProblems", () => {
   });
 
   it("does not read a number inside a longer one as grounded", () => {
-    expect(groundingProblems([part("[a]It takes 1 minute.")], "Version 18 and 10.15.")).toEqual([expect.stringContaining("number 1 ")]);
+    expect(groundingProblems([part("[a]It takes 1 minute.")], "Version 18 and 10.15.")).toEqual([
+      expect.stringContaining("number 1 "),
+    ]);
   });
 
   it("skips ordinary capitalised words at the start of a sentence", () => {
@@ -52,7 +86,8 @@ describe("grounding sources", () => {
     const root = mkdtempSync(join(tmpdir(), "agu-sources-"));
     const dir = join(root, "content", "post");
     mkdirSync(dir, { recursive: true });
-    for (const f of ["source.md", "brief.md", "changed-since.md", "habits.md", "notes.md"]) writeFileSync(join(dir, f), `text of ${f}`);
+    for (const f of ["source.md", "brief.md", "changed-since.md", "habits.md", "notes.md"])
+      writeFileSync(join(dir, f), `text of ${f}`);
     expect(GROUNDING_FILES).toEqual(["source.md", "brief.md", "changed-since.md"]);
     expect(groundingSources(root, "post")).toEqual([
       { file: "source.md", text: "text of source.md" },
@@ -79,11 +114,17 @@ describe("grounding sources", () => {
   });
 
   it("names the file of the closest line in the claim table", () => {
-    const rows = claimTable([part("[a]Claude can drive your real Chrome browser.")], [
-      { file: "source.md", text: SOURCE },
-      { file: "changed-since.md", text: "Claude Code can drive your real Chrome or Edge." },
-    ]);
-    expect(rows[0]).toMatchObject({ file: "changed-since.md", best: "Claude Code can drive your real Chrome or Edge." });
+    const rows = claimTable(
+      [part("[a]Claude can drive your real Chrome browser.")],
+      [
+        { file: "source.md", text: SOURCE },
+        { file: "changed-since.md", text: "Claude Code can drive your real Chrome or Edge." },
+      ],
+    );
+    expect(rows[0]).toMatchObject({
+      file: "changed-since.md",
+      best: "Claude Code can drive your real Chrome or Edge.",
+    });
   });
 });
 
@@ -97,8 +138,12 @@ describe("claimTable", () => {
 });
 
 describe("checkThread", () => {
-  const long = (extra = "") => `[a]You need Node.js 18 or newer and about 5 minutes. ${"Plan for 3-5 iterations. ".repeat(24)}[b]Then install it.${extra}`;
-  const scenes = [{ at: "a", elements: [] }, { at: "b", elements: [] }];
+  const long = (extra = "") =>
+    `[a]You need Node.js 18 or newer and about 5 minutes. ${"Plan for 3-5 iterations. ".repeat(24)}[b]Then install it.${extra}`;
+  const scenes = [
+    { at: "a", elements: [] },
+    { at: "b", elements: [] },
+  ];
 
   it("passes a valid, grounded part of the right length", () => {
     const r = checkThread([part(long(), scenes)], SOURCE, { parts: 1 });
@@ -129,7 +174,11 @@ describe("content paths", () => {
 
   it("lists slugs that have both source.md and thread.json", () => {
     const root = mkdtempSync(join(tmpdir(), "agu-slugs-"));
-    for (const [slug, files] of [["b-post", ["source.md", "thread.json"]], ["a-post", ["source.md", "thread.json"]], ["draft", ["source.md"]]] as const) {
+    for (const [slug, files] of [
+      ["b-post", ["source.md", "thread.json"]],
+      ["a-post", ["source.md", "thread.json"]],
+      ["draft", ["source.md"]],
+    ] as const) {
       mkdirSync(join(root, "content", slug), { recursive: true });
       for (const f of files) writeFileSync(join(root, "content", slug, f), "x");
     }

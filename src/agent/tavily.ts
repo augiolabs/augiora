@@ -27,7 +27,14 @@ export class TavilySearch implements SearchProvider {
       const res = await this.doFetch(TAVILY_URL, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
-        body: JSON.stringify({ query: q, search_depth: "basic", max_results: MAX_RESULTS, include_answer: false, include_raw_content: false, include_images: false }),
+        body: JSON.stringify({
+          query: q,
+          search_depth: "basic",
+          max_results: MAX_RESULTS,
+          include_answer: false,
+          include_raw_content: false,
+          include_images: false,
+        }),
         signal: ctl.signal,
       });
       if (!res.ok) throw new Error(`search request failed with status ${res.status}`);

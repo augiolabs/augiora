@@ -30,11 +30,41 @@ describe("validatePart", () => {
   it("accepts every element type and a followup", () => {
     const p = part();
     p.scenes[0].elements = [
-      { type: "text", at: "install", until: "config", x: 60, y: 180, text: "Hi", size: 40, color: "ink", maxWidth: 400, align: "center" },
+      {
+        type: "text",
+        at: "install",
+        until: "config",
+        x: 60,
+        y: 180,
+        text: "Hi",
+        size: 40,
+        color: "ink",
+        maxWidth: 400,
+        align: "center",
+      },
       { type: "box", at: "s", x: 60, y: 300, w: 300, h: 100, title: "A", sub: "b", color: "muted" },
       { type: "pill", at: "config", x: 60, y: 500, text: "ok", color: "emphasis" },
-      { type: "arrow", at: "install", until: "end", points: [[60, 600], [200, 700]], color: "link", dashed: true, label: "go" },
-      { type: "code", at: "config", x: 60, y: 800, w: 600, lines: ["const a = 1;"], highlight: [{ at: "end", from: 0, to: 0 }] },
+      {
+        type: "arrow",
+        at: "install",
+        until: "end",
+        points: [
+          [60, 600],
+          [200, 700],
+        ],
+        color: "link",
+        dashed: true,
+        label: "go",
+      },
+      {
+        type: "code",
+        at: "config",
+        x: 60,
+        y: 800,
+        w: 600,
+        lines: ["const a = 1;"],
+        highlight: [{ at: "end", from: 0, to: 0 }],
+      },
     ];
     p.followup = { question: "Why?", research: true, sources: [{ title: "Doc", url: "https://example.com/a" }] };
     expect(validatePart(p).ok).toBe(true);
@@ -107,7 +137,12 @@ describe("validatePart", () => {
   it("rejects over 40 elements", () => {
     const p = part();
     p.scenes[0].elements = Array.from({ length: 41 }, () => ({
-      type: "pill", at: "s", x: 60, y: 180, text: "a", color: "ink",
+      type: "pill",
+      at: "s",
+      x: 60,
+      y: 180,
+      text: "a",
+      color: "ink",
     }));
     expectError(p, "scenes");
   });
@@ -187,7 +222,15 @@ describe("validatePart", () => {
 
   it("rejects an undefined highlight marker", () => {
     const p = part();
-    p.scenes[0].elements[0] = { type: "code", at: "s", x: 60, y: 180, w: 600, lines: ["a"], highlight: [{ at: "nowhere", from: 0, to: 0 }] };
+    p.scenes[0].elements[0] = {
+      type: "code",
+      at: "s",
+      x: 60,
+      y: 180,
+      w: 600,
+      lines: ["a"],
+      highlight: [{ at: "nowhere", from: 0, to: 0 }],
+    };
     expectError(p, "scenes[0].elements[0].highlight[0].at");
   });
 
@@ -227,13 +270,30 @@ describe("validatePart", () => {
 
   it("rejects text wider than its maxWidth", () => {
     const p = part();
-    p.scenes[0].elements[0] = { type: "text", at: "s", x: 60, y: 180, text: "a".repeat(20), size: 40, color: "ink", maxWidth: 300 };
+    p.scenes[0].elements[0] = {
+      type: "text",
+      at: "s",
+      x: 60,
+      y: 180,
+      text: "a".repeat(20),
+      size: 40,
+      color: "ink",
+      maxWidth: 300,
+    };
     expectError(p, "scenes[0].elements[0].text");
   });
 
   it("rejects an arrow point outside the safe area", () => {
     const p = part();
-    p.scenes[0].elements[0] = { type: "arrow", at: "s", points: [[60, 180], [1100, 200]], color: "ink" };
+    p.scenes[0].elements[0] = {
+      type: "arrow",
+      at: "s",
+      points: [
+        [60, 180],
+        [1100, 200],
+      ],
+      color: "ink",
+    };
     expectError(p, "scenes[0].elements[0].points[1]");
   });
 
@@ -259,7 +319,9 @@ describe("validatePart", () => {
     const literal: AuthoredPart = {
       title: "t",
       narration: "[a] hi",
-      scenes: [{ at: "a", elements: [{ type: "pill", at: "s", until: "end", x: 60, y: 180, text: "x", color: "ink" }] }],
+      scenes: [
+        { at: "a", elements: [{ type: "pill", at: "s", until: "end", x: 60, y: 180, text: "x", color: "ink" }] },
+      ],
     };
     expect(validatePart(literal).ok).toBe(true);
   });

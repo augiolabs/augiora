@@ -3,7 +3,12 @@ import { sameSecret } from "./secret";
 
 type Check = { ok: boolean; status?: number; error?: string };
 
-async function ping(key: string | undefined, fetchFn: typeof fetch, url: string, headers: (k: string) => Record<string, string>): Promise<Check> {
+async function ping(
+  key: string | undefined,
+  fetchFn: typeof fetch,
+  url: string,
+  headers: (k: string) => Record<string, string>,
+): Promise<Check> {
   if (!key) return { ok: false, error: "no key" };
   try {
     const res = await fetchFn(url, { headers: headers(key), signal: AbortSignal.timeout(8000) });
@@ -26,8 +31,12 @@ export async function handleHealth(req: Request, env: Env, fetchFn: typeof fetch
     return Response.json({ error: "unauthorized" }, { status: 401, headers: { "cache-control": "no-store" } });
   }
   const [openrouter, gemini, tavily] = await Promise.all([
-    ping(env.OPENROUTER_API_KEY, fetchFn, "https://openrouter.ai/api/v1/key", (k) => ({ authorization: `Bearer ${k}` })),
-    ping(env.GEMINI_API_KEY, fetchFn, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", (k) => ({ "x-goog-api-key": k })),
+    ping(env.OPENROUTER_API_KEY, fetchFn, "https://openrouter.ai/api/v1/key", (k) => ({
+      authorization: `Bearer ${k}`,
+    })),
+    ping(env.GEMINI_API_KEY, fetchFn, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", (k) => ({
+      "x-goog-api-key": k,
+    })),
     ping(env.TAVILY_API_KEY, fetchFn, "https://api.tavily.com/usage", (k) => ({ authorization: `Bearer ${k}` })),
   ]);
   const checks = { openrouter, gemini, tavily };

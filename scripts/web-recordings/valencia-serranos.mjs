@@ -2,7 +2,8 @@
 //   npm run clip -- record-web scripts/web-recordings/valencia-serranos.mjs --slug valencia-sightseeing --name serranos-gate --mobile
 // Visit València (the city's tourist board, English).
 
-const URL = "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/serranos-towers";
+const URL =
+  "https://www.visitvalencia.com/en/what-to-do-valencia/valencian-culture/monuments-in-valencia/serranos-towers";
 const MARKS = [
   { how: "highlight", text: "commissioned Pere Balaguer to build a new monumental gate", label: "monumental-gate" },
   { how: "highlight", text: "flanked the main entrance to the city from Aragón", label: "main-entrance" },

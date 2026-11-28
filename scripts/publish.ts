@@ -40,7 +40,12 @@ function narrationChars(threadPath: string): number {
  * photo library (follow-ups may show any photo) and every *.md as curated/<name>.md, plus the manifest that tells the
  * platform what to expect. Throws before any upload when the content is broken or the manifest is refused.
  */
-export async function assembleVersion(o: { root: string; slug: string; tts: TtsProvider; contentDir?: string }): Promise<{ files: Map<string, Uint8Array>; manifest: { files: VersionFile[] } }> {
+export async function assembleVersion(o: {
+  root: string;
+  slug: string;
+  tts: TtsProvider;
+  contentDir?: string;
+}): Promise<{ files: Map<string, Uint8Array>; manifest: { files: VersionFile[] } }> {
   const { dir, thread } = contentPaths(o.root, o.slug, o.contentDir);
   const lib = loadClips(join(dir, "clips"));
   const pics = loadPhotos(join(dir, "photos"));
@@ -57,20 +62,35 @@ export async function assembleVersion(o: { root: string; slug: string; tts: TtsP
     if (!ext) throw new Error(`part ${n}: unsupported audio type ${r.mime}`);
     files.set(
       `speech/part-${n}.json`,
-      enc(JSON.stringify({ textSha256: await textSha256(spoken), mime: r.mime, durationSec: r.durationSec, words: r.words, audio: `audio/part-${n}.${ext}` })),
+      enc(
+        JSON.stringify({
+          textSha256: await textSha256(spoken),
+          mime: r.mime,
+          durationSec: r.durationSec,
+          words: r.words,
+          audio: `audio/part-${n}.${ext}`,
+        }),
+      ),
     );
     files.set(`audio/part-${n}.${ext}`, r.audio);
   }
   // Like buildThread's copyClips/copyPhotos: only the clips the thread plays, but the whole photo library.
-  const used = new Set(parts.flatMap((p) => p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : [])))));
+  const used = new Set(
+    parts.flatMap((p) =>
+      p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : []))),
+    ),
+  );
   for (const name of used) {
     const m = lib.clips[name]!;
-    for (const f of [`${name}.json`, m.mp4, ...(m.webm ? [m.webm] : []), m.poster]) files.set(`clips/${f}`, new Uint8Array(readFileSync(join(dir, "clips", f))));
+    for (const f of [`${name}.json`, m.mp4, ...(m.webm ? [m.webm] : []), m.poster])
+      files.set(`clips/${f}`, new Uint8Array(readFileSync(join(dir, "clips", f))));
   }
   for (const [name, m] of Object.entries(pics.photos)) {
-    for (const f of [`${name}.json`, m.webp, m.jpg]) files.set(`photos/${f}`, new Uint8Array(readFileSync(join(dir, "photos", f))));
+    for (const f of [`${name}.json`, m.webp, m.jpg])
+      files.set(`photos/${f}`, new Uint8Array(readFileSync(join(dir, "photos", f))));
   }
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".md"))) files.set(`curated/${f}`, new Uint8Array(readFileSync(join(dir, f))));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".md")))
+    files.set(`curated/${f}`, new Uint8Array(readFileSync(join(dir, f))));
   const manifest: { files: VersionFile[] } = { files: [] };
   for (const [path, bytes] of files) {
     const contentType = contentTypeFor(path);
@@ -136,7 +156,9 @@ export async function uploadVersion(o: {
 
 /** The version a publish should carry: the slug's listed version + 1, or 1 when the platform does not know the slug. */
 export async function nextVersion(api: string, token: string, slug: string, fetchFn?: typeof fetch): Promise<number> {
-  const res = await (fetchFn ?? fetch)(`${api.replace(/\/+$/, "")}/api/creator/augios`, { headers: { authorization: `Bearer ${token}` } });
+  const res = await (fetchFn ?? fetch)(`${api.replace(/\/+$/, "")}/api/creator/augios`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
   if (res.status !== 200) throw new Error(await explain("listing augios", res));
   const rows = (await res.json()) as { slug: string; version: number | null }[];
   return (rows.find((r) => r.slug === slug)?.version ?? 0) + 1;
@@ -168,24 +190,36 @@ async function run(root: string, argv: string[], fetchFn?: typeof fetch) {
   const paths = contentPaths(root, slug, contentDir);
   if (!existsSync(paths.thread)) throw new Error(`no thread at ${paths.thread}`);
   const augioFile = join(paths.dir, "augio.json");
-  if (!existsSync(augioFile)) throw new Error(`no augio.json at ${augioFile}; publish takes the voice and language from it`);
+  if (!existsSync(augioFile))
+    throw new Error(`no augio.json at ${augioFile}; publish takes the voice and language from it`);
   const augio = JSON.parse(readFileSync(augioFile, "utf8")) as AugioVoice;
-  const selected = await selectVoice(root, argv, { voice: augio.voice?.id, model: augio.voice?.model, style: augio.voice?.style, language: augio.language });
+  const selected = await selectVoice(root, argv, {
+    voice: augio.voice?.id,
+    model: augio.voice?.model,
+    style: augio.voice?.style,
+    language: augio.language,
+  });
   if (!selected) return; // selectVoice already said what is missing
   if (argv.includes("--dry")) {
     const chars = selected.cache ? charsToSpend(paths.thread, selected.cache) : narrationChars(paths.thread);
-    console.log(`content/${slug}: a publish would voice ${chars} characters with the ${selected.label} voice${selected.cache ? " (cached parts cost nothing)" : ""}`);
+    console.log(
+      `content/${slug}: a publish would voice ${chars} characters with the ${selected.label} voice${selected.cache ? " (cached parts cost nothing)" : ""}`,
+    );
     return;
   }
   const token = readVar(root, "AUGIO_TOKEN", [".env.augio"]);
   const api = arg(argv, "--api") ?? readVar(root, "AUGIO_API", [".env.augio"]);
   if (!token || !api) {
     const what = [!token && "AUGIO_TOKEN", !api && "AUGIO_API"].filter(Boolean).join(" and ");
-    throw new Error(`${what} must be set (env or .env.augio in the repo root; the token is printed once by npm run admin -- creator add)`);
+    throw new Error(
+      `${what} must be set (env or .env.augio in the repo root; the token is printed once by npm run admin -- creator add)`,
+    );
   }
   const { files, manifest } = await assembleVersion({ root, slug, tts: selected.tts, contentDir });
   const parts = manifest.files.filter((f) => /^speech\/part-\d+\.json$/.test(f.path)).length;
-  console.log(`content/${slug}: voiced ${parts} parts into ${manifest.files.length} files with the ${selected.label} voice`);
+  console.log(
+    `content/${slug}: voiced ${parts} parts into ${manifest.files.length} files with the ${selected.label} voice`,
+  );
   const version = await nextVersion(api, token, slug, fetchFn);
   console.log(`content/${slug}: uploading ${manifest.files.length} files as version ${version}`);
   const { link } = await uploadVersion({ api, token, slug, version, files, manifest, fetchFn });

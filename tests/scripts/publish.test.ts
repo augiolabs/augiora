@@ -20,12 +20,21 @@ const sha256Hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex"
 
 /** The manifest the platform checks, for upload tests that do not assemble a real version first. */
 const manifestOf = (files: Map<string, Uint8Array>) => ({
-  files: [...files].map(([path, bytes]) => ({ path, size: bytes.length, sha256: sha256Hex(bytes), contentType: contentTypeFor(path)! })),
+  files: [...files].map(([path, bytes]) => ({
+    path,
+    size: bytes.length,
+    sha256: sha256Hex(bytes),
+    contentType: contentTypeFor(path)!,
+  })),
 });
 
 /** The clip names the thread's scenes play: buildThread's "used" set. */
 const usedClips = (thread: unknown[]): Set<string> =>
-  new Set((thread as AuthoredPart[]).flatMap((p) => p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : [])))));
+  new Set(
+    (thread as AuthoredPart[]).flatMap((p) =>
+      p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : []))),
+    ),
+  );
 
 /** The text files of an assembled version (what the platform reads at publish), with every path so media resolves. */
 const textsOf = (files: Map<string, Uint8Array>) => {
@@ -47,7 +56,11 @@ function recordFetch(respond: (url: string, method: string) => Response) {
 
 /** The API answering every file PUT with 204 and the publish POST with a link. */
 const okApi = () =>
-  recordFetch((url) => (url.endsWith("/publish") ? Response.json({ link: "/fuszti/intro", version: 1 }) : new Response(null, { status: 204 })));
+  recordFetch((url) =>
+    url.endsWith("/publish")
+      ? Response.json({ link: "/fuszti/intro", version: 1 })
+      : new Response(null, { status: 204 }),
+  );
 
 /** A fetch that answers every call with `status` and the JSON `body`. */
 const failApi = (status: number, body: unknown) => recordFetch(() => Response.json(body, { status }));
@@ -56,7 +69,11 @@ const failApi = (status: number, body: unknown) => recordFetch(() => Response.js
 const listApi = (rows: unknown) => recordFetch(() => Response.json(rows));
 
 /** The message a rejected promise carries, or "" when it resolves. */
-const messageOf = async (p: Promise<unknown>): Promise<string> => p.then(() => "", (e) => (e as Error).message);
+const messageOf = async (p: Promise<unknown>): Promise<string> =>
+  p.then(
+    () => "",
+    (e) => (e as Error).message,
+  );
 
 // These tests read the whole valencia-sightseeing library (tens of MB of media) several times, which the default
 // 5 s budget cannot survive when the full suite's workers compete for the machine; suites cascade options to tests.
@@ -77,9 +94,16 @@ describe("assembleVersion", { timeout: 30_000 }, () => {
     expect(manifest.files).toHaveLength(files.size);
     for (const f of manifest.files) {
       const bytes = files.get(f.path)!;
-      expect(f).toEqual({ path: f.path, size: bytes.length, sha256: sha256Hex(bytes), contentType: contentTypeFor(f.path) });
+      expect(f).toEqual({
+        path: f.path,
+        size: bytes.length,
+        sha256: sha256Hex(bytes),
+        contentType: contentTypeFor(f.path),
+      });
     }
-    expect(new TextDecoder().decode(files.get("augio.json")!)).toBe(readFileSync(join(ROOT, "content/stand-in/augio.json"), "utf8"));
+    expect(new TextDecoder().decode(files.get("augio.json")!)).toBe(
+      readFileSync(join(ROOT, "content/stand-in/augio.json"), "utf8"),
+    );
     const parts = JSON.parse(new TextDecoder().decode(files.get("thread.json")!)) as AuthoredPart[];
     for (const n of [1, 2, 3]) {
       const spoken = parseNarration(parts[n - 1]!.narration).spoken;
@@ -115,11 +139,23 @@ describe("assembleVersion", { timeout: 30_000 }, () => {
     const thread = JSON.parse(readFileSync(join(dir, "thread.json"), "utf8")) as AuthoredPart[];
     const { files } = await assembleVersion({ root: ROOT, slug, tts: new FakeTts(), contentDir: FIXTURES });
     const names = (prefix: string) =>
-      [...files.keys()].filter((p) => p.startsWith(`${prefix}/`) && p.endsWith(".json")).map((p) => p.slice(prefix.length + 1, -".json".length)).sort();
+      [...files.keys()]
+        .filter((p) => p.startsWith(`${prefix}/`) && p.endsWith(".json"))
+        .map((p) => p.slice(prefix.length + 1, -".json".length))
+        .sort();
     expect(names("clips")).toEqual([...usedClips(thread)].sort());
-    expect(names("photos")).toEqual(readdirSync(join(dir, "photos")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort());
+    expect(names("photos")).toEqual(
+      readdirSync(join(dir, "photos"))
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.slice(0, -5))
+        .sort(),
+    );
     for (const name of usedClips(thread)) {
-      const m = JSON.parse(readFileSync(join(dir, "clips", `${name}.json`), "utf8")) as { mp4: string; webm?: string; poster: string };
+      const m = JSON.parse(readFileSync(join(dir, "clips", `${name}.json`), "utf8")) as {
+        mp4: string;
+        webm?: string;
+        poster: string;
+      };
       for (const f of [m.mp4, m.webm, m.poster]) if (f) expect(files.has(`clips/${f}`)).toBe(true);
     }
     for (const name of names("photos")) {
@@ -139,13 +175,27 @@ describe("assembleVersion", { timeout: 30_000 }, () => {
     cpSync(join(FIXTURES, slug), dir, { recursive: true });
     try {
       // a full clip the thread never plays: the version must not carry it
-      const unusedClip = { name: "unused-clip", kind: "other", width: 640, height: 360, duration: 1, mp4: "unused-clip.mp4", poster: "unused-clip.jpg" };
+      const unusedClip = {
+        name: "unused-clip",
+        kind: "other",
+        width: 640,
+        height: 360,
+        duration: 1,
+        mp4: "unused-clip.mp4",
+        poster: "unused-clip.jpg",
+      };
       writeFileSync(join(dir, "clips", "unused-clip.json"), JSON.stringify(unusedClip));
       writeFileSync(join(dir, "clips", "unused-clip.mp4"), enc("mp4"));
       writeFileSync(join(dir, "clips", "unused-clip.jpg"), enc("jpg"));
       // a full photo the thread never shows: the whole library ships, so it is included
-      const turia = JSON.parse(readFileSync(join(dir, "photos", "turia-gardens.json"), "utf8")) as Record<string, unknown>;
-      writeFileSync(join(dir, "photos", "unused-photo.json"), JSON.stringify({ ...turia, name: "unused-photo", webp: "unused-photo.webp", jpg: "unused-photo.jpg" }));
+      const turia = JSON.parse(readFileSync(join(dir, "photos", "turia-gardens.json"), "utf8")) as Record<
+        string,
+        unknown
+      >;
+      writeFileSync(
+        join(dir, "photos", "unused-photo.json"),
+        JSON.stringify({ ...turia, name: "unused-photo", webp: "unused-photo.webp", jpg: "unused-photo.jpg" }),
+      );
       cpSync(join(dir, "photos", "turia-gardens.webp"), join(dir, "photos", "unused-photo.webp"));
       cpSync(join(dir, "photos", "turia-gardens.jpg"), join(dir, "photos", "unused-photo.jpg"));
 
@@ -157,12 +207,20 @@ describe("assembleVersion", { timeout: 30_000 }, () => {
         expected.add(`audio/part-${n}.wav`);
       }
       for (const name of usedClips(thread)) {
-        const m = JSON.parse(readFileSync(join(dir, "clips", `${name}.json`), "utf8")) as { mp4: string; webm?: string; poster: string };
+        const m = JSON.parse(readFileSync(join(dir, "clips", `${name}.json`), "utf8")) as {
+          mp4: string;
+          webm?: string;
+          poster: string;
+        };
         expected.add(`clips/${name}.json`);
         for (const f of [m.mp4, m.webm, m.poster]) if (f) expected.add(`clips/${f}`);
       }
       for (const f of readdirSync(join(dir, "photos")).filter((f) => f.endsWith(".json"))) {
-        const m = JSON.parse(readFileSync(join(dir, "photos", f), "utf8")) as { name: string; webp: string; jpg: string };
+        const m = JSON.parse(readFileSync(join(dir, "photos", f), "utf8")) as {
+          name: string;
+          webp: string;
+          jpg: string;
+        };
         expected.add(`photos/${m.name}.json`);
         expected.add(`photos/${m.webp}`);
         expected.add(`photos/${m.jpg}`);
@@ -224,7 +282,17 @@ describe("uploadVersion", () => {
   it("throws naming the file, the status and the server's words when a PUT fails; never the token", async () => {
     const files = new Map<string, Uint8Array>([["augio.json", enc("{}")]]);
     const { fn } = failApi(409, { error: "version_order", message: "the next version is 2" });
-    const msg = await messageOf(uploadVersion({ api: API, token: TOKEN, slug: "intro", version: 1, files, manifest: manifestOf(files), fetchFn: fn }));
+    const msg = await messageOf(
+      uploadVersion({
+        api: API,
+        token: TOKEN,
+        slug: "intro",
+        version: 1,
+        files,
+        manifest: manifestOf(files),
+        fetchFn: fn,
+      }),
+    );
     expect(msg).toContain("augio.json");
     expect(msg).toContain("409");
     expect(msg).toContain("version_order");
@@ -236,9 +304,21 @@ describe("uploadVersion", () => {
     const files = new Map<string, Uint8Array>([["augio.json", enc("{}")]]);
     const errors = ["part 1: speech/part-1.json is missing", "photos/turia-gardens.json: no licence stated"];
     const { fn } = recordFetch((url) =>
-      url.endsWith("/publish") ? Response.json({ error: "invalid", errors }, { status: 422 }) : new Response(null, { status: 204 }),
+      url.endsWith("/publish")
+        ? Response.json({ error: "invalid", errors }, { status: 422 })
+        : new Response(null, { status: 204 }),
     );
-    const msg = await messageOf(uploadVersion({ api: API, token: TOKEN, slug: "intro", version: 1, files, manifest: manifestOf(files), fetchFn: fn }));
+    const msg = await messageOf(
+      uploadVersion({
+        api: API,
+        token: TOKEN,
+        slug: "intro",
+        version: 1,
+        files,
+        manifest: manifestOf(files),
+        fetchFn: fn,
+      }),
+    );
     expect(msg).toContain("422");
     const lines = msg.split("\n");
     for (const e of errors) expect(lines.some((l) => l.includes(e))).toBe(true);
@@ -256,7 +336,10 @@ describe("nextVersion", () => {
   });
 
   it("is one past the slug's listed version", async () => {
-    const { fn } = listApi([{ slug: "other", status: "live", version: 9 }, { slug: "intro", status: "live", version: 3 }]);
+    const { fn } = listApi([
+      { slug: "other", status: "live", version: 9 },
+      { slug: "intro", status: "live", version: 3 },
+    ]);
     expect(await nextVersion(API, TOKEN, "intro", fn)).toBe(4);
   });
 

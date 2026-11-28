@@ -41,11 +41,27 @@ test("record-web scrolls to a phrase, highlights it, burns in the URL and logs t
     writeFileSync(script, SCRIPT);
     const content = join(tmp, "content");
     const bin = ffmpegBin();
-    const meta = await recordWebClip({ outDir: join(content, "clips"), name: "hours-page", kind: "browser", webm: false, script, viewport: { width: 640, height: 400 }, dsf: 2 }, bin);
+    const meta = await recordWebClip(
+      {
+        outDir: join(content, "clips"),
+        name: "hours-page",
+        kind: "browser",
+        webm: false,
+        script,
+        viewport: { width: 640, height: 400 },
+        dsf: 2,
+      },
+      bin,
+    );
 
     // 640x400 at dsf 2 plus the 28 px URL strip.
     expect([meta.width, meta.height]).toEqual([1280, (400 + 28) * 2]);
-    expect(meta.web).toMatchObject({ url: "https://quoted.example/hours", site: "quoted.example", urlBar: 56, viewport: "640x400" });
+    expect(meta.web).toMatchObject({
+      url: "https://quoted.example/hours",
+      site: "quoted.example",
+      urlBar: 56,
+      viewport: "640x400",
+    });
     expect(meta.web!.recorded).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const ev = meta.events!.find((e) => e.label === "hours")!;
     const [x, y, w, h] = ev.rect!;
@@ -56,25 +72,70 @@ test("record-web scrolls to a phrase, highlights it, burns in the URL and logs t
     expect(ev.t).toBeLessThan(meta.duration);
 
     // The last frame: a dark URL strip on top, chalk-yellow marker pixels over the phrase.
-    const raw = execFileSync(bin, ["-hide_banner", "-loglevel", "error", "-sseof", "-0.3", "-i", join(content, "clips", "hours-page.mp4"), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 64 << 20 });
-    const px = (i: number, j: number): [number, number, number] => [raw[(j * meta.width + i) * 3]!, raw[(j * meta.width + i) * 3 + 1]!, raw[(j * meta.width + i) * 3 + 2]!];
+    const raw = execFileSync(
+      bin,
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-sseof",
+        "-0.3",
+        "-i",
+        join(content, "clips", "hours-page.mp4"),
+        "-frames:v",
+        "1",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+      ],
+      { maxBuffer: 64 << 20 },
+    );
+    const px = (i: number, j: number): [number, number, number] => [
+      raw[(j * meta.width + i) * 3]!,
+      raw[(j * meta.width + i) * 3 + 1]!,
+      raw[(j * meta.width + i) * 3 + 2]!,
+    ];
     let dark = 0;
     for (let i = 0; i < meta.width; i += 8) if (Math.max(...px(i, 8)) < 60) dark++;
     expect(dark / (meta.width / 8)).toBeGreaterThan(0.6);
     let yellow = 0;
-    for (let j = y; j < y + h; j += 2) for (let i = x; i < x + w; i += 2) {
-      const [r, g, b] = px(i, j);
-      if (r > 200 && g > 180 && b < 190 && r - b > 30) yellow++;
-    }
+    for (let j = y; j < y + h; j += 2)
+      for (let i = x; i < x + w; i += 2) {
+        const [r, g, b] = px(i, j);
+        if (r > 200 && g > 180 && b < 190 && r - b > 30) yellow++;
+      }
     expect(yellow).toBeGreaterThan(200);
 
     // A thread frames the event by label: resolved to clip px, with the URL and the dated credit.
-    writeFileSync(join(content, "thread.json"), JSON.stringify([{
-      title: "The hours",
-      narration: "[open]The market's own page lists the days. [hours]Monday to Saturday, mornings only.",
-      scenes: [{ at: "open", elements: [{ type: "clip", at: "s", layout: "single", panes: [{ src: "hours-page", camera: [{ at: "hours", rect: "event:hours", pad: 0 }] }] }] }],
-    }]));
-    const { parts } = await buildThread({ threadPath: join(content, "thread.json"), outDir: join(tmp, "feed"), tts: new FakeTts() });
+    writeFileSync(
+      join(content, "thread.json"),
+      JSON.stringify([
+        {
+          title: "The hours",
+          narration: "[open]The market's own page lists the days. [hours]Monday to Saturday, mornings only.",
+          scenes: [
+            {
+              at: "open",
+              elements: [
+                {
+                  type: "clip",
+                  at: "s",
+                  layout: "single",
+                  panes: [{ src: "hours-page", camera: [{ at: "hours", rect: "event:hours", pad: 0 }] }],
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    const { parts } = await buildThread({
+      threadPath: join(content, "thread.json"),
+      outDir: join(tmp, "feed"),
+      tts: new FakeTts(),
+    });
     const clip = parts[0]!.elements[0] as Extract<TimedElement, { type: "clip" }>;
     expect(clip.panes[0]!.camera[0]!.rect).toEqual(ev.rect);
     expect(clip.panes[0]!.url).toBe("https://quoted.example/hours");

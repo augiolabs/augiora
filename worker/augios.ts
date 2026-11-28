@@ -1,7 +1,15 @@
 import type { AugioConfig } from "./publish-compile";
 
 /** A published, visible augio at its current version. */
-export type LiveAugio = { id: string; creatorId: string; creatorName: string; handle: string; slug: string; version: number; config: AugioConfig };
+export type LiveAugio = {
+  id: string;
+  creatorId: string;
+  creatorName: string;
+  handle: string;
+  slug: string;
+  version: number;
+  config: AugioConfig;
+};
 
 /** The augio behind `/<handle>/<slug>`; null when it is unknown, hidden, unpublished or its creator is suspended. */
 export async function getLiveAugio(db: D1Database, handle: string, slug: string): Promise<LiveAugio | null> {
@@ -14,7 +22,23 @@ export async function getLiveAugio(db: D1Database, handle: string, slug: string)
        WHERE c.handle = ? AND a.slug = ? AND a.status = 'live' AND c.status = 'active' AND v.status = 'published'`,
     )
     .bind(handle, slug)
-    .first<{ id: string; creator_id: string; creator_name: string; handle: string; slug: string; version: number; config: string }>();
+    .first<{
+      id: string;
+      creator_id: string;
+      creator_name: string;
+      handle: string;
+      slug: string;
+      version: number;
+      config: string;
+    }>();
   if (!r) return null;
-  return { id: r.id, creatorId: r.creator_id, creatorName: r.creator_name, handle: r.handle, slug: r.slug, version: r.version, config: JSON.parse(r.config) as AugioConfig };
+  return {
+    id: r.id,
+    creatorId: r.creator_id,
+    creatorName: r.creator_name,
+    handle: r.handle,
+    slug: r.slug,
+    version: r.version,
+    config: JSON.parse(r.config) as AugioConfig,
+  };
 }

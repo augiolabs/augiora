@@ -16,13 +16,37 @@ const obj = (properties: Record<string, unknown>, required: string[]) => ({ type
 const partSchema = { type: "object", description: "The full part object." };
 
 export const TOOLS: ToolSpec[] = [
-  { name: "read_curated", description: "Read one curated document by id.", parameters: obj({ id: { type: "string" } }, ["id"]) },
-  { name: "search", description: "Web search. Allowed once per run.", parameters: obj({ q: { type: "string" } }, ["q"]) },
-  { name: "run_script", description: "Run JavaScript in a sandbox (no network). The last expression is returned.", parameters: obj({ code: { type: "string" } }, ["code"]) },
-  { name: "submit_draft", description: "Validate and store the draft part.", parameters: obj({ part: partSchema }, ["part"]) },
-  { name: "review_draft", description: "Final check of the exact submitted draft.", parameters: obj({ part: partSchema }, ["part"]) },
+  {
+    name: "read_curated",
+    description: "Read one curated document by id.",
+    parameters: obj({ id: { type: "string" } }, ["id"]),
+  },
+  {
+    name: "search",
+    description: "Web search. Allowed once per run.",
+    parameters: obj({ q: { type: "string" } }, ["q"]),
+  },
+  {
+    name: "run_script",
+    description: "Run JavaScript in a sandbox (no network). The last expression is returned.",
+    parameters: obj({ code: { type: "string" } }, ["code"]),
+  },
+  {
+    name: "submit_draft",
+    description: "Validate and store the draft part.",
+    parameters: obj({ part: partSchema }, ["part"]),
+  },
+  {
+    name: "review_draft",
+    description: "Final check of the exact submitted draft.",
+    parameters: obj({ part: partSchema }, ["part"]),
+  },
   { name: "finish", description: "End the run with the reviewed draft.", parameters: obj({}, []) },
-  { name: "refuse", description: "End the run without an answer. Plain text under 500 characters.", parameters: obj({ message: { type: "string" } }, ["message"]) },
+  {
+    name: "refuse",
+    description: "End the run without an answer. Plain text under 500 characters.",
+    parameters: obj({ message: { type: "string" } }, ["message"]),
+  },
 ];
 
 /** What the loop knows between tool calls. Rebuilt from effects, so cached steps replay correctly. */
@@ -69,7 +93,10 @@ export function stable(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
   if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
-    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${stable(o[k])}`).join(",")}}`;
+    return `{${Object.keys(o)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
+      .join(",")}}`;
   }
   return JSON.stringify(v) ?? "null";
 }
@@ -92,7 +119,8 @@ function parseArgs(c: ToolCall): { ok: true; args: Record<string, unknown> } | {
   } catch {
     return { ok: false, error: `arguments for ${c.name} are not valid JSON` };
   }
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return { ok: false, error: `arguments for ${c.name} must be a JSON object` };
+  if (typeof v !== "object" || v === null || Array.isArray(v))
+    return { ok: false, error: `arguments for ${c.name} must be a JSON object` };
   return { ok: true, args: v as Record<string, unknown> };
 }
 
@@ -124,7 +152,8 @@ export async function executeTool(
   search: SearchProvider,
   callNo = 0,
 ): Promise<ToolOutcome> {
-  if (!TOOLS.some((t) => t.name === c.name)) return err(`unknown tool ${JSON.stringify(c.name)}; use one of ${TOOLS.map((t) => t.name).join(", ")}`);
+  if (!TOOLS.some((t) => t.name === c.name))
+    return err(`unknown tool ${JSON.stringify(c.name)}; use one of ${TOOLS.map((t) => t.name).join(", ")}`);
   const p = parseArgs(c);
   if (!p.ok) return err(p.error);
   const a = p.args;
@@ -132,11 +161,15 @@ export async function executeTool(
     switch (c.name) {
       case "read_curated": {
         if (typeof a.id !== "string") return err("id must be a string");
-        if (!Object.hasOwn(s.curated, a.id)) return err(`unknown curated id ${JSON.stringify(a.id)}; known ids: ${Object.keys(s.curated).join(", ") || "none"}`);
+        if (!Object.hasOwn(s.curated, a.id))
+          return err(
+            `unknown curated id ${JSON.stringify(a.id)}; known ids: ${Object.keys(s.curated).join(", ") || "none"}`,
+          );
         return { output: { id: a.id, text: s.curated[a.id] } };
       }
       case "search": {
-        if (typeof a.q !== "string" || a.q.trim() === "" || a.q.length > 300) return err("q must be a non-empty string of at most 300 characters");
+        if (typeof a.q !== "string" || a.q.trim() === "" || a.q.length > 300)
+          return err("q must be a non-empty string of at most 300 characters");
         if (s.searchUsed) return err(`search is limited to ${MAX_SEARCHES} per run and was already used`);
         let results: SearchResult[];
         try {
@@ -151,7 +184,8 @@ export async function executeTool(
         if (s.scripts >= MAX_SCRIPTS) return err(`run_script is limited to ${MAX_SCRIPTS} scripts per run`);
         const r = await runScript(a.code);
         const json = JSON.stringify(r) ?? '{"ok":false}';
-        const out = json.length > MAX_SCRIPT_OUTPUT ? { ok: r.ok, truncated: true, output: json.slice(0, MAX_SCRIPT_OUTPUT) } : r;
+        const out =
+          json.length > MAX_SCRIPT_OUTPUT ? { ok: r.ok, truncated: true, output: json.slice(0, MAX_SCRIPT_OUTPUT) } : r;
         return { output: out, effect: { kind: "script" } };
       }
       case "submit_draft": {
@@ -159,22 +193,34 @@ export async function executeTool(
         if (!v.ok) return { output: { ok: false, error: "draft is invalid", errors: v.errors } };
         const rule = checkSearchRules(s as ToolState, v.part);
         if (rule) return { output: { ok: false, error: rule } };
-        return { output: { ok: true, next: "call review_draft with this exact draft, then finish" }, effect: { kind: "draft", part: v.part } };
+        return {
+          output: { ok: true, next: "call review_draft with this exact draft, then finish" },
+          effect: { kind: "draft", part: v.part },
+        };
       }
       case "review_draft": {
         if (!s.draft) return err("no valid draft yet; call submit_draft first");
-        if (stable(a.part) !== stable(s.draft)) return err("the part does not match the submitted draft; pass the exact draft, or submit the changed one first");
+        if (stable(a.part) !== stable(s.draft))
+          return err(
+            "the part does not match the submitted draft; pass the exact draft, or submit the changed one first",
+          );
         const rule = checkSearchRules(s as ToolState, s.draft);
         if (rule) return err(rule);
         return {
-          output: { ok: true, draft: s.draft, sources: s.draft.followup?.sources ?? [], next: "if it is correct, call finish" },
+          output: {
+            ok: true,
+            draft: s.draft,
+            sources: s.draft.followup?.sources ?? [],
+            next: "if it is correct, call finish",
+          },
           effect: { kind: "reviewed" },
         };
       }
       case "finish": {
         if (!s.draft) return err("no valid draft yet; call submit_draft first");
         if (!s.reviewed) return err("the current draft has not been reviewed; call review_draft with it first");
-        if (s.reviewedAt === undefined || s.reviewedAt >= callNo) return err("review_draft and finish must be in separate turns; read the review result, then call finish");
+        if (s.reviewedAt === undefined || s.reviewedAt >= callNo)
+          return err("review_draft and finish must be in separate turns; read the review result, then call finish");
         return { output: { ok: true }, effect: { kind: "done" } };
       }
       case "refuse":

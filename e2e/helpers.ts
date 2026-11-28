@@ -4,7 +4,13 @@ export const PHONE = { width: 390, height: 844 };
 export const DESKTOP = { width: 1280, height: 800 };
 
 type Agu = {
-  parts(): { n: number; durationSec: number; pauses: number[]; title: string; elements: { t0: number; t1: number }[] }[];
+  parts(): {
+    n: number;
+    durationSec: number;
+    pauses: number[];
+    title: string;
+    elements: { t0: number; t1: number }[];
+  }[];
   ops(i: number, t: number, level?: number): unknown[];
   audioTime(): number;
   audioPaused(): boolean;

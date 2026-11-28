@@ -29,13 +29,18 @@ export async function sendAsk(fetchFn: typeof fetch, input: AskInput, ctx: AskCo
 }
 
 /** GET /api/ask/:id (or <base>/ask/:id for one augio, its session in a header); null while the status cannot be read. */
-export async function askStatus(fetchFn: typeof fetch, id: string, o?: { base?: string; session?: string }): Promise<AskStatus | null> {
+export async function askStatus(
+  fetchFn: typeof fetch,
+  id: string,
+  o?: { base?: string; session?: string },
+): Promise<AskStatus | null> {
   const url = o?.base ? `${o.base}/ask/${encodeURIComponent(id)}` : `/api/ask/${encodeURIComponent(id)}`;
   try {
     const res = await fetchFn(url, o?.session ? { headers: { "X-Agu-Session": o.session } } : undefined);
     if (!res.ok) return null;
     const body = (await res.json()) as { status?: unknown; message?: unknown };
-    if (body.status !== "pending" && body.status !== "done" && body.status !== "refused" && body.status !== "failed") return null;
+    if (body.status !== "pending" && body.status !== "done" && body.status !== "refused" && body.status !== "failed")
+      return null;
     return typeof body.message === "string" ? { status: body.status, message: body.message } : { status: body.status };
   } catch {
     return null;

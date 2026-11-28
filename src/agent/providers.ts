@@ -15,7 +15,11 @@ function wire(m: Message): Record<string, unknown> {
     return {
       role: "assistant",
       content: m.content,
-      tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
+      tool_calls: m.toolCalls.map((c) => ({
+        id: c.id,
+        type: "function",
+        function: { name: c.name, arguments: c.arguments },
+      })),
     };
   }
   return { role: m.role, content: m.content };
@@ -32,7 +36,12 @@ export function createOpenAiModel(cfg: OpenAiConfig): ModelProvider {
         model: cfg.model,
         messages: messages.map(wire),
         ...(tools.length
-          ? { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })) }
+          ? {
+              tools: tools.map((t) => ({
+                type: "function",
+                function: { name: t.name, description: t.description, parameters: t.parameters },
+              })),
+            }
           : {}),
       };
       const ctl = new AbortController();
@@ -55,7 +64,10 @@ export function createOpenAiModel(cfg: OpenAiConfig): ModelProvider {
             ? msg.tool_calls.map((c: any) => ({
                 id: String(c.id),
                 name: String(c.function?.name),
-                arguments: typeof c.function?.arguments === "string" ? c.function.arguments : JSON.stringify(c.function?.arguments ?? {}),
+                arguments:
+                  typeof c.function?.arguments === "string"
+                    ? c.function.arguments
+                    : JSON.stringify(c.function?.arguments ?? {}),
               }))
             : undefined,
           usage: {

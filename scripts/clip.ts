@@ -7,7 +7,14 @@ import { WEB_CLIP_MAX_SECONDS, type ClipLibrary, type ClipMeta, type WebSource }
 import { contentPaths } from "./thread-check";
 import { plainNameError } from "./plain-name";
 import {
-  COOKIE_ACCEPT, COOKIE_ACCEPT_SELECTORS, COOKIE_REJECT, COOKIE_REJECT_SELECTORS, URL_STRIP, WEB_MARKS_SCRIPT, urlSegments, urlStripHtml,
+  COOKIE_ACCEPT,
+  COOKIE_ACCEPT_SELECTORS,
+  COOKIE_REJECT,
+  COOKIE_REJECT_SELECTORS,
+  URL_STRIP,
+  WEB_MARKS_SCRIPT,
+  urlSegments,
+  urlStripHtml,
 } from "./web-marks";
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -23,7 +30,9 @@ export function loadClips(dir: string): { clips: ClipLibrary; errors: string[] }
   const clips: ClipLibrary = {};
   const errors: string[] = [];
   if (!existsSync(dir)) return { clips, errors };
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+  for (const f of readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .sort()) {
     const name = f.slice(0, -5);
     let meta: ClipMeta;
     try {
@@ -33,7 +42,9 @@ export function loadClips(dir: string): { clips: ClipLibrary; errors: string[] }
       continue;
     }
     const bad = plainNameError(meta, `clips/${f}`, ["mp4", "webm", "poster"]);
-    const missing = [meta.mp4, meta.webm, meta.poster].filter((x): x is string => x !== undefined).filter((x) => !existsSync(join(dir, x)));
+    const missing = [meta.mp4, meta.webm, meta.poster]
+      .filter((x): x is string => x !== undefined)
+      .filter((x) => !existsSync(join(dir, x)));
     if (meta.name !== name) errors.push(`clips/${f}: name ${JSON.stringify(meta.name)} does not match the file name`);
     else if (!meta.mp4 || !meta.poster) errors.push(`clips/${f}: needs mp4 and poster`);
     else if (bad) errors.push(bad);
@@ -51,14 +62,31 @@ export function ffmpegBin(): string {
     execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
     return "ffmpeg";
   } catch {
-    const out = execFileSync("uv", ["run", "-q", "--no-project", "--with", "imageio-ffmpeg", "python", "-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8" });
+    const out = execFileSync(
+      "uv",
+      [
+        "run",
+        "-q",
+        "--no-project",
+        "--with",
+        "imageio-ffmpeg",
+        "python",
+        "-c",
+        "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())",
+      ],
+      { encoding: "utf8" },
+    );
     return out.trim();
   }
 }
 
 function ff(bin: string, args: string[]): string {
   try {
-    return execFileSync(bin, ["-hide_banner", "-y", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 });
+    return execFileSync(bin, ["-hide_banner", "-y", ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 64 << 20,
+    });
   } catch (e) {
     const err = e as { stderr?: string };
     throw new Error(`ffmpeg failed: ${(err.stderr ?? String(e)).split("\n").slice(-8).join("\n")}`);
@@ -76,7 +104,11 @@ export function probe(bin: string, file: string): { width: number; height: numbe
   const d = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(text);
   const v = /Video: .*?(\d{2,5})x(\d{2,5})/.exec(text);
   if (!d || !v) throw new Error(`cannot read the size and duration of ${file}`);
-  return { width: Number(v[1]), height: Number(v[2]), duration: Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) };
+  return {
+    width: Number(v[1]),
+    height: Number(v[2]),
+    duration: Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]),
+  };
 }
 
 export type EncodeOptions = {
@@ -115,24 +147,80 @@ export function encodeClip(o: EncodeOptions, bin = ffmpegBin()): ClipMeta {
   if (o.crop) filters.push(`crop=${o.crop[2]}:${o.crop[3]}:${o.crop[0]}:${o.crop[1]}`);
   const maxW = o.maxWidth ?? MAX_WIDTH;
   // Tagged BT.709 limited range, so browsers convert the board's near-black the same way the source had it.
-  filters.push(`scale='trunc(min(iw,${maxW})/2)*2':-2:flags=lanczos:out_color_matrix=bt709:out_range=tv`, `fps=${FPS}`, "format=yuv420p");
+  filters.push(
+    `scale='trunc(min(iw,${maxW})/2)*2':-2:flags=lanczos:out_color_matrix=bt709:out_range=tv`,
+    `fps=${FPS}`,
+    "format=yuv420p",
+  );
   const color = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
-  const input = [...(o.trim ? ["-ss", String(o.trim[0]), "-to", String(o.trim[1])] : []), ...(o.concat ? ["-f", "concat", "-safe", "0"] : []), "-i", o.input];
+  const input = [
+    ...(o.trim ? ["-ss", String(o.trim[0]), "-to", String(o.trim[1])] : []),
+    ...(o.concat ? ["-f", "concat", "-safe", "0"] : []),
+    "-i",
+    o.input,
+  ];
   const mp4 = `${o.name}.mp4`;
   const webm = `${o.name}.webm`;
   const poster = `${o.name}.jpg`;
   const graph = o.urlStrip?.strips.length
-    ? [...o.urlStrip.strips.flatMap((st) => ["-i", st.png]), "-filter_complex", stripGraph(o.urlStrip.height, o.urlStrip.strips, filters), "-map", "[v]"]
+    ? [
+        ...o.urlStrip.strips.flatMap((st) => ["-i", st.png]),
+        "-filter_complex",
+        stripGraph(o.urlStrip.height, o.urlStrip.strips, filters),
+        "-map",
+        "[v]",
+      ]
     : ["-vf", filters.join(",")];
-  ff(bin, [...input, ...graph, "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-profile:v", "high", ...color, "-movflags", "+faststart", join(o.outDir, mp4)]);
+  ff(bin, [
+    ...input,
+    ...graph,
+    "-an",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "slow",
+    "-crf",
+    "23",
+    "-profile:v",
+    "high",
+    ...color,
+    "-movflags",
+    "+faststart",
+    join(o.outDir, mp4),
+  ]);
   if (o.webm !== false) {
-    ff(bin, ["-i", join(o.outDir, mp4), "-an", "-c:v", "libvpx-vp9", "-crf", "33", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", ...color, join(o.outDir, webm)]);
+    ff(bin, [
+      "-i",
+      join(o.outDir, mp4),
+      "-an",
+      "-c:v",
+      "libvpx-vp9",
+      "-crf",
+      "33",
+      "-b:v",
+      "0",
+      "-row-mt",
+      "1",
+      "-deadline",
+      "good",
+      "-cpu-used",
+      "4",
+      ...color,
+      join(o.outDir, webm),
+    ]);
   } else rmSync(join(o.outDir, webm), { force: true });
   ff(bin, ["-i", join(o.outDir, mp4), "-frames:v", "1", "-q:v", "3", join(o.outDir, poster)]);
   const p = probe(bin, join(o.outDir, mp4));
   const meta: ClipMeta = {
-    name: o.name, kind: o.kind, width: p.width, height: p.height, duration: Math.round(p.duration * 100) / 100, fps: FPS,
-    mp4, ...(o.webm !== false ? { webm } : {}), poster,
+    name: o.name,
+    kind: o.kind,
+    width: p.width,
+    height: p.height,
+    duration: Math.round(p.duration * 100) / 100,
+    fps: FPS,
+    mp4,
+    ...(o.webm !== false ? { webm } : {}),
+    poster,
     ...(o.fontPx !== undefined ? { fontPx: o.fontPx } : {}),
     ...(o.source ? { source: o.source } : {}),
   };
@@ -148,14 +236,22 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export async function clipSheet(meta: ClipMeta, clipDir: string, outDir: string, bin = ffmpegBin()): Promise<string[]> {
   const tmp = mkdtempSync(join(tmpdir(), "agu-clip-sheet-"));
   ff(bin, ["-i", join(clipDir, meta.mp4), "-vf", "fps=1,scale=640:-2", "-q:v", "4", join(tmp, "%04d.jpg")]);
-  const frames = readdirSync(tmp).filter((f) => f.endsWith(".jpg")).sort();
+  const frames = readdirSync(tmp)
+    .filter((f) => f.endsWith(".jpg"))
+    .sort();
   const W = 480;
   const H = Math.round((W * meta.height) / meta.width);
   const k = W / meta.width;
   const step = [100, 200, 250, 500, 1000].find((s) => meta.width / s <= 8) ?? 1000;
   const grid: string[] = [];
-  for (let x = step; x < meta.width; x += step) grid.push(`<i style="left:${x * k}px;top:0;width:1px;height:100%"></i><b style="left:${x * k + 2}px;top:1px">${x}</b>`);
-  for (let y = step; y < meta.height; y += step) grid.push(`<i style="top:${y * k}px;left:0;height:1px;width:100%"></i><b style="top:${y * k + 1}px;left:2px">${y}</b>`);
+  for (let x = step; x < meta.width; x += step)
+    grid.push(
+      `<i style="left:${x * k}px;top:0;width:1px;height:100%"></i><b style="left:${x * k + 2}px;top:1px">${x}</b>`,
+    );
+  for (let y = step; y < meta.height; y += step)
+    grid.push(
+      `<i style="top:${y * k}px;left:0;height:1px;width:100%"></i><b style="top:${y * k + 1}px;left:2px">${y}</b>`,
+    );
   const { chromium } = await import("@playwright/test");
   mkdirSync(outDir, { recursive: true });
   const written: string[] = [];
@@ -228,7 +324,15 @@ const isLocator = (t: WebTarget): t is Locator => typeof (t as Locator).evaluate
 
 /** A camera label from a phrase: lower-case words joined by "-", at most 5 words. */
 export function labelOf(text: string): string {
-  return text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/g)?.slice(0, 5).join("-") || "mark";
+  return (
+    text
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .match(/[a-z0-9]+/g)
+      ?.slice(0, 5)
+      .join("-") || "mark"
+  );
 }
 
 /** Clicks the first visible cookie button in any frame: known reject buttons, reject texts, then accept ones. */
@@ -247,10 +351,16 @@ export async function dismissCookies(page: import("@playwright/test").Page): Pro
       for (let i = 0; i < n; i++) {
         const b = loc.nth(i);
         if (!(await b.isVisible().catch(() => false))) continue;
-        const name = ((await b.innerText().catch(() => "")) || (await b.getAttribute("aria-label").catch(() => "")) || "").trim();
+        const name = (
+          (await b.innerText().catch(() => "")) ||
+          (await b.getAttribute("aria-label").catch(() => "")) ||
+          ""
+        ).trim();
         try {
           // Some consent managers reload the page after a choice: wait for that load too.
-          const nav = page.waitForEvent("framenavigated", { predicate: (fr) => fr === page.mainFrame(), timeout: 2500 }).catch(() => null);
+          const nav = page
+            .waitForEvent("framenavigated", { predicate: (fr) => fr === page.mainFrame(), timeout: 2500 })
+            .catch(() => null);
           await b.click({ timeout: 2000 });
           if (await nav) await page.waitForLoadState("load", { timeout: 30_000 }).catch(() => {});
           await page.waitForTimeout(700);
@@ -268,17 +378,52 @@ const CURSOR = () =>
   addEventListener("DOMContentLoaded", () => {
     const c = document.createElement("div");
     Object.assign(c.style, {
-      position: "fixed", left: "-50px", top: "-50px", width: "24px", height: "24px", marginLeft: "-12px", marginTop: "-12px",
-      borderRadius: "50%", background: "rgba(255,255,255,.28)", border: "2.5px solid #fff", zIndex: "2147483647",
-      pointerEvents: "none", transition: "transform .12s",
+      position: "fixed",
+      left: "-50px",
+      top: "-50px",
+      width: "24px",
+      height: "24px",
+      marginLeft: "-12px",
+      marginTop: "-12px",
+      borderRadius: "50%",
+      background: "rgba(255,255,255,.28)",
+      border: "2.5px solid #fff",
+      zIndex: "2147483647",
+      pointerEvents: "none",
+      transition: "transform .12s",
     });
     document.documentElement.appendChild(c);
-    addEventListener("mousemove", (e) => { c.style.left = `${e.clientX}px`; c.style.top = `${e.clientY}px`; }, true);
-    addEventListener("mousedown", () => { c.style.transform = "scale(.65)"; }, true);
-    addEventListener("mouseup", () => { c.style.transform = "scale(1)"; }, true);
+    addEventListener(
+      "mousemove",
+      (e) => {
+        c.style.left = `${e.clientX}px`;
+        c.style.top = `${e.clientY}px`;
+      },
+      true,
+    );
+    addEventListener(
+      "mousedown",
+      () => {
+        c.style.transform = "scale(.65)";
+      },
+      true,
+    );
+    addEventListener(
+      "mouseup",
+      () => {
+        c.style.transform = "scale(1)";
+      },
+      true,
+    );
   });
 
-export type RecordOptions = { script: string; viewport?: { width: number; height: number }; dsf?: number; framesDir: string; mobile?: boolean };
+export type RecordOptions = {
+  script: string;
+  viewport?: { width: number; height: number };
+  dsf?: number;
+  framesDir: string;
+  mobile?: boolean;
+};
 /** Mobile recordings: an iPhone-sized touch viewport. */
 export const MOBILE_VIEWPORT = { width: 390, height: 844 };
 const MOBILE_UA =
@@ -291,11 +436,18 @@ const MOBILE_UA =
 export async function recordWeb(o: RecordOptions) {
   const viewport = o.viewport ?? (o.mobile ? MOBILE_VIEWPORT : { width: 1280, height: 800 });
   const dsf = o.dsf ?? (o.mobile ? 3 : 2);
-  const mod = (await import(pathToFileURL(o.script).href)) as { default: (r: Recorder) => Promise<void>; setup?: (r: Recorder) => Promise<void> };
+  const mod = (await import(pathToFileURL(o.script).href)) as {
+    default: (r: Recorder) => Promise<void>;
+    setup?: (r: Recorder) => Promise<void>;
+  };
   const { chromium } = await import("@playwright/test");
   // The launch flag makes the compositor (and the screencast) send device pixels, not CSS pixels.
   const browser = await chromium.launch({ args: [`--force-device-scale-factor=${dsf}`] });
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: dsf, ...(o.mobile ? { isMobile: true, hasTouch: true, userAgent: MOBILE_UA } : {}) });
+  const ctx = await browser.newContext({
+    viewport,
+    deviceScaleFactor: dsf,
+    ...(o.mobile ? { isMobile: true, hasTouch: true, userAgent: MOBILE_UA } : {}),
+  });
   await ctx.addInitScript(CURSOR);
   await ctx.addInitScript(WEB_MARKS_SCRIPT);
   const page = await ctx.newPage();
@@ -323,7 +475,8 @@ export async function recordWeb(o: RecordOptions) {
     page,
     wait,
     async ev(label, loc) {
-      if (events.some((e) => e.label === label)) throw new Error(`event label ${JSON.stringify(label)} is used twice; labels name camera targets`);
+      if (events.some((e) => e.label === label))
+        throw new Error(`event label ${JSON.stringify(label)} is used twice; labels name camera targets`);
       events.push({ label, t: Date.now() / 1000, box: loc ? await loc.boundingBox() : null });
     },
     async glide(x, y, ms = 650) {
@@ -367,18 +520,36 @@ export async function recordWeb(o: RecordOptions) {
     if (isLocator(target)) {
       const loc = target.first();
       await loc.waitFor({ state: "attached", timeout: 10_000 });
-      return (await loc.evaluate((el, a) => (window as unknown as { __aguWeb: Record<string, (t: unknown, o: unknown) => unknown> }).__aguWeb[a.fn]!(el, a.arg), { fn, arg })) as T;
+      return (await loc.evaluate(
+        (el, a) =>
+          (window as unknown as { __aguWeb: Record<string, (t: unknown, o: unknown) => unknown> }).__aguWeb[a.fn]!(
+            el,
+            a.arg,
+          ),
+        { fn, arg },
+      )) as T;
     }
     const t = { text: target.text, nth: target.nth ?? 0 };
-    return (await page.evaluate((a) => (window as unknown as { __aguWeb: Record<string, (t: unknown, o: unknown) => unknown> }).__aguWeb[a.fn]!(a.t, a.arg), { fn, t, arg })) as T;
+    return (await page.evaluate(
+      (a) =>
+        (window as unknown as { __aguWeb: Record<string, (t: unknown, o: unknown) => unknown> }).__aguWeb[a.fn]!(
+          a.t,
+          a.arg,
+        ),
+      { fn, t, arg },
+    )) as T;
   }
   async function mark(target: WebTarget, kind: "highlight" | "underline", opts: { label?: string; ms?: number } = {}) {
     const label = opts.label ?? (isLocator(target) ? undefined : labelOf(target.text));
     if (!label) throw new Error(`r.${kind}(locator) needs { label }`);
-    if (events.some((e) => e.label === label)) throw new Error(`event label ${JSON.stringify(label)} is used twice; pass a distinct { label }`);
+    if (events.some((e) => e.label === label))
+      throw new Error(`event label ${JSON.stringify(label)} is used twice; pass a distinct { label }`);
     await r.scrollTo(target);
     const t = Date.now() / 1000;
-    const res = await inPage<{ box: NonNullable<Box>; ms: number }>(target, "mark", { kind, ...(opts.ms ? { ms: opts.ms } : {}) });
+    const res = await inPage<{ box: NonNullable<Box>; ms: number }>(target, "mark", {
+      kind,
+      ...(opts.ms ? { ms: opts.ms } : {}),
+    });
     events.push({ label, t, box: res.box });
     // The cursor follows the pen and rests just after the passage, off the text.
     const end = { x: Math.min(viewport.width - 16, res.box.x + res.box.width + 22), y: res.box.y + res.box.height / 2 };
@@ -386,7 +557,9 @@ export async function recordWeb(o: RecordOptions) {
     await wait(500);
     const after = await inPage<NonNullable<Box>>(target, "box", {});
     if (Math.abs(after.y - res.box.y) > 8 || Math.abs(after.x - res.box.x) > 8) {
-      console.warn(`warning: the page moved after "${label}" was marked (${Math.round(after.y - res.box.y)} px); its camera box may be off. Scroll the page once in setup so lazy content and sticky headers settle.`);
+      console.warn(
+        `warning: the page moved after "${label}" was marked (${Math.round(after.y - res.box.y)} px); its camera box may be off. Scroll the page once in setup so lazy content and sticky headers settle.`,
+      );
     }
   }
   let first = "";
@@ -396,7 +569,12 @@ export async function recordWeb(o: RecordOptions) {
     first = page.url();
     recording = true;
     const navFrom = navs.length;
-    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 90, maxWidth: viewport.width * dsf, maxHeight: viewport.height * dsf });
+    await cdp.send("Page.startScreencast", {
+      format: "jpeg",
+      quality: 90,
+      maxWidth: viewport.width * dsf,
+      maxHeight: viewport.height * dsf,
+    });
     await page.mouse.move(pos.x + 1, pos.y);
     await wait(700);
     await mod.default(r);
@@ -421,7 +599,13 @@ export async function recordWeb(o: RecordOptions) {
 }
 
 /** Where a recorded page came from, for the clip JSON (`web`) and its credit line. */
-export function webSource(url: string, urlBar: number, viewport: { width: number; height: number }, mobile: boolean, now = new Date()): WebSource {
+export function webSource(
+  url: string,
+  urlBar: number,
+  viewport: { width: number; height: number },
+  mobile: boolean,
+  now = new Date(),
+): WebSource {
   let site = url;
   try {
     site = new URL(url).hostname.replace(/^www\./, "");
@@ -430,7 +614,14 @@ export function webSource(url: string, urlBar: number, viewport: { width: number
   }
   const p2 = (n: number) => String(n).padStart(2, "0");
   const recorded = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
-  return { url, site, recorded, urlBar, viewport: `${viewport.width}x${viewport.height}`, ...(mobile ? { mobile: true } : {}) };
+  return {
+    url,
+    site,
+    recorded,
+    urlBar,
+    viewport: `${viewport.width}x${viewport.height}`,
+    ...(mobile ? { mobile: true } : {}),
+  };
 }
 
 /**
@@ -438,7 +629,12 @@ export function webSource(url: string, urlBar: number, viewport: { width: number
  * with the events (clip px, below the strip) and `web` (URL, site, record date). Warns about long or multi-site clips.
  */
 export async function recordWebClip(
-  o: Omit<EncodeOptions, "input" | "concat" | "urlStrip" | "source"> & { script: string; viewport: { width: number; height: number }; dsf: number; mobile?: boolean },
+  o: Omit<EncodeOptions, "input" | "concat" | "urlStrip" | "source"> & {
+    script: string;
+    viewport: { width: number; height: number };
+    dsf: number;
+    mobile?: boolean;
+  },
   bin = ffmpegBin(),
 ): Promise<ClipMeta> {
   const framesDir = mkdtempSync(join(tmpdir(), "agu-rec-"));
@@ -447,14 +643,37 @@ export async function recordWebClip(
     const list = join(framesDir, "frames.ffconcat");
     writeFileSync(list, concatList(framesDir, rec.frames));
     const { script, viewport, dsf, mobile, ...enc } = o;
-    const meta = encodeClip({ ...enc, input: list, concat: true, source: basename(script), urlStrip: { height: URL_STRIP * dsf, strips: rec.strips } }, bin);
+    const meta = encodeClip(
+      {
+        ...enc,
+        input: list,
+        concat: true,
+        source: basename(script),
+        urlStrip: { height: URL_STRIP * dsf, strips: rec.strips },
+      },
+      bin,
+    );
     const scale = meta.width / viewport.width;
     meta.events = clipEvents(rec.events, rec.frames[0]!.t, scale, URL_STRIP);
     meta.web = webSource(rec.url, Math.round(URL_STRIP * scale), viewport, Boolean(mobile));
     writeFileSync(join(o.outDir, `${o.name}.json`), JSON.stringify(meta, null, 2) + "\n");
-    const hosts = new Set(rec.strips.map((st) => { try { return new URL(st.url).host; } catch { return st.url; } }));
-    if (hosts.size > 1) console.warn(`warning: the recording shows ${hosts.size} sites (${[...hosts].join(", ")}); a web clip quotes one page`);
-    if (meta.duration > WEB_CLIP_MAX_SECONDS) console.warn(`warning: ${meta.duration} s; a web clip quotes at most ${WEB_CLIP_MAX_SECONDS} s of a page, shorten the script`);
+    const hosts = new Set(
+      rec.strips.map((st) => {
+        try {
+          return new URL(st.url).host;
+        } catch {
+          return st.url;
+        }
+      }),
+    );
+    if (hosts.size > 1)
+      console.warn(
+        `warning: the recording shows ${hosts.size} sites (${[...hosts].join(", ")}); a web clip quotes one page`,
+      );
+    if (meta.duration > WEB_CLIP_MAX_SECONDS)
+      console.warn(
+        `warning: ${meta.duration} s; a web clip quotes at most ${WEB_CLIP_MAX_SECONDS} s of a page, shorten the script`,
+      );
     return meta;
   } finally {
     rmSync(framesDir, { recursive: true, force: true });
@@ -476,11 +695,23 @@ export function concatList(dir: string, frames: { f: string; t: number }[], tail
  * Event boxes from CSS px (viewport) to clip px, times from epoch seconds to seconds into the clip. `top` is the CSS px
  * the URL strip adds above the page.
  */
-export function clipEvents(events: { label: string; t: number; box: Box }[], t0: number, scale: number, top = 0): NonNullable<ClipMeta["events"]> {
+export function clipEvents(
+  events: { label: string; t: number; box: Box }[],
+  t0: number,
+  scale: number,
+  top = 0,
+): NonNullable<ClipMeta["events"]> {
   return events.map((e) => ({
     label: e.label,
     t: Math.round((e.t - t0) * 100) / 100,
-    rect: e.box ? ([e.box.x, e.box.y + top, e.box.width, e.box.height].map((v) => Math.round(v * scale)) as [number, number, number, number]) : null,
+    rect: e.box
+      ? ([e.box.x, e.box.y + top, e.box.width, e.box.height].map((v) => Math.round(v * scale)) as [
+          number,
+          number,
+          number,
+          number,
+        ])
+      : null,
   }));
 }
 
@@ -494,7 +725,8 @@ function arg(argv: string[], name: string): string | undefined {
 function nums(v: string | undefined, n: number, what: string): number[] | undefined {
   if (v === undefined) return undefined;
   const xs = v.split(",").map(Number);
-  if (xs.length !== n || xs.some((x) => !Number.isFinite(x) || x < 0)) throw new Error(`${what} must be ${n} comma-separated numbers`);
+  if (xs.length !== n || xs.some((x) => !Number.isFinite(x) || x < 0))
+    throw new Error(`${what} must be ${n} comma-separated numbers`);
   return xs;
 }
 
@@ -536,7 +768,8 @@ async function run(root: string, argv: string[]) {
     if (!file) throw new Error(USAGE);
     const input = isAbsolute(file) ? file : resolve(process.env.INIT_CWD ?? process.cwd(), file);
     if (!existsSync(input)) throw new Error(`no file ${input}`);
-    const kind = (arg(argv, "--kind") ?? (cmd === "record-web" ? "browser" : arg(argv, "--font-px") ? "terminal" : "other")) as ClipMeta["kind"];
+    const kind = (arg(argv, "--kind") ??
+      (cmd === "record-web" ? "browser" : arg(argv, "--font-px") ? "terminal" : "other")) as ClipMeta["kind"];
     if (!KINDS.includes(kind)) throw new Error(`--kind must be one of ${KINDS.join(", ")}`);
     const fontPx = arg(argv, "--font-px") === undefined ? undefined : Number(arg(argv, "--font-px"));
     if (fontPx !== undefined && !(fontPx > 0)) throw new Error("--font-px must be a positive number");
@@ -549,7 +782,8 @@ async function run(root: string, argv: string[]) {
       const srcSize = probe(bin, input);
       // Font px are measured on the recording; scaling it down shrinks the text by the same factor.
       const outW = Math.min(crop ? crop[2] : srcSize.width, maxWidth);
-      const scaled = fontPx === undefined ? undefined : Math.round(((fontPx * outW) / (crop ? crop[2] : srcSize.width)) * 10) / 10;
+      const scaled =
+        fontPx === undefined ? undefined : Math.round(((fontPx * outW) / (crop ? crop[2] : srcSize.width)) * 10) / 10;
       meta = encodeClip({ ...common, fontPx: scaled, input, crop, trim, source: basename(input) }, bin);
     } else {
       const mobile = argv.includes("--mobile");
@@ -561,7 +795,9 @@ async function run(root: string, argv: string[]) {
     }
   }
   const sheets = await clipSheet(meta, clipsDir, sheetDir, bin);
-  console.log(`${dir ? join(dir, name) : `content/${slug}/clips/${name}`}: ${meta.width}x${meta.height}, ${meta.duration} s, ${meta.kind}${meta.fontPx ? `, text ${meta.fontPx} px` : ""}`);
+  console.log(
+    `${dir ? join(dir, name) : `content/${slug}/clips/${name}`}: ${meta.width}x${meta.height}, ${meta.duration} s, ${meta.kind}${meta.fontPx ? `, text ${meta.fontPx} px` : ""}`,
+  );
   if (meta.web) console.log(`web: ${meta.web.url} (${meta.web.recorded})`);
   if (meta.events?.length) console.log(`events: ${meta.events.map((e) => `${e.label}@${e.t}s`).join(", ")}`);
   console.log(`frame sheets (1 per second, grid in clip px):\n${sheets.join("\n")}`);

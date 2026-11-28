@@ -96,7 +96,10 @@ export async function loadAugioContext(env: Env, augioId: string, version: numbe
     listed.objects
       .filter((o) => /^[^/]+\.md$/.test(o.key.slice(prefix.length + "curated/".length)))
       .sort((a, b) => (a.key < b.key ? -1 : 1))
-      .map(async (o) => ({ id: o.key.slice(prefix.length + "curated/".length, -".md".length), text: await (await env.AUDIO.get(o.key))!.text() })),
+      .map(async (o) => ({
+        id: o.key.slice(prefix.length + "curated/".length, -".md".length),
+        text: await (await env.AUDIO.get(o.key))!.text(),
+      })),
   );
   const feedObj = await env.AUDIO.get(`${prefix}feed.json`);
   if (!feedObj) throw new Error(`version ${version} of augio ${augioId} has no feed.json`);
@@ -134,7 +137,12 @@ type Loaded = { text: string; augioId: string; sessionId: string; version: numbe
  * A question of an augio (its row has an `augio_id`) runs on that version's notes and photos, in its voice and language,
  * with the spoken AI line; the single-augio mode (no `augio_id`) is unchanged.
  */
-export async function processQuestion(env: Env, id: string, rawStep: StepRunner, deps: PipelineDeps | PipelineDepsFactory): Promise<void> {
+export async function processQuestion(
+  env: Env,
+  id: string,
+  rawStep: StepRunner,
+  deps: PipelineDeps | PipelineDepsFactory,
+): Promise<void> {
   const step = guardSteps(rawStep);
   try {
     const q: Loaded = await step("load", async () => {
@@ -153,26 +161,47 @@ export async function processQuestion(env: Env, id: string, rawStep: StepRunner,
       ctx = await step("context", () => loadAugioContext(env, q.augioId, version));
     }
     // Resolved inside the try, so a missing setup marks the question failed instead of leaving it pending with its quota spent.
-    const cfg: VoiceConfig | undefined = ctx && { language: ctx.config.language, voice: ctx.config.voice.id, style: ctx.config.voice.style, model: ctx.config.voice.model };
+    const cfg: VoiceConfig | undefined = ctx && {
+      language: ctx.config.language,
+      voice: ctx.config.voice.id,
+      style: ctx.config.voice.style,
+      model: ctx.config.voice.model,
+    };
     const d = typeof deps === "function" ? deps(cfg) : deps;
     const photos = ctx ? ctx.photos : await step("photos", () => photoLibrary(env));
     const curated = ctx ? ctx.curated : d.curated;
-    const result = await runAgent({ question: text, curated, photos }, { model: d.model, search: d.search, stepRunner: step, ...(d.maxCostUsd !== undefined ? { maxCostUsd: d.maxCostUsd } : {}) });
+    const result = await runAgent(
+      { question: text, curated, photos },
+      {
+        model: d.model,
+        search: d.search,
+        stepRunner: step,
+        ...(d.maxCostUsd !== undefined ? { maxCostUsd: d.maxCostUsd } : {}),
+      },
+    );
     const steps = JSON.stringify(result.events.map((e) => e.tool));
     const modelUsd = result.usage.cost ?? 0;
 
     if (result.kind === "refusal") {
       await step("record-refusal", async () => {
-        const update = env.DB.prepare("UPDATE questions SET status = 'refused', refusal = ?, steps = ? WHERE id = ?").bind(result.message, steps, id);
-        if (ctx) await env.DB.batch([spendStatement(env, ctx, q.augioId, id, "model", result.usage.calls, modelUsd), update]);
+        const update = env.DB.prepare(
+          "UPDATE questions SET status = 'refused', refusal = ?, steps = ? WHERE id = ?",
+        ).bind(result.message, steps, id);
+        if (ctx)
+          await env.DB.batch([spendStatement(env, ctx, q.augioId, id, "model", result.usage.calls, modelUsd), update]);
         else await update.run();
         return true;
       });
       return;
     }
     // Every generated part is a follow-up, so the player labels it, even when the model omitted the metadata.
-    const part: AuthoredPart = result.part.followup ? result.part : { ...result.part, followup: { question: text, research: false, sources: [] } };
-    if (ctx) await step("publish", () => publishAugio(env, id, part, steps, d.tts, ctx, q.augioId, q.sessionId, modelUsd, result.usage.calls));
+    const part: AuthoredPart = result.part.followup
+      ? result.part
+      : { ...result.part, followup: { question: text, research: false, sources: [] } };
+    if (ctx)
+      await step("publish", () =>
+        publishAugio(env, id, part, steps, d.tts, ctx, q.augioId, q.sessionId, modelUsd, result.usage.calls),
+      );
     else await step("publish", () => publish(env, id, part, steps, d.tts, photos));
   } catch (e) {
     await rawStep("mark-failed", async () => {
@@ -184,8 +213,18 @@ export async function processQuestion(env: Env, id: string, rawStep: StepRunner,
 }
 
 /** One idempotent spend row (question id and kind are unique, so a retried step logs nothing twice). */
-function spendStatement(env: Env, ctx: AugioContext, augioId: string, questionId: string, kind: "model" | "tts", units: number, usd: number) {
-  return env.DB.prepare("INSERT OR IGNORE INTO spend_log (creator_id, augio_id, question_id, kind, units, usd_estimate) VALUES (?, ?, ?, ?, ?, ?)").bind(ctx.creatorId, augioId, questionId, kind, units, usd);
+function spendStatement(
+  env: Env,
+  ctx: AugioContext,
+  augioId: string,
+  questionId: string,
+  kind: "model" | "tts",
+  units: number,
+  usd: number,
+) {
+  return env.DB.prepare(
+    "INSERT OR IGNORE INTO spend_log (creator_id, augio_id, question_id, kind, units, usd_estimate) VALUES (?, ?, ?, ?, ?, ?)",
+  ).bind(ctx.creatorId, augioId, questionId, kind, units, usd);
 }
 
 /**
@@ -193,13 +232,26 @@ function spendStatement(env: Env, ctx: AugioContext, augioId: string, questionId
  * under the asking session, and one statement picks the next number in that session and inserts (a repeat is a no-op).
  * The part's own `n` is stored as main thread length plus its sequence; readers recompute it, so a republish never collides.
  */
-async function publishAugio(env: Env, id: string, part: AuthoredPart, steps: string, tts: TtsProvider, ctx: AugioContext, augioId: string, sessionId: string, modelUsd: number, modelCalls: number): Promise<number> {
+async function publishAugio(
+  env: Env,
+  id: string,
+  part: AuthoredPart,
+  steps: string,
+  tts: TtsProvider,
+  ctx: AugioContext,
+  augioId: string,
+  sessionId: string,
+  modelUsd: number,
+  modelCalls: number,
+): Promise<number> {
   const existing = await env.DB.prepare("SELECT n FROM parts WHERE question_id = ?").bind(id).first<{ n: number }>();
   if (!existing) {
     const spoken = { ...part, narration: withAiLine(part.narration, aiLine(ctx.config.language, ctx.creatorName)) };
     const { timed, audio } = await compilePart(spoken, tts, 0, "", {}, ctx.photos);
     const kind = audioKind(audio);
-    await env.AUDIO.put(`augios/${ctx.creatorId}/${ctx.slug}/followups/${sessionId}/${id}.${kind.ext}`, audio, { httpMetadata: { contentType: kind.mime } });
+    await env.AUDIO.put(`augios/${ctx.creatorId}/${ctx.slug}/followups/${sessionId}/${id}.${kind.ext}`, audio, {
+      httpMetadata: { contentType: kind.mime },
+    });
     timed.audioUrl = `/api/a/${ctx.handle}/${ctx.slug}/audio/${id}.${kind.ext}`;
     const chars = parseNarration(spoken.narration).spoken.length;
     await env.DB.batch([
@@ -210,12 +262,23 @@ async function publishAugio(env: Env, id: string, part: AuthoredPart, steps: str
       spendStatement(env, ctx, augioId, id, "tts", chars, chars * TTS_USD_PER_CHAR),
     ]);
   }
-  await env.DB.prepare("UPDATE questions SET status = 'done', part_n = (SELECT n FROM parts WHERE question_id = ?1), steps = ?2 WHERE id = ?1").bind(id, steps).run();
+  await env.DB.prepare(
+    "UPDATE questions SET status = 'done', part_n = (SELECT n FROM parts WHERE question_id = ?1), steps = ?2 WHERE id = ?1",
+  )
+    .bind(id, steps)
+    .run();
   const row = await env.DB.prepare("SELECT n FROM parts WHERE question_id = ?").bind(id).first<{ n: number }>();
   return row!.n;
 }
 
-async function publish(env: Env, id: string, part: AuthoredPart, steps: string, tts: TtsProvider, photos: Record<string, PhotoSource>): Promise<number> {
+async function publish(
+  env: Env,
+  id: string,
+  part: AuthoredPart,
+  steps: string,
+  tts: TtsProvider,
+  photos: Record<string, PhotoSource>,
+): Promise<number> {
   const existing = await env.DB.prepare("SELECT n FROM parts WHERE question_id = ?").bind(id).first<{ n: number }>();
   if (!existing) {
     // Read before the voice is spent: a broken feed must throw here, so the step retries instead of mis-numbering.
@@ -232,7 +295,9 @@ async function publish(env: Env, id: string, part: AuthoredPart, steps: string, 
       ).bind(id, JSON.stringify(timed), mainMax),
     ]);
   }
-  await env.DB.prepare("UPDATE questions SET status = 'done', part_n = (SELECT n FROM parts WHERE question_id = ?1), steps = ?2 WHERE id = ?1")
+  await env.DB.prepare(
+    "UPDATE questions SET status = 'done', part_n = (SELECT n FROM parts WHERE question_id = ?1), steps = ?2 WHERE id = ?1",
+  )
     .bind(id, steps)
     .run();
   const row = await env.DB.prepare("SELECT n FROM parts WHERE question_id = ?").bind(id).first<{ n: number }>();

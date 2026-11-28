@@ -14,7 +14,10 @@ test.describe("phone", () => {
     const box = (await page.locator('.part[data-n="1"] canvas').boundingBox())!;
     expect(box.width).toBeCloseTo(PHONE.width, 0);
     expect(box.height).toBeGreaterThan(600);
-    const doc = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
+    const doc = await page.evaluate(() => ({
+      w: document.documentElement.scrollWidth,
+      h: document.documentElement.scrollHeight,
+    }));
     expect(doc.w).toBeLessThanOrEqual(PHONE.width);
     expect(doc.h).toBeLessThanOrEqual(PHONE.height);
   });
@@ -33,7 +36,14 @@ test.describe("phone", () => {
             kind: "followup",
             title: "A follow-up",
             pauses: [],
-            followup: { question: "Why not sudo?", research: true, sources: [{ title: "bad link", url: "javascript:alert(1)" }, { title: "npm docs", url: "https://docs.npmjs.com/" }] },
+            followup: {
+              question: "Why not sudo?",
+              research: true,
+              sources: [
+                { title: "bad link", url: "javascript:alert(1)" },
+                { title: "npm docs", url: "https://docs.npmjs.com/" },
+              ],
+            },
           },
         ];
       }
@@ -113,7 +123,10 @@ test.describe("phone", () => {
   const recordAsks = (page: import("@playwright/test").Page) => {
     const reqs: { len: number; type: string }[] = [];
     void page.route("**/api/ask", (route) => {
-      reqs.push({ len: route.request().postDataBuffer()?.length ?? 0, type: route.request().headers()["content-type"] ?? "" });
+      reqs.push({
+        len: route.request().postDataBuffer()?.length ?? 0,
+        type: route.request().headers()["content-type"] ?? "",
+      });
       return route.fulfill({ status: 202, body: "{}" });
     });
     return reqs;
@@ -197,7 +210,10 @@ test.describe("phone", () => {
     await page.evaluate((t) => window.__agu.seek(1, t - 1), pause);
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect(page.getByTestId("play-overlay").first()).toBeVisible({ timeout: 5000 });
-    const { t, paused } = await page.evaluate(() => ({ t: window.__agu.audioTime(), paused: window.__agu.audioPaused() }));
+    const { t, paused } = await page.evaluate(() => ({
+      t: window.__agu.audioTime(),
+      paused: window.__agu.audioPaused(),
+    }));
     expect(paused).toBe(true);
     expect(Math.abs(t - pause)).toBeLessThan(0.1);
     const shown = await page.evaluate((t) => {
@@ -236,7 +252,8 @@ test.describe("phone", () => {
               probe.letterSpacing = `${o.letterSpacing ?? 0}px`;
               const w = probe.measureText(o.text).width;
               const left = o.align === "center" ? o.x - w / 2 : o.align === "right" ? o.x - w : o.x;
-              if (left < 59 || left + w > 1021) out.push(`part ${p.n}: "${o.text}" spans ${Math.round(left)}-${Math.round(left + w)}`);
+              if (left < 59 || left + w > 1021)
+                out.push(`part ${p.n}: "${o.text}" spans ${Math.round(left)}-${Math.round(left + w)}`);
             }
             if (o.type === "rect" && o.x + o.w > 1021) out.push(`part ${p.n}: rect ends at ${o.x + o.w}`);
           }

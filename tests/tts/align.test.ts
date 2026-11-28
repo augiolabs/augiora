@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LocalWhisperAligner, RestAligner, WHISPER_MODEL, WorkersAiAligner, alignWords, normalizeToken, wordsFromWhisper } from "../../src/tts/align";
+import {
+  LocalWhisperAligner,
+  RestAligner,
+  WHISPER_MODEL,
+  WorkersAiAligner,
+  alignWords,
+  normalizeToken,
+  wordsFromWhisper,
+} from "../../src/tts/align";
 import type { AiBinding } from "../../src/tts/align";
 import type { AsrWord } from "../../src/tts/types";
 import { TtsTimingError } from "../../src/tts/types";
@@ -16,7 +24,8 @@ function monotonic(words: { start: number; end: number }[]) {
 }
 
 const decode = (b64: string): number[] => Array.from(atob(b64), (c) => c.charCodeAt(0));
-const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200, headers: { "content-type": "application/json" } });
+const ok = (j: unknown) =>
+  new Response(JSON.stringify(j), { status: 200, headers: { "content-type": "application/json" } });
 
 describe("alignWords", () => {
   it("maps the Hungarian fixture: 37 script words, the one mis-heard word on the recognised span", () => {
@@ -151,7 +160,17 @@ describe("normalizeToken", () => {
 
 describe("wordsFromWhisper", () => {
   it("reads segments[].words[] and trims the words", () => {
-    const out = wordsFromWhisper({ text: "x", segments: [{ words: [{ word: "  A ", start: 0, end: 0.36 }, { word: "chunking", start: 0.36, end: 0.86 }] }] });
+    const out = wordsFromWhisper({
+      text: "x",
+      segments: [
+        {
+          words: [
+            { word: "  A ", start: 0, end: 0.36 },
+            { word: "chunking", start: 0.36, end: 0.86 },
+          ],
+        },
+      ],
+    });
     expect(out).toEqual([
       { word: "A", start: 0, end: 0.36 },
       { word: "chunking", start: 0.36, end: 0.86 },
@@ -193,7 +212,16 @@ describe("WorkersAiAligner", () => {
     const ai: AiBinding = {
       async run(model, input) {
         calls.push({ model, input });
-        return { segments: [{ words: [{ word: " egy ", start: 0.1, end: 0.4 }, { word: "szó", start: 0.4, end: 0.9 }] }] };
+        return {
+          segments: [
+            {
+              words: [
+                { word: " egy ", start: 0.1, end: 0.4 },
+                { word: "szó", start: 0.4, end: 0.9 },
+              ],
+            },
+          ],
+        };
       },
     };
     const aligner = new WorkersAiAligner(ai);
@@ -243,8 +271,12 @@ describe("RestAligner", () => {
   });
 
   it("reports HTTP failures with a body snippet and never the token", async () => {
-    const { f } = restFetch(() => new Response(`{"success":false,"errors":[{"message":"bad token ${TOKEN}"}]}`, { status: 403 }));
-    const err = await new RestAligner({ accountId: "a", token: TOKEN, fetch: f }).transcribeWords(new Uint8Array(), "audio/mp4", "es").catch((e) => e);
+    const { f } = restFetch(
+      () => new Response(`{"success":false,"errors":[{"message":"bad token ${TOKEN}"}]}`, { status: 403 }),
+    );
+    const err = await new RestAligner({ accountId: "a", token: TOKEN, fetch: f })
+      .transcribeWords(new Uint8Array(), "audio/mp4", "es")
+      .catch((e) => e);
     expect(err).toBeInstanceOf(Error);
     expect(err.message).toContain("Workers AI request failed: HTTP 403");
     expect(err.message).toContain("bad token [token]");
@@ -253,9 +285,9 @@ describe("RestAligner", () => {
 
   it("throws when the envelope says success false", async () => {
     const { f } = restFetch(() => ok({ success: false, result: null, errors: [{ code: 7133 }] }));
-    await expect(new RestAligner({ accountId: "a", token: TOKEN, fetch: f }).transcribeWords(new Uint8Array(), "audio/mp4", "es")).rejects.toThrow(
-      "Workers AI request failed: HTTP 200",
-    );
+    await expect(
+      new RestAligner({ accountId: "a", token: TOKEN, fetch: f }).transcribeWords(new Uint8Array(), "audio/mp4", "es"),
+    ).rejects.toThrow("Workers AI request failed: HTTP 200");
   });
 });
 
@@ -279,8 +311,8 @@ describe("LocalWhisperAligner", () => {
 
   it("throws the status when the local server answers non-ok", async () => {
     const f = (async () => new Response("boom", { status: 500 })) as unknown as typeof fetch;
-    await expect(new LocalWhisperAligner("http://127.0.0.1:1/transcribe", f).transcribeWords(new Uint8Array(2), "audio/wav", "hu")).rejects.toThrow(
-      "local whisper answered 500",
-    );
+    await expect(
+      new LocalWhisperAligner("http://127.0.0.1:1/transcribe", f).transcribeWords(new Uint8Array(2), "audio/wav", "hu"),
+    ).rejects.toThrow("local whisper answered 500");
   });
 });

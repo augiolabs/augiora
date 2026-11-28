@@ -24,7 +24,15 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 
 /** A plain file name: no separators, no colon, no dot tricks, so a value cannot escape its folder or pose as a URL. */
 function plainName(v: unknown): boolean {
-  return typeof v === "string" && v !== "" && !v.includes("/") && !v.includes("\\") && !v.includes(":") && v !== "." && v !== "..";
+  return (
+    typeof v === "string" &&
+    v !== "" &&
+    !v.includes("/") &&
+    !v.includes("\\") &&
+    !v.includes(":") &&
+    v !== "." &&
+    v !== ".."
+  );
 }
 
 const DECODER = new TextDecoder();
@@ -34,19 +42,28 @@ const isHttpUrl = (v: unknown): boolean => typeof v === "string" && /^https?:\/\
 
 /** Why a clip's JSON cannot be used (wrong types would crash compile or draw garbage), or null. The numbers drive layout and camera maths. */
 function clipShapeError(meta: Obj, path: string): string | null {
-  if (!finitePositive(meta.width) || !finitePositive(meta.height)) return `${path}: width and height must be numbers above 0`;
+  if (!finitePositive(meta.width) || !finitePositive(meta.height))
+    return `${path}: width and height must be numbers above 0`;
   if (!finitePositive(meta.duration)) return `${path}: duration must be a number above 0`;
-  if (meta.kind !== undefined && !["terminal", "browser", "other"].includes(meta.kind as string)) return `${path}: kind must be terminal, browser or other`;
+  if (meta.kind !== undefined && !["terminal", "browser", "other"].includes(meta.kind as string))
+    return `${path}: kind must be terminal, browser or other`;
   if (meta.events !== undefined) {
     if (!Array.isArray(meta.events)) return `${path}: events must be an array of { label, t, rect }`;
     for (const [i, e] of meta.events.entries()) {
-      const rectOk = isObj(e) && (e.rect === null || (Array.isArray(e.rect) && e.rect.length === 4 && e.rect.every((n) => typeof n === "number" && Number.isFinite(n))));
-      if (!isObj(e) || typeof e.label !== "string" || typeof e.t !== "number" || !Number.isFinite(e.t) || !rectOk) return `${path}: events[${i}] must be { label: text, t: seconds, rect: [x, y, w, h] or null }`;
+      const rectOk =
+        isObj(e) &&
+        (e.rect === null ||
+          (Array.isArray(e.rect) &&
+            e.rect.length === 4 &&
+            e.rect.every((n) => typeof n === "number" && Number.isFinite(n))));
+      if (!isObj(e) || typeof e.label !== "string" || typeof e.t !== "number" || !Number.isFinite(e.t) || !rectOk)
+        return `${path}: events[${i}] must be { label: text, t: seconds, rect: [x, y, w, h] or null }`;
     }
   }
   if (meta.web !== undefined) {
     const w = meta.web;
-    if (!isObj(w) || typeof w.site !== "string" || typeof w.recorded !== "string" || typeof w.urlBar !== "number") return `${path}: web must be an object with url, site, recorded and urlBar`;
+    if (!isObj(w) || typeof w.site !== "string" || typeof w.recorded !== "string" || typeof w.urlBar !== "number")
+      return `${path}: web must be an object with url, site, recorded and urlBar`;
     if (!isHttpUrl(w.url)) return `${path}: web.url must be an http(s) address`;
   }
   return null;
@@ -54,19 +71,30 @@ function clipShapeError(meta: Obj, path: string): string | null {
 
 /** Why a photo's JSON cannot be shown, or null. Credit links are shown to readers, so they may only lead to Commons and Creative Commons. */
 function photoShapeError(meta: Obj, path: string): string | null {
-  if (!finitePositive(meta.width) || !finitePositive(meta.height)) return `${path}: width and height must be numbers above 0`;
+  if (!finitePositive(meta.width) || !finitePositive(meta.height))
+    return `${path}: width and height must be numbers above 0`;
   if (typeof meta.description !== "string") return `${path}: description must be text`;
   if (typeof meta.title !== "string") return `${path}: title must be the Commons file title`;
   const c = meta.credit;
-  if (!isObj(c) || typeof c.author !== "string" || typeof c.license !== "string" || typeof c.sourceUrl !== "string") return `${path}: credit must be an object with author, license and sourceUrl`;
-  if (!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s]+$/.test(c.sourceUrl)) return `${path}: credit.sourceUrl must be a Wikimedia Commons file page (https://commons.wikimedia.org/wiki/File:...)`;
-  if (c.licenseUrl !== undefined && (typeof c.licenseUrl !== "string" || !/^https?:\/\/(creativecommons\.org|commons\.wikimedia\.org)\/[^\s]*$/.test(c.licenseUrl))) return `${path}: credit.licenseUrl must be on creativecommons.org or commons.wikimedia.org`;
+  if (!isObj(c) || typeof c.author !== "string" || typeof c.license !== "string" || typeof c.sourceUrl !== "string")
+    return `${path}: credit must be an object with author, license and sourceUrl`;
+  if (!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s]+$/.test(c.sourceUrl))
+    return `${path}: credit.sourceUrl must be a Wikimedia Commons file page (https://commons.wikimedia.org/wiki/File:...)`;
+  if (
+    c.licenseUrl !== undefined &&
+    (typeof c.licenseUrl !== "string" ||
+      !/^https?:\/\/(creativecommons\.org|commons\.wikimedia\.org)\/[^\s]*$/.test(c.licenseUrl))
+  )
+    return `${path}: credit.licenseUrl must be on creativecommons.org or commons.wikimedia.org`;
   if (c.source !== "Wikimedia Commons") return `${path}: credit.source must be "Wikimedia Commons"`;
   return null;
 }
 
 /** A JSON file of the version, or the error to show the creator; never throws. */
-function readJson(files: Map<string, Uint8Array>, path: string): { ok: true; value: unknown } | { ok: false; error: string } {
+function readJson(
+  files: Map<string, Uint8Array>,
+  path: string,
+): { ok: true; value: unknown } | { ok: false; error: string } {
   const bytes = files.get(path);
   if (bytes === undefined) return { ok: false, error: `${path} is missing` };
   try {
@@ -106,13 +134,17 @@ function loadClipFiles(files: Map<string, Uint8Array>, allPaths: ReadonlySet<str
     const shape = clipShapeError(raw.value, path);
     if (shape) errors.push(shape);
     else if (meta.name !== name) errors.push(`${path}: name ${JSON.stringify(meta.name)} does not match the file name`);
-    else if (typeof meta.mp4 !== "string" || meta.mp4 === "" || typeof meta.poster !== "string" || meta.poster === "") errors.push(`${path}: needs mp4 and poster`);
+    else if (typeof meta.mp4 !== "string" || meta.mp4 === "" || typeof meta.poster !== "string" || meta.poster === "")
+      errors.push(`${path}: needs mp4 and poster`);
     else if (!plainName(meta.mp4) || (meta.webm !== undefined && !plainName(meta.webm)) || !plainName(meta.poster)) {
       const field = !plainName(meta.mp4) ? "mp4" : meta.webm !== undefined && !plainName(meta.webm) ? "webm" : "poster";
       errors.push(`${path}: ${field} ${JSON.stringify(meta[field])} must be a plain file name, not a path`);
     } else {
-      const media = [`clips/${meta.mp4}`, ...(meta.webm ? [`clips/${meta.webm}`] : []), `clips/${meta.poster}`].filter((p) => !allPaths.has(p));
-      if (media.length) errors.push(`${path}: ${media.join(", ")} ${media.length === 1 ? "is" : "are"} not among the version's files`);
+      const media = [`clips/${meta.mp4}`, ...(meta.webm ? [`clips/${meta.webm}`] : []), `clips/${meta.poster}`].filter(
+        (p) => !allPaths.has(p),
+      );
+      if (media.length)
+        errors.push(`${path}: ${media.join(", ")} ${media.length === 1 ? "is" : "are"} not among the version's files`);
       else clips[name] = meta as ClipMeta;
     }
   }
@@ -123,7 +155,11 @@ function loadClipFiles(files: Map<string, Uint8Array>, allPaths: ReadonlySet<str
  * The photo library from photos/*.json, re-implementing scripts/photo.ts loadPhotos on the upload's Map: free
  * licences only, credited, both image files present in the version. One error per photo, in loadPhotos' order.
  */
-function loadPhotoFiles(files: Map<string, Uint8Array>, allPaths: ReadonlySet<string>, errors: string[]): Record<string, PhotoMeta> {
+function loadPhotoFiles(
+  files: Map<string, Uint8Array>,
+  allPaths: ReadonlySet<string>,
+  errors: string[],
+): Record<string, PhotoMeta> {
   const photos: Record<string, PhotoMeta> = {};
   for (const { path, name } of jsonChildren(files, "photos")) {
     const raw = readJson(files, path);
@@ -145,9 +181,11 @@ function loadPhotoFiles(files: Map<string, Uint8Array>, allPaths: ReadonlySet<st
       errors.push(`${path}: ${field} ${JSON.stringify((meta as Obj)[field])} must be a plain file name, not a path`);
     } else {
       const media = [`photos/${meta.webp}`, `photos/${meta.jpg}`].filter((p) => !allPaths.has(p));
-      if (media.length) errors.push(`${path}: ${media.join(", ")} ${media.length === 1 ? "is" : "are"} not among the version's files`);
+      if (media.length)
+        errors.push(`${path}: ${media.join(", ")} ${media.length === 1 ? "is" : "are"} not among the version's files`);
       else if (!lic.ok) errors.push(`${path}: ${lic.reason}`);
-      else if (!meta.credit?.author?.trim() || !meta.credit.sourceUrl) errors.push(`${path}: credit needs author and sourceUrl`);
+      else if (!meta.credit?.author?.trim() || !meta.credit.sourceUrl)
+        errors.push(`${path}: credit needs author and sourceUrl`);
       else photos[name] = meta;
     }
   }
@@ -160,39 +198,65 @@ function speechFile(n: number, x: unknown, allPaths: ReadonlySet<string>): { fil
   if (!isObj(x)) return { errors: [`${at} must be an object`] };
   const errors: string[] = [];
   const { textSha256: sha, mime, durationSec, words, audio } = x;
-  if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) errors.push(`${at}.textSha256 must be 64 lowercase hex characters`);
+  if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha))
+    errors.push(`${at}.textSha256 must be 64 lowercase hex characters`);
   if (mime !== "audio/mpeg" && mime !== "audio/wav") errors.push(`${at}.mime must be audio/mpeg or audio/wav`);
-  if (typeof durationSec !== "number" || !Number.isFinite(durationSec) || durationSec <= 0) errors.push(`${at}.durationSec must be a finite number over 0`);
+  if (typeof durationSec !== "number" || !Number.isFinite(durationSec) || durationSec <= 0)
+    errors.push(`${at}.durationSec must be a finite number over 0`);
   if (!Array.isArray(words)) {
     errors.push(`${at}.words must be an array of { word, start, end, charStart, charEnd }`);
   } else {
     words.forEach((w, i) => {
-      const bad = !isObj(w) || typeof w.word !== "string" || ["start", "end", "charStart", "charEnd"].some((k) => typeof w[k] !== "number" || !Number.isFinite(w[k] as number));
+      const bad =
+        !isObj(w) ||
+        typeof w.word !== "string" ||
+        ["start", "end", "charStart", "charEnd"].some(
+          (k) => typeof w[k] !== "number" || !Number.isFinite(w[k] as number),
+        );
       if (bad) errors.push(`${at}.words[${i}] must be a string word with finite start, end, charStart and charEnd`);
     });
   }
-  const expected = mime === "audio/mpeg" ? `audio/part-${n}.mp3` : mime === "audio/wav" ? `audio/part-${n}.wav` : undefined;
+  const expected =
+    mime === "audio/mpeg" ? `audio/part-${n}.mp3` : mime === "audio/wav" ? `audio/part-${n}.wav` : undefined;
   if (typeof audio !== "string") errors.push(`${at}.audio must be the audio file's path inside the version`);
-  else if (expected !== undefined && audio !== expected) errors.push(`${at}.audio must be ${expected} for mime ${mime}`);
+  else if (expected !== undefined && audio !== expected)
+    errors.push(`${at}.audio must be ${expected} for mime ${mime}`);
   else if (!allPaths.has(audio)) errors.push(`${at}.audio ${JSON.stringify(audio)} is not among the version's files`);
   if (errors.length) return { errors };
-  return { file: { textSha256: sha as string, mime: mime as string, durationSec: durationSec as number, words: words as TtsWord[], audio: audio as string } };
+  return {
+    file: {
+      textSha256: sha as string,
+      mime: mime as string,
+      durationSec: durationSec as number,
+      words: words as TtsWord[],
+      audio: audio as string,
+    },
+  };
 }
 
 /** Parses augio.json; unknown fields at either level are errors so a typo cannot silently change the voice. */
 export function parseAugioConfig(x: unknown): { ok: true; config: AugioConfig } | { ok: false; errors: string[] } {
   if (!isObj(x)) return { ok: false, errors: ["must be an object with title, language and voice"] };
   const errors: string[] = [];
-  for (const k of Object.keys(x)) if (!["title", "language", "voice"].includes(k)) errors.push(`unknown field ${JSON.stringify(k)} (allowed: title, language, voice)`);
-  if (typeof x.title !== "string" || x.title.length < 1 || x.title.length > 120) errors.push("title must be a string of 1 to 120 characters");
-  if (!(LANGUAGES as readonly string[]).includes(x.language as string)) errors.push(`language must be one of ${LANGUAGES.join(", ")}`);
+  for (const k of Object.keys(x))
+    if (!["title", "language", "voice"].includes(k))
+      errors.push(`unknown field ${JSON.stringify(k)} (allowed: title, language, voice)`);
+  if (typeof x.title !== "string" || x.title.length < 1 || x.title.length > 120)
+    errors.push("title must be a string of 1 to 120 characters");
+  if (!(LANGUAGES as readonly string[]).includes(x.language as string))
+    errors.push(`language must be one of ${LANGUAGES.join(", ")}`);
   if (!isObj(x.voice)) {
     errors.push("voice must be an object with id, style and model");
   } else {
-    for (const k of Object.keys(x.voice)) if (!["id", "style", "model"].includes(k)) errors.push(`voice: unknown field ${JSON.stringify(k)} (allowed: id, style, model)`);
-    if (typeof x.voice.id !== "string" || !VOICE_ID.test(x.voice.id)) errors.push(`voice.id ${JSON.stringify(x.voice.id)} must be 3-20 letters or voice_ plus 6-64 letters and digits`);
-    if (typeof x.voice.style !== "string" || x.voice.style.length > 200) errors.push("voice.style must be a string of at most 200 characters");
-    if (typeof x.voice.model !== "string" || !VOICE_MODELS.includes(x.voice.model as (typeof VOICE_MODELS)[number])) errors.push(`voice.model must be ${VOICE_MODELS.join(" or ")}`);
+    for (const k of Object.keys(x.voice))
+      if (!["id", "style", "model"].includes(k))
+        errors.push(`voice: unknown field ${JSON.stringify(k)} (allowed: id, style, model)`);
+    if (typeof x.voice.id !== "string" || !VOICE_ID.test(x.voice.id))
+      errors.push(`voice.id ${JSON.stringify(x.voice.id)} must be 3-20 letters or voice_ plus 6-64 letters and digits`);
+    if (typeof x.voice.style !== "string" || x.voice.style.length > 200)
+      errors.push("voice.style must be a string of at most 200 characters");
+    if (typeof x.voice.model !== "string" || !VOICE_MODELS.includes(x.voice.model as (typeof VOICE_MODELS)[number]))
+      errors.push(`voice.model must be ${VOICE_MODELS.join(" or ")}`);
   }
   if (errors.length) return { ok: false, errors };
   return { ok: true, config: x as AugioConfig };
@@ -213,9 +277,19 @@ export async function compileVersion(i: CompileInput): Promise<CompileResult> {
   }
 }
 
-type CompileInput = { handle: string; slug: string; version: number; files: Map<string, Uint8Array>; paths?: ReadonlySet<string> };
+type CompileInput = {
+  handle: string;
+  slug: string;
+  version: number;
+  files: Map<string, Uint8Array>;
+  paths?: ReadonlySet<string>;
+};
 type CompileResult =
-  | { ok: true; feed: { version: number; parts: TimedPart[]; photos: Record<string, PhotoSource> }; config: AugioConfig }
+  | {
+      ok: true;
+      feed: { version: number; parts: TimedPart[]; photos: Record<string, PhotoSource> };
+      config: AugioConfig;
+    }
   | { ok: false; errors: string[] };
 
 async function compileInner(i: CompileInput): Promise<CompileResult> {
@@ -246,7 +320,8 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
     } catch (e) {
       v = { ok: false, errors: [`could not be read: ${(e as Error).message}`] };
     }
-    if (v.ok && v.part.followup !== undefined) v = { ok: false, errors: ["followup is reserved for AI follow-ups; remove it from uploaded parts"] };
+    if (v.ok && v.part.followup !== undefined)
+      v = { ok: false, errors: ["followup is reserved for AI follow-ups; remove it from uploaded parts"] };
     if (v.ok) parts.push(v.part);
     else {
       errors.push(...v.errors.map((e) => `part ${n}: ${e}`));
@@ -257,21 +332,36 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
   const url = (p: string) => mediaUrl(i.handle, i.slug, i.version, p);
   // Like buildThread's copyClips/copyPhotos: only the clips the thread plays, but the WHOLE photo library,
   // because follow-ups may show any photo.
-  const used = new Set(parts.flatMap((p) => (p ? p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : []))) : [])));
+  const used = new Set(
+    parts.flatMap((p) =>
+      p ? p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : []))) : [],
+    ),
+  );
   const sources: Record<string, ClipSource & { events?: ClipEvent[] }> = {};
   for (const name of used) {
     const m = clips[name];
     if (!m) continue; // validatePart already named the missing recording
     sources[name] = {
-      width: m.width, height: m.height, duration: m.duration,
-      mp4: url(`clips/${m.mp4}`), ...(m.webm ? { webm: url(`clips/${m.webm}`) } : {}), poster: url(`clips/${m.poster}`),
+      width: m.width,
+      height: m.height,
+      duration: m.duration,
+      mp4: url(`clips/${m.mp4}`),
+      ...(m.webm ? { webm: url(`clips/${m.webm}`) } : {}),
+      poster: url(`clips/${m.poster}`),
       ...(m.web ? { url: m.web.url, credit: webCredit(m.web) } : {}),
       ...(m.events ? { events: m.events } : {}),
     };
   }
   const photoSources: Record<string, PhotoSource> = {};
   for (const [name, m] of Object.entries(photos)) {
-    photoSources[name] = { width: m.width, height: m.height, description: m.description, webp: url(`photos/${m.webp}`), jpg: url(`photos/${m.jpg}`), credit: m.credit };
+    photoSources[name] = {
+      width: m.width,
+      height: m.height,
+      description: m.description,
+      webp: url(`photos/${m.webp}`),
+      jpg: url(`photos/${m.jpg}`),
+      credit: m.credit,
+    };
   }
 
   const speech = new Map<string, SpeechFile>();
@@ -297,7 +387,9 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
     const file = checked.file;
     const sha = await textSha256(parseNarration(part.narration).spoken);
     if (sha !== file.textSha256) {
-      errors.push(`part ${n}: speech/part-${n}.json was made for different text (its sha256 is ${file.textSha256}, the narration hashes to ${sha})`);
+      errors.push(
+        `part ${n}: speech/part-${n}.json was made for different text (its sha256 is ${file.textSha256}, the narration hashes to ${sha})`,
+      );
       speechOf.push(undefined);
       continue;
     }

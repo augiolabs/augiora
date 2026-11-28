@@ -26,12 +26,21 @@ describe("WorkersAiStt", () => {
     expect(calls[0]!.input).toMatchObject({ audio: btoa("webm-bytes"), task: "transcribe", vad_filter: true });
   });
 
-  it.each(["", "  ", "Thank you.", "you", "You", "Thanks for watching!", "Thank you. Thank you.", "[Music]", "(silence)", "...", "Bye."])(
-    "treats the noise transcript %j as empty",
-    async (noise) => {
-      expect(await new WorkersAiStt(fakeAi(noise).ai).transcribe(bytes("x"), "audio/mp4")).toBe("");
-    },
-  );
+  it.each([
+    "",
+    "  ",
+    "Thank you.",
+    "you",
+    "You",
+    "Thanks for watching!",
+    "Thank you. Thank you.",
+    "[Music]",
+    "(silence)",
+    "...",
+    "Bye.",
+  ])("treats the noise transcript %j as empty", async (noise) => {
+    expect(await new WorkersAiStt(fakeAi(noise).ai).transcribe(bytes("x"), "audio/mp4")).toBe("");
+  });
 
   it("keeps real questions that contain those words", () => {
     expect(isNoiseTranscript("Thank you, but how do I install it?")).toBe(false);
@@ -56,14 +65,26 @@ describe("LocalWhisperStt (mocked fetch)", () => {
   it("posts the raw audio with its content type and returns the trimmed text", async () => {
     const { f, calls } = fakeFetch(Response.json({ text: " What is a hook? " }));
     const audio = bytes("webm-bytes");
-    const text = await new LocalWhisperStt("http://127.0.0.1:8792/transcribe", f).transcribe(audio, "audio/webm;codecs=opus");
+    const text = await new LocalWhisperStt("http://127.0.0.1:8792/transcribe", f).transcribe(
+      audio,
+      "audio/webm;codecs=opus",
+    );
     expect(text).toBe("What is a hook?");
     expect(calls[0]!.url).toBe("http://127.0.0.1:8792/transcribe");
-    expect(calls[0]!.init).toMatchObject({ method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: audio });
+    expect(calls[0]!.init).toMatchObject({
+      method: "POST",
+      headers: { "content-type": "audio/webm;codecs=opus" },
+      body: audio,
+    });
   });
 
   it("treats a noise transcript as empty", async () => {
-    expect(await new LocalWhisperStt("http://x/t", fakeFetch(Response.json({ text: "Thank you." })).f).transcribe(bytes("x"), "audio/mp4")).toBe("");
+    expect(
+      await new LocalWhisperStt("http://x/t", fakeFetch(Response.json({ text: "Thank you." })).f).transcribe(
+        bytes("x"),
+        "audio/mp4",
+      ),
+    ).toBe("");
   });
 
   it("throws when the server fails", async () => {
@@ -91,7 +112,12 @@ describe("providersFor stt", () => {
   });
 
   it("uses the local whisper when LOCAL_STT_URL is set, over the AI binding, but not under USE_FAKES", () => {
-    const over = { AI: fakeAi("x").ai, LOCAL_STT_URL: "http://127.0.0.1:8792/transcribe", OPENROUTER_API_KEY: "test-key-not-real", GEMINI_API_KEY: "k" };
+    const over = {
+      AI: fakeAi("x").ai,
+      LOCAL_STT_URL: "http://127.0.0.1:8792/transcribe",
+      OPENROUTER_API_KEY: "test-key-not-real",
+      GEMINI_API_KEY: "k",
+    };
     const live = providersFor(makeEnv({ ...over, USE_FAKES: "false" }).env)!;
     expect(live.stt).toBeInstanceOf(LocalWhisperStt);
     expect(live.kinds.stt).toBe("local-whisper");

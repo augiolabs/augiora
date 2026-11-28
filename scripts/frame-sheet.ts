@@ -21,10 +21,12 @@ const SETTLED = 0.35;
 export function keyframes(part: Pick<TimedPart, "durationSec" | "pauses" | "elements">): Keyframe[] {
   const dur = part.durationSec;
   const raw: Keyframe[] = [];
-  for (const end of new Set(part.elements.map((e) => Math.min(e.t1, dur)))) raw.push({ t: end - SETTLED, label: "built" });
+  for (const end of new Set(part.elements.map((e) => Math.min(e.t1, dur))))
+    raw.push({ t: end - SETTLED, label: "built" });
   // A recording or photo is worth a look once each camera move has settled.
   for (const e of part.elements) {
-    const keys: { t0: number; dur?: number }[] = e.type === "clip" ? e.panes.flatMap((p) => p.camera) : e.type === "photo" ? e.camera : [];
+    const keys: { t0: number; dur?: number }[] =
+      e.type === "clip" ? e.panes.flatMap((p) => p.camera) : e.type === "photo" ? e.camera : [];
     for (const k of keys) {
       const move = k.dur ?? CAMERA_MOVE;
       if (k.t0 + move < e.t1) raw.push({ t: Math.min(k.t0 + move + 0.1, dur), label: "camera" });
@@ -44,7 +46,15 @@ export function keyframes(part: Pick<TimedPart, "durationSec" | "pauses" | "elem
   return out;
 }
 
-const TYPES: Record<string, string> = { json: "application/json", wav: "audio/wav", mp3: "audio/mpeg", mp4: "video/mp4", webm: "video/webm", jpg: "image/jpeg", webp: "image/webp" };
+const TYPES: Record<string, string> = {
+  json: "application/json",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
 
 /** Serves a feed built into `dir` as the player's /api/feed and /feed/* (public/feed is left alone), with byte ranges for video. */
 function feedFrom(dir: string): Plugin {
@@ -54,7 +64,8 @@ function feedFrom(dir: string): Plugin {
       server.middlewares.use((req, res, next) => {
         const url = decodeURIComponent((req.url ?? "").split("?")[0] as string);
         const rel = url === "/api/feed" ? "feed.json" : url.startsWith("/feed/") ? normalize(url.slice(6)) : undefined;
-        if (!rel || rel.startsWith("..") || !existsSync(join(dir, rel)) || !statSync(join(dir, rel)).isFile()) return next();
+        if (!rel || rel.startsWith("..") || !existsSync(join(dir, rel)) || !statSync(join(dir, rel)).isFile())
+          return next();
         const body = readFileSync(join(dir, rel));
         res.setHeader("Content-Type", TYPES[rel.split(".").pop() ?? ""] ?? "application/octet-stream");
         res.setHeader("Cache-Control", "no-store");
@@ -86,14 +97,22 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export async function main(root: string, argv = process.argv.slice(2)) {
   const slug = arg(argv, "--slug") ?? DEFAULT_SLUG;
   // --thread previews a thread.json outside content/ (its clips/ and photos/ next to it), e.g. a scratch recording.
-  const thread = arg(argv, "--thread") ? resolve(process.env.INIT_CWD ?? process.cwd(), arg(argv, "--thread")!) : contentPaths(root, slug).thread;
+  const thread = arg(argv, "--thread")
+    ? resolve(process.env.INIT_CWD ?? process.cwd(), arg(argv, "--thread")!)
+    : contentPaths(root, slug).thread;
   const out = arg(argv, "--out") ?? join(root, ".superpowers/sheets", slug);
   const port = Number(arg(argv, "--port") ?? process.env.AGU_SHEET_PORT) || 5193;
   const feedDir = mkdtempSync(join(tmpdir(), "agu-sheet-"));
   const feed = await buildThread({ threadPath: thread, outDir: feedDir, tts: new FakeTts() });
   mkdirSync(out, { recursive: true });
 
-  const server = await createServer({ root, configFile: false, logLevel: "error", plugins: [feedFrom(feedDir)], server: { port, host: "127.0.0.1" } });
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: "error",
+    plugins: [feedFrom(feedDir)],
+    server: { port, host: "127.0.0.1" },
+  });
   await server.listen();
   const base = server.resolvedUrls?.local[0] ?? `http://127.0.0.1:${port}/`;
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
@@ -109,7 +128,9 @@ export async function main(root: string, argv = process.argv.slice(2)) {
       for (const k of keyframes(part)) {
         const src = await page.evaluate(
           async ([n, t]) => {
-            const agu = (window as unknown as { __agu: { seek(n: number, t: number): void; clipsSettled(): Promise<void> } }).__agu;
+            const agu = (
+              window as unknown as { __agu: { seek(n: number, t: number): void; clipsSettled(): Promise<void> } }
+            ).__agu;
             agu.seek(n!, t!);
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             await agu.clipsSettled(); // recordings seek asynchronously
@@ -118,7 +139,11 @@ export async function main(root: string, argv = process.argv.slice(2)) {
           },
           [part.n, k.t] as const,
         );
-        const caption = part.captions.filter((c) => c.t0 <= k.t && k.t < c.t1 + 1.5).map((c) => c.text).slice(-8).join(" ");
+        const caption = part.captions
+          .filter((c) => c.t0 <= k.t && k.t < c.t1 + 1.5)
+          .map((c) => c.text)
+          .slice(-8)
+          .join(" ");
         frames.push({ src, k, caption });
       }
       const html = `<!doctype html><meta charset="utf-8"><style>
@@ -128,7 +153,10 @@ export async function main(root: string, argv = process.argv.slice(2)) {
         figcaption{margin-top:6px;color:#8F8E88;line-height:1.3} b{color:#E8CB6A}</style>
         <h1>${esc(slug)} · part ${part.n}: ${esc(part.title)} · ${part.durationSec.toFixed(1)} s (fake voice)</h1>
         <div class="grid">${frames
-          .map((f) => `<figure><img src="${f.src}"><figcaption><b>${f.k.t.toFixed(2)} s ${f.k.label}</b><br>${esc(f.caption)}</figcaption></figure>`)
+          .map(
+            (f) =>
+              `<figure><img src="${f.src}"><figcaption><b>${f.k.t.toFixed(2)} s ${f.k.label}</b><br>${esc(f.caption)}</figcaption></figure>`,
+          )
           .join("")}</div>`;
       const sheet = await browser.newPage({ viewport: { width: 3 * 324 + 2 * 16 + 48, height: 600 } });
       await sheet.setContent(html);

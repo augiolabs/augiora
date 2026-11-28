@@ -45,7 +45,9 @@ describe("speech to text per language", () => {
   });
   it("WorkersAiStt sends the language to Whisper only when it is given", async () => {
     const calls: Record<string, unknown>[] = [];
-    const ai = { run: async (_m: string, input: Record<string, unknown>) => (calls.push(input), { text: "Mi a skill?" }) } as unknown as Ai;
+    const ai = {
+      run: async (_m: string, input: Record<string, unknown>) => (calls.push(input), { text: "Mi a skill?" }),
+    } as unknown as Ai;
     const stt = new WorkersAiStt(ai);
     await stt.transcribe(new ArrayBuffer(4), "audio/webm");
     await stt.transcribe(new ArrayBuffer(4), "audio/webm", "hu");
@@ -54,11 +56,26 @@ describe("speech to text per language", () => {
   });
 });
 
-async function setup(config: Record<string, unknown> = { title: "Intro", language: "hu", voice: { id: "Sulafat", style: "Calm.", model: "gemini-3.8-flash-tts" } }, over: Partial<Env> = {}) {
+async function setup(
+  config: Record<string, unknown> = {
+    title: "Intro",
+    language: "hu",
+    voice: { id: "Sulafat", style: "Calm.", model: "gemini-3.8-flash-tts" },
+  },
+  over: Partial<Env> = {},
+) {
   const made = makeEnv(over);
-  const seeded = await seedAugio(made.env, { handle: "fuszti", slug: "intro", files: await augioFilesFromContent("stand-in", config) });
+  const seeded = await seedAugio(made.env, {
+    handle: "fuszti",
+    slug: "intro",
+    files: await augioFilesFromContent("stand-in", config),
+  });
   const ask = async (id: string, text: string, sid = "a".repeat(32)) => {
-    await made.env.DB.prepare("INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, ?, 1, 0, ?, ?, 1)").bind(id, text, seeded.augioId, sid).run();
+    await made.env.DB.prepare(
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, ?, 1, 0, ?, ?, 1)",
+    )
+      .bind(id, text, seeded.augioId, sid)
+      .run();
   };
   return { ...made, ...seeded, ask };
 }
@@ -68,10 +85,16 @@ function spies() {
   const p = fakeProviders();
   const seen: Message[][] = [];
   const spoken: string[] = [];
-  const model: ModelProvider = { chat: async (messages, ...rest) => (seen.push(messages), p.model.chat(messages, ...rest)) };
+  const model: ModelProvider = {
+    chat: async (messages, ...rest) => (seen.push(messages), p.model.chat(messages, ...rest)),
+  };
   const fake = new FakeTts();
   const tts: TtsProvider = { synthesize: async (text) => (spoken.push(text), fake.synthesize(text)) };
-  return { deps: { model, search: p.search, tts, curated: [{ id: "ignored", text: "not used for an augio" }] }, seen, spoken };
+  return {
+    deps: { model, search: p.search, tts, curated: [{ id: "ignored", text: "not used for an augio" }] },
+    seen,
+    spoken,
+  };
 }
 
 describe("processQuestion for an augio", () => {
@@ -83,7 +106,9 @@ describe("processQuestion for an augio", () => {
     const first = JSON.parse(s.seen[0]![1]!.content!.split("\n")[1]!) as { curated_ids: string[] };
     expect(first.curated_ids).toEqual(["source"]);
     expect(s.spoken).toHaveLength(1);
-    expect(s.spoken[0]!.startsWith("Ezt a választ mesterséges intelligencia készítette. Forrás: fuszti anyagai. ")).toBe(true);
+    expect(
+      s.spoken[0]!.startsWith("Ezt a választ mesterséges intelligencia készítette. Forrás: fuszti anyagai. "),
+    ).toBe(true);
     expect(s.spoken[0]).toContain("Here is the short answer.");
   });
 
@@ -91,12 +116,26 @@ describe("processQuestion for an augio", () => {
     const t = await setup();
     await t.ask(Q1, "How does the loop work?");
     await processQuestion(t.env, Q1, direct, spies().deps);
-    const row = (await t.env.DB.prepare("SELECT augio_id, session_id, n, question_id, json FROM parts").first()) as { augio_id: string; session_id: string; n: number; question_id: string; json: string };
+    const row = (await t.env.DB.prepare("SELECT augio_id, session_id, n, question_id, json FROM parts").first()) as {
+      augio_id: string;
+      session_id: string;
+      n: number;
+      question_id: string;
+      json: string;
+    };
     expect([row.augio_id, row.session_id, row.n, row.question_id]).toEqual([t.augioId, "a".repeat(32), 1, Q1]);
     const part = JSON.parse(row.json);
-    expect(part).toMatchObject({ n: 4, kind: "followup", audioUrl: `/api/a/fuszti/intro/audio/${Q1}.wav`, followup: { question: "How does the loop work?" } });
+    expect(part).toMatchObject({
+      n: 4,
+      kind: "followup",
+      audioUrl: `/api/a/fuszti/intro/audio/${Q1}.wav`,
+      followup: { question: "How does the loop work?" },
+    });
     expect(t.r2.store.has(`augios/${t.creatorId}/intro/followups/${"a".repeat(32)}/${Q1}.wav`)).toBe(true);
-    expect(await t.env.DB.prepare("SELECT status, part_n FROM questions WHERE id = ?").bind(Q1).first()).toEqual({ status: "done", part_n: 1 });
+    expect(await t.env.DB.prepare("SELECT status, part_n FROM questions WHERE id = ?").bind(Q1).first()).toEqual({
+      status: "done",
+      part_n: 1,
+    });
   });
 
   it("numbers per session: two questions in one session get 1 and 2, another session starts again at 1", async () => {
@@ -106,8 +145,15 @@ describe("processQuestion for an augio", () => {
     await t.ask(Q2, "What about the sandbox?");
     await t.ask(Q3, "And skills?", other);
     for (const id of [Q1, Q2, Q3]) await processQuestion(t.env, id, direct, spies().deps);
-    const rows = (await t.env.DB.prepare("SELECT session_id, n FROM parts ORDER BY session_id, n").all()).results as { session_id: string; n: number }[];
-    expect(rows.map((r) => [r.session_id === other ? "b" : "a", r.n])).toEqual([["a", 1], ["a", 2], ["b", 1]]);
+    const rows = (await t.env.DB.prepare("SELECT session_id, n FROM parts ORDER BY session_id, n").all()).results as {
+      session_id: string;
+      n: number;
+    }[];
+    expect(rows.map((r) => [r.session_id === other ? "b" : "a", r.n])).toEqual([
+      ["a", 1],
+      ["a", 2],
+      ["b", 1],
+    ]);
   });
 
   it("logs one model and one tts spend per answer, and a retry adds nothing", async () => {
@@ -116,7 +162,11 @@ describe("processQuestion for an augio", () => {
     const s = spies();
     await processQuestion(t.env, Q1, direct, s.deps);
     await processQuestion(t.env, Q1, direct, s.deps);
-    const log = (await t.env.DB.prepare("SELECT creator_id, augio_id, kind, units, usd_estimate FROM spend_log ORDER BY kind").all()).results as Record<string, unknown>[];
+    const log = (
+      await t.env.DB.prepare(
+        "SELECT creator_id, augio_id, kind, units, usd_estimate FROM spend_log ORDER BY kind",
+      ).all()
+    ).results as Record<string, unknown>[];
     expect(log.map((r) => r.kind)).toEqual(["model", "tts"]);
     expect(log.every((r) => r.creator_id === t.creatorId && r.augio_id === t.augioId)).toBe(true);
     expect(log.find((r) => r.kind === "tts")!.units).toBe(s.spoken[0]!.length);
@@ -127,9 +177,14 @@ describe("processQuestion for an augio", () => {
     const t = await setup();
     await t.ask(Q1, "Write me a poem");
     await processQuestion(t.env, Q1, direct, spies().deps);
-    expect(await t.env.DB.prepare("SELECT status, part_n FROM questions WHERE id = ?").bind(Q1).first()).toEqual({ status: "refused", part_n: null });
+    expect(await t.env.DB.prepare("SELECT status, part_n FROM questions WHERE id = ?").bind(Q1).first()).toEqual({
+      status: "refused",
+      part_n: null,
+    });
     expect(((await t.env.DB.prepare("SELECT COUNT(*) AS n FROM parts").first()) as { n: number }).n).toBe(0);
-    expect(((await t.env.DB.prepare("SELECT kind FROM spend_log").all()).results as { kind: string }[]).map((r) => r.kind)).toEqual(["model"]);
+    expect(
+      ((await t.env.DB.prepare("SELECT kind FROM spend_log").all()).results as { kind: string }[]).map((r) => r.kind),
+    ).toEqual(["model"]);
   });
 
   it("a refusal that is run again logs the model spend once and stays refused", async () => {
@@ -137,25 +192,43 @@ describe("processQuestion for an augio", () => {
     await t.ask(Q1, "Write me a poem");
     await processQuestion(t.env, Q1, direct, spies().deps);
     await processQuestion(t.env, Q1, direct, spies().deps);
-    expect(await t.env.DB.prepare("SELECT status FROM questions WHERE id = ?").bind(Q1).first()).toEqual({ status: "refused" });
+    expect(await t.env.DB.prepare("SELECT status FROM questions WHERE id = ?").bind(Q1).first()).toEqual({
+      status: "refused",
+    });
     expect(((await t.env.DB.prepare("SELECT COUNT(*) AS n FROM spend_log").first()) as { n: number }).n).toBe(1);
   });
 
   it("builds real providers from the augio's own voice and language", async () => {
-    const t = await setup({ title: "Intro", language: "es", voice: { id: "voice_abcdef12", style: "Slow.", model: "gemini-3.8-flash-lite-tts" } });
+    const t = await setup({
+      title: "Intro",
+      language: "es",
+      voice: { id: "voice_abcdef12", style: "Slow.", model: "gemini-3.8-flash-lite-tts" },
+    });
     await t.ask(Q1, "How does the loop work?");
     let cfg: VoiceConfig | undefined;
     const s = spies();
     await processQuestion(t.env, Q1, direct, (c) => ((cfg = c), s.deps));
-    expect(cfg).toEqual({ language: "es", voice: "voice_abcdef12", style: "Slow.", model: "gemini-3.8-flash-lite-tts" });
+    expect(cfg).toEqual({
+      language: "es",
+      voice: "voice_abcdef12",
+      style: "Slow.",
+      model: "gemini-3.8-flash-lite-tts",
+    });
     expect(s.spoken[0]!.startsWith("Esta respuesta la generó una IA a partir del material de fuszti. ")).toBe(true);
   });
 
   it("fails the question when the augio's version cannot be loaded", async () => {
     const t = await setup();
-    await t.env.DB.prepare("INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, 'x', 1, 0, 'missing', 'a', 1)").bind(Q1).run();
+    await t.env.DB.prepare(
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, 'x', 1, 0, 'missing', 'a', 1)",
+    )
+      .bind(Q1)
+      .run();
     await expect(processQuestion(t.env, Q1, direct, spies().deps)).rejects.toThrow();
-    expect(((await t.env.DB.prepare("SELECT status FROM questions WHERE id = ?").bind(Q1).first()) as { status: string }).status).toBe("failed");
+    expect(
+      ((await t.env.DB.prepare("SELECT status FROM questions WHERE id = ?").bind(Q1).first()) as { status: string })
+        .status,
+    ).toBe("failed");
   });
 
   it("answers against the version the question was asked on, even after a republish", async () => {

@@ -91,13 +91,34 @@ describe("validSlug", () => {
 
 describe("safeFilePath", () => {
   it("accepts safe media and data paths", () => {
-    for (const p of ["audio/part-1.mp3", "clips/qa-terminal.mp4", "speech/part-1.json", "curated/source.md", "augio.json"]) {
+    for (const p of [
+      "audio/part-1.mp3",
+      "clips/qa-terminal.mp4",
+      "speech/part-1.json",
+      "curated/source.md",
+      "augio.json",
+    ]) {
       expect(safeFilePath(p)).toBe(p);
     }
   });
 
   it("refuses path traversal and unsafe shapes", () => {
-    const bad = ["../x", "/x", "a//b", "a\\b", "%2e%2e/x", "A.json", "x.svg", "x.html", "", "a".repeat(201), "a\u0000b", ".hidden", "a/./b", "audio/.."];
+    const bad = [
+      "../x",
+      "/x",
+      "a//b",
+      "a\\b",
+      "%2e%2e/x",
+      "A.json",
+      "x.svg",
+      "x.html",
+      "",
+      "a".repeat(201),
+      "a\u0000b",
+      ".hidden",
+      "a/./b",
+      "audio/..",
+    ];
     for (const p of bad) {
       expect(safeFilePath(p)).toBeNull();
     }
@@ -138,7 +159,16 @@ describe("isServed", () => {
   });
 
   it("does not serve data, curated, speech or root files", () => {
-    for (const p of ["clips/a.json", "photos/a.json", "curated/x.md", "speech/part-1.json", "feed.json", "augio.json", "thread.json", "audio/x.json"]) {
+    for (const p of [
+      "clips/a.json",
+      "photos/a.json",
+      "curated/x.md",
+      "speech/part-1.json",
+      "feed.json",
+      "augio.json",
+      "thread.json",
+      "audio/x.json",
+    ]) {
       expect(isServed(p)).toBe(false);
     }
   });

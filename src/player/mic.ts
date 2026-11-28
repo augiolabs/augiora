@@ -27,7 +27,17 @@ export type MicDeps<M> = {
 /** Recordings shorter than this are taken as a pause with nothing said and are dropped. */
 export const MIN_RECORDING_MS = 700;
 
-type Take<M> = { rec: RecorderLike; type: string; chunks: Blob[]; meta: M; t0: number; ms: number; send: boolean; failed: boolean; selfStopped: boolean };
+type Take<M> = {
+  rec: RecorderLike;
+  type: string;
+  chunks: Blob[];
+  meta: M;
+  t0: number;
+  ms: number;
+  send: boolean;
+  failed: boolean;
+  selfStopped: boolean;
+};
 
 export class Mic<M> {
   private stream: StreamLike | null = null;
@@ -90,7 +100,17 @@ export class Mic<M> {
     } catch {
       return this.deps.onNotice("failed");
     }
-    const take: Take<M> = { rec, type, chunks: [], meta, t0: this.deps.now(), ms: 0, send: false, failed: false, selfStopped: false };
+    const take: Take<M> = {
+      rec,
+      type,
+      chunks: [],
+      meta,
+      t0: this.deps.now(),
+      ms: 0,
+      send: false,
+      failed: false,
+      selfStopped: false,
+    };
     rec.ondataavailable = (e) => {
       if (e.data.size > 0) take.chunks.push(e.data);
     };

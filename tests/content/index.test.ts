@@ -33,7 +33,9 @@ describe("curated content", () => {
   it("rejects a folder without source.md, a post.md beside it, and unsafe file names", () => {
     expect(() => listCurated(join(vault({ "b/notes.md": "x" }), "content/b"))).toThrow(/source\.md/);
     expect(() => listCurated(join(vault({ "c/source.md": "x", "c/post.md": "y" }), "content/c"))).toThrow(/post/);
-    expect(() => listCurated(join(vault({ "d/source.md": "x", "d/My Notes.md": "y" }), "content/d"))).toThrow(/My Notes/);
+    expect(() => listCurated(join(vault({ "d/source.md": "x", "d/My Notes.md": "y" }), "content/d"))).toThrow(
+      /My Notes/,
+    );
   });
 
   it("generates a module listing every agu's docs", () => {

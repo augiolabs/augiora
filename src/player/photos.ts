@@ -42,6 +42,10 @@ export class PhotoMedia {
 
   /** Dev and e2e: each photo's URL and whether it is drawable. */
   state(): { key: string; src: string; loaded: boolean }[] {
-    return [...this.images].map(([key, img]) => ({ key, src: img.currentSrc || img.src, loaded: img.complete && img.naturalWidth > 0 }));
+    return [...this.images].map(([key, img]) => ({
+      key,
+      src: img.currentSrc || img.src,
+      loaded: img.complete && img.naturalWidth > 0,
+    }));
   }
 }

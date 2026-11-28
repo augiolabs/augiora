@@ -5,10 +5,20 @@ import type { TimedPart } from "../scene/types";
 
 /** The 14 pieces of the blog favicon (public/favicon.svg), in its viewBox units. */
 const PIECES: [number, number, number, number][] = [
-  [10, 12, 36, 12], [36, 12, 62, 12], [10, 12, 23, 34], [23, 34, 36, 56],
-  [62, 12, 49, 34], [49, 34, 36, 56], [36, 12, 23, 34], [23, 34, 10, 56],
-  [36, 12, 49, 34], [49, 34, 62, 56], [23, 34, 36, 34], [36, 34, 49, 34],
-  [36, 12, 36, 34], [36, 34, 36, 56],
+  [10, 12, 36, 12],
+  [36, 12, 62, 12],
+  [10, 12, 23, 34],
+  [23, 34, 36, 56],
+  [62, 12, 49, 34],
+  [49, 34, 36, 56],
+  [36, 12, 23, 34],
+  [23, 34, 10, 56],
+  [36, 12, 49, 34],
+  [49, 34, 62, 56],
+  [23, 34, 36, 34],
+  [36, 34, 49, 34],
+  [36, 12, 36, 34],
+  [36, 34, 36, 56],
 ];
 
 /**
@@ -22,9 +32,36 @@ const MARGIN = 60;
 const SCALE = (MONOGRAM_WIDTH_RATIO * W) / 52; // the pieces span x 10..62, y 12..56 in favicon units
 /** The six closed triangular facets the pieces enclose, as favicon points; one lights up per syllable onset. */
 const FACETS: [number, number][][] = [
-  [[10, 12], [36, 12], [23, 34]], [[36, 12], [62, 12], [49, 34]],
-  [[36, 12], [23, 34], [36, 34]], [[36, 12], [36, 34], [49, 34]],
-  [[23, 34], [36, 34], [36, 56]], [[36, 34], [49, 34], [36, 56]],
+  [
+    [10, 12],
+    [36, 12],
+    [23, 34],
+  ],
+  [
+    [36, 12],
+    [62, 12],
+    [49, 34],
+  ],
+  [
+    [36, 12],
+    [23, 34],
+    [36, 34],
+  ],
+  [
+    [36, 12],
+    [36, 34],
+    [49, 34],
+  ],
+  [
+    [23, 34],
+    [36, 34],
+    [36, 56],
+  ],
+  [
+    [36, 34],
+    [49, 34],
+    [36, 56],
+  ],
 ];
 const CX = W - MARGIN - 26 * SCALE;
 /** Bottom of the monogram's strokes; the caption block's last baseline sits here too. */
@@ -35,7 +72,10 @@ const DRIFT = 3 * SCALE;
 /** Chalk stroke width: a hairline that scales gently with size. */
 const STROKE = Math.max(2.4, 0.7 * SCALE);
 /** Soft chalk halo around a lit piece: stacked round strokes, widest and faintest first (widths in favicon units). */
-const HALO: [width: number, alpha: number][] = [[7 * SCALE, 0.05], [4 * SCALE, 0.09]];
+const HALO: [width: number, alpha: number][] = [
+  [7 * SCALE, 0.05],
+  [4 * SCALE, 0.09],
+];
 const HALF = 4 * SCALE + DRIFT; // half the widest halo plus drift
 /** Everything the monogram draws (drift and halo included) stays inside this box; scenes and captions stay out of it. */
 export const MONOGRAM_BOX = {
@@ -55,7 +95,13 @@ export const MONOGRAM_LEFT = CX - 26 * SCALE;
 export function monogram(level: number, part?: TimedPart, t = 0, speaking = true): DrawOp[] {
   const l = Math.min(1, Math.max(0, level));
   const glow = part && speaking ? glowAt(part, t, l, FACETS.length) : new Array<number>(FACETS.length).fill(0);
-  const loud = l > 0 ? l : Math.min(1, glow.reduce((s, v) => s + v, 0));
+  const loud =
+    l > 0
+      ? l
+      : Math.min(
+          1,
+          glow.reduce((s, v) => s + v, 0),
+        );
   const ink = part ? 0.78 + 0.22 * loud : 1;
   const segs = PIECES.map(([x1, y1, x2, y2]) => {
     let dx = (x1 + x2) / 2 - 36;
@@ -85,9 +131,11 @@ export function monogram(level: number, part?: TimedPart, t = 0, speaking = true
       const q = pts[(k + 1) % pts.length]!;
       return { x1: p[0], y1: p[1], x2: q[0], y2: q[1] };
     });
-    for (const [width, alpha] of HALO) for (const e of edges) halo.push({ type: "line", ...e, color: THEME.emphasis, opacity: alpha * v, width });
+    for (const [width, alpha] of HALO)
+      for (const e of edges) halo.push({ type: "line", ...e, color: THEME.emphasis, opacity: alpha * v, width });
     halo.push({ type: "poly", points: pts, color: THEME.emphasis, opacity: 0.5 * v });
-    for (const e of edges) core.push({ type: "line", ...e, color: THEME.emphasis, opacity: 0.95 * v, width: STROKE * 1.3 });
+    for (const e of edges)
+      core.push({ type: "line", ...e, color: THEME.emphasis, opacity: 0.95 * v, width: STROKE * 1.3 });
   });
   const lines: DrawOp[] = segs.map((s) => ({ type: "line", ...s, color: THEME.ink, opacity: ink, width: STROKE }));
   return [...halo, ...lines, ...core];

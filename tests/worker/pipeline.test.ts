@@ -33,7 +33,8 @@ const deps = () => {
 };
 const status = (env: ReturnType<typeof makeEnv>["env"], id: string) =>
   env.DB.prepare("SELECT * FROM questions WHERE id = ?").bind(id).first<any>();
-const nParts = async (env: ReturnType<typeof makeEnv>["env"]) => (await env.DB.prepare("SELECT COUNT(*) AS c FROM parts").first<{ c: number }>())!.c;
+const nParts = async (env: ReturnType<typeof makeEnv>["env"]) =>
+  (await env.DB.prepare("SELECT COUNT(*) AS c FROM parts").first<{ c: number }>())!.c;
 
 describe("scripted fakes", () => {
   it("pick three paths", () => {
@@ -53,7 +54,12 @@ describe("processQuestion", () => {
     expect(JSON.parse(q.steps)).toContain("run_script");
     const row = await env.DB.prepare("SELECT json FROM parts").first<{ json: string }>();
     const part = JSON.parse(row!.json);
-    expect(part).toMatchObject({ n: 4, kind: "followup", followup: { question: "How does the loop work?", research: false, sources: [] }, audioUrl: "/api/audio/11111111-1111-1111-1111-111111111111.wav" });
+    expect(part).toMatchObject({
+      n: 4,
+      kind: "followup",
+      followup: { question: "How does the loop work?", research: false, sources: [] },
+      audioUrl: "/api/audio/11111111-1111-1111-1111-111111111111.wav",
+    });
     expect(part.elements.map((e: any) => e.x)).toEqual([120, 420, 720]);
     expect(r2.store.has("followups/11111111-1111-1111-1111-111111111111.wav")).toBe(true);
   });
@@ -96,7 +102,18 @@ describe("processQuestion", () => {
     const runner = cachingRunner();
     await processQuestion(env, "s1", runner, deps());
     expect(runner.ran).toEqual(
-      expect.arrayContaining(["load", "model-1", "tool-1-0", "tool-1-1", "model-2", "tool-2-0", "model-3", "model-4", "tool-4-0", "publish"]),
+      expect.arrayContaining([
+        "load",
+        "model-1",
+        "tool-1-0",
+        "tool-1-1",
+        "model-2",
+        "tool-2-0",
+        "model-3",
+        "model-4",
+        "tool-4-0",
+        "publish",
+      ]),
     );
   });
 
@@ -115,7 +132,11 @@ describe("processQuestion", () => {
     const { env } = makeEnv();
     await ask(env, "f1", "How does it work?");
     const d = deps();
-    d.model = { chat: async () => { throw new Error("boom"); } };
+    d.model = {
+      chat: async () => {
+        throw new Error("boom");
+      },
+    };
     await expect(processQuestion(env, "f1", direct, d)).rejects.toThrow("boom");
     expect((await status(env, "f1")).status).toBe("failed");
   });
@@ -123,16 +144,20 @@ describe("processQuestion", () => {
   it("marks the question failed when resolving the deps throws, instead of leaving it pending", async () => {
     const { env } = makeEnv();
     await ask(env, "x1", "How does it work?");
-    await expect(processQuestion(env, "x1", direct, () => { throw new Error("no providers configured"); })).rejects.toThrow(
-      "no providers configured",
-    );
+    await expect(
+      processQuestion(env, "x1", direct, () => {
+        throw new Error("no providers configured");
+      }),
+    ).rejects.toThrow("no providers configured");
     expect((await status(env, "x1")).status).toBe("failed");
   });
 
   it("resolves deps inside the try: no provider setup or an unknown agu fails the question", async () => {
     const bare = makeEnv({ USE_FAKES: "false" });
     await ask(bare.env, "x2", "How does it work?");
-    await expect(processQuestion(bare.env, "x2", direct, () => pipelineDeps(bare.env))).rejects.toThrow("no providers configured");
+    await expect(processQuestion(bare.env, "x2", direct, () => pipelineDeps(bare.env))).rejects.toThrow(
+      "no providers configured",
+    );
     expect((await status(bare.env, "x2")).status).toBe("failed");
 
     const { env } = makeEnv({ AGU_SLUG: "nope" });
@@ -142,7 +167,9 @@ describe("processQuestion", () => {
   });
 
   it("publish throws and inserts no row when feed.json cannot be fetched, so the step retries", async () => {
-    const { env } = makeEnv({ ASSETS: { fetch: async () => new Response("down", { status: 500 }) } as unknown as Fetcher });
+    const { env } = makeEnv({
+      ASSETS: { fetch: async () => new Response("down", { status: 500 }) } as unknown as Fetcher,
+    });
     await ask(env, "x4", "How does it work?");
     await expect(processQuestion(env, "x4", direct, deps())).rejects.toThrow(/500/);
     expect(await nParts(env)).toBe(0);
@@ -168,16 +195,37 @@ describe("processQuestion", () => {
 });
 
 describe("follow-ups and the photo library", () => {
-  const credit = { author: "Diego Delso", license: "CC BY-SA 4.0", sourceUrl: "https://commons.wikimedia.org/wiki/File:A.jpg", source: "Wikimedia Commons" };
-  const photos = { arts: { width: 2000, height: 1000, description: "City of Arts and Sciences.", webp: "/feed/photos/arts.webp", jpg: "/feed/photos/arts.jpg", credit } };
+  const credit = {
+    author: "Diego Delso",
+    license: "CC BY-SA 4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:A.jpg",
+    source: "Wikimedia Commons",
+  };
+  const photos = {
+    arts: {
+      width: 2000,
+      height: 1000,
+      description: "City of Arts and Sciences.",
+      webp: "/feed/photos/arts.webp",
+      jpg: "/feed/photos/arts.jpg",
+      credit,
+    },
+  };
   const part = (src: string) => ({
     title: "The opera house",
     narration: "[a]This is the opera house in Valencia.",
-    scenes: [{ at: "a", elements: [{ type: "photo", at: "s", src, camera: [{ at: "a", rect: [500, 200, 800, 400], dur: 4 }] }] }],
+    scenes: [
+      {
+        at: "a",
+        elements: [{ type: "photo", at: "s", src, camera: [{ at: "a", rect: [500, 200, 800, 400], dur: 4 }] }],
+      },
+    ],
   });
 
   it("lists library photos to the agent, accepts a draft placing one and publishes it with its credit", async () => {
-    const { env } = makeEnv({ ASSETS: { fetch: async () => Response.json({ version: 1, parts: MAIN_PARTS, photos }) } as unknown as Fetcher });
+    const { env } = makeEnv({
+      ASSETS: { fetch: async () => Response.json({ version: 1, parts: MAIN_PARTS, photos }) } as unknown as Fetcher,
+    });
     await ask(env, "p1", "What is the white building?");
     const turn = (...toolCalls: { id: string; name: string; arguments: string }[]) => ({ toolCalls });
     const call = (name: string, args: unknown) => ({ id: name, name, arguments: JSON.stringify(args) });
@@ -188,17 +236,26 @@ describe("follow-ups and the photo library", () => {
       turn(call("finish", {})),
     ]);
     await processQuestion(env, "p1", direct, { ...deps(), model });
-    expect(model.calls[0]!.messages[1]!.content).toContain('"photos":[{"name":"arts","description":"City of Arts and Sciences.","width":2000,"height":1000}]');
+    expect(model.calls[0]!.messages[1]!.content).toContain(
+      '"photos":[{"name":"arts","description":"City of Arts and Sciences.","width":2000,"height":1000}]',
+    );
     expect(model.calls[1]!.messages.at(-1)!.content).toContain('no photo \\"nope\\"');
     const published = JSON.parse((await env.DB.prepare("SELECT json FROM parts").first<{ json: string }>())!.json);
-    expect(published.elements[0]).toMatchObject({ type: "photo", webp: "/feed/photos/arts.webp", credit: "Photo: Diego Delso, CC BY-SA 4.0, Wikimedia Commons" });
+    expect(published.elements[0]).toMatchObject({
+      type: "photo",
+      webp: "/feed/photos/arts.webp",
+      credit: "Photo: Diego Delso, CC BY-SA 4.0, Wikimedia Commons",
+    });
     expect(published.credits).toEqual([{ photo: "arts", ...credit }]);
   });
 
   it("without a library in the feed, a photo draft is rejected", async () => {
     const { env } = makeEnv();
     await ask(env, "p2", "What is the white building?");
-    const model = new FakeModel([{ toolCalls: [{ id: "s", name: "submit_draft", arguments: JSON.stringify({ part: part("arts") }) }] }, { toolCalls: [{ id: "r", name: "refuse", arguments: '{"message":"No."}' }] }]);
+    const model = new FakeModel([
+      { toolCalls: [{ id: "s", name: "submit_draft", arguments: JSON.stringify({ part: part("arts") }) }] },
+      { toolCalls: [{ id: "r", name: "refuse", arguments: '{"message":"No."}' }] },
+    ]);
     await processQuestion(env, "p2", direct, { ...deps(), model });
     expect(model.calls[1]!.messages.at(-1)!.content).toContain("known: none");
     expect(model.calls[0]!.messages[1]!.content).not.toContain("photos");

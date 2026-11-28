@@ -6,31 +6,55 @@ import { describe, expect, it, vi } from "vitest";
 import { buildThread } from "../../scripts/build-thread";
 import { ffmpegBin, loadClips } from "../../scripts/clip";
 import {
-  CommonsProvider, MAX_DOWNLOAD_BYTES, MAX_WIDTH, USER_AGENT, commonsCandidate, commonsTitle, importPhoto, loadPhotos, oneLine, refusal, searchPhotos, searchSheetHtml,
+  CommonsProvider,
+  MAX_DOWNLOAD_BYTES,
+  MAX_WIDTH,
+  USER_AGENT,
+  commonsCandidate,
+  commonsTitle,
+  importPhoto,
+  loadPhotos,
+  oneLine,
+  refusal,
+  searchPhotos,
+  searchSheetHtml,
 } from "../../scripts/photo";
 import { FakeTts } from "../../src/tts/fake";
 
 /** A Commons API page as `prop=imageinfo&iiprop=url|size|mime|extmetadata` returns it (formatversion 2). */
-function page(title: string, o: { license?: string; artist?: string; width?: number; nonFree?: boolean; index?: number; mime?: string } = {}) {
+function page(
+  title: string,
+  o: { license?: string; artist?: string; width?: number; nonFree?: boolean; index?: number; mime?: string } = {},
+) {
   const width = o.width ?? 2400;
   const file = title.replace(/^File:/, "").replace(/ /g, "_");
   return {
     title,
     index: o.index ?? 1,
-    imageinfo: [{
-      width, height: width / 2, mime: o.mime ?? "image/jpeg",
-      url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${file}`,
-      thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${file}/2000px-${file}`,
-      descriptionurl: `https://commons.wikimedia.org/wiki/${file}`,
-      extmetadata: {
-        LicenseShortName: { value: o.license ?? "CC BY-SA 4.0" },
-        Artist: { value: o.artist ?? '<a href="//commons.wikimedia.org/wiki/User:Diego_Delso" title="User:Diego Delso">Diego Delso</a>' },
-        AttributionRequired: { value: "true" },
-        LicenseUrl: { value: "https://creativecommons.org/licenses/by-sa/4.0" },
-        ImageDescription: { value: 'The <a href="x">City of Arts and Sciences</a>, Valencia, at dusk. Second sentence.' },
-        ...(o.nonFree ? { NonFree: { value: "true" } } : {}),
+    imageinfo: [
+      {
+        width,
+        height: width / 2,
+        mime: o.mime ?? "image/jpeg",
+        url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${file}`,
+        thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${file}/2000px-${file}`,
+        descriptionurl: `https://commons.wikimedia.org/wiki/${file}`,
+        extmetadata: {
+          LicenseShortName: { value: o.license ?? "CC BY-SA 4.0" },
+          Artist: {
+            value:
+              o.artist ??
+              '<a href="//commons.wikimedia.org/wiki/User:Diego_Delso" title="User:Diego Delso">Diego Delso</a>',
+          },
+          AttributionRequired: { value: "true" },
+          LicenseUrl: { value: "https://creativecommons.org/licenses/by-sa/4.0" },
+          ImageDescription: {
+            value: 'The <a href="x">City of Arts and Sciences</a>, Valencia, at dusk. Second sentence.',
+          },
+          ...(o.nonFree ? { NonFree: { value: "true" } } : {}),
+        },
       },
-    }],
+    ],
   };
 }
 
@@ -52,7 +76,8 @@ function fetchWithDownload(download: { contentType?: string; contentLength?: str
   const fn = (async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, signal: (init?.signal as AbortSignal | null) ?? null });
-    if (url.startsWith("https://commons.wikimedia.org/w/api.php")) return Response.json({ query: { pages: [page("File:Arts.jpg")] } });
+    if (url.startsWith("https://commons.wikimedia.org/w/api.php"))
+      return Response.json({ query: { pages: [page("File:Arts.jpg")] } });
     const res = {
       ok: true,
       status: 200,
@@ -78,7 +103,9 @@ describe("user agent", () => {
     try {
       delete process.env.AGU_CONTACT;
       vi.resetModules();
-      expect((await import("../../scripts/photo")).USER_AGENT).toBe("agu-photo/0.1 (set AGU_CONTACT to your site or email)");
+      expect((await import("../../scripts/photo")).USER_AGENT).toBe(
+        "agu-photo/0.1 (set AGU_CONTACT to your site or email)",
+      );
       process.env.AGU_CONTACT = "me@example.com";
       vi.resetModules();
       expect((await import("../../scripts/photo")).USER_AGENT).toBe("agu-photo/0.1 (me@example.com)");
@@ -94,7 +121,10 @@ describe("Commons titles", () => {
   it.each([
     ["File:Ciutat de les Arts.jpg", "File:Ciutat de les Arts.jpg"],
     ["Ciutat_de_les_Arts.jpg", "File:Ciutat de les Arts.jpg"],
-    ["https://commons.wikimedia.org/wiki/File:Ciutat_de_les_Arts%2C_Val%C3%A8ncia.jpg", "File:Ciutat de les Arts, València.jpg"],
+    [
+      "https://commons.wikimedia.org/wiki/File:Ciutat_de_les_Arts%2C_Val%C3%A8ncia.jpg",
+      "File:Ciutat de les Arts, València.jpg",
+    ],
     ["https://commons.wikimedia.org/w/index.php?title=File:A_b.jpg&oldid=1", "File:A b.jpg"],
     ["https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/A_b.jpg/800px-A_b.jpg", "File:A b.jpg"],
     ["https://upload.wikimedia.org/wikipedia/commons/a/ab/A_b.jpg", "File:A b.jpg"],
@@ -109,8 +139,11 @@ describe("Commons candidates", () => {
   it("reads licence, plain-text author, links and a sized download from extmetadata", () => {
     const c = commonsCandidate(page("File:Arts.jpg"));
     expect(c.credit).toEqual({
-      author: "Diego Delso", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
-      sourceUrl: "https://commons.wikimedia.org/wiki/Arts.jpg", source: "Wikimedia Commons",
+      author: "Diego Delso",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+      sourceUrl: "https://commons.wikimedia.org/wiki/Arts.jpg",
+      source: "Wikimedia Commons",
     });
     expect(c.description).toBe("The City of Arts and Sciences, Valencia, at dusk.");
     expect(c.downloadUrl).toContain("/thumb/"); // 2400 px original: the 2000 px version
@@ -119,7 +152,9 @@ describe("Commons candidates", () => {
   });
 
   it("refuses non-free, unknown licences, missing authors and non-photos", () => {
-    expect(refusal(commonsCandidate(page("File:A.jpg", { license: "CC BY-NC-SA 2.0" })))).toContain("not a free licence");
+    expect(refusal(commonsCandidate(page("File:A.jpg", { license: "CC BY-NC-SA 2.0" })))).toContain(
+      "not a free licence",
+    );
     expect(refusal(commonsCandidate(page("File:A.jpg", { license: "" })))).toContain("no licence");
     expect(refusal(commonsCandidate(page("File:A.jpg", { nonFree: true })))).toContain("non-free");
     expect(refusal(commonsCandidate(page("File:A.jpg", { artist: "" })))).toContain("no author");
@@ -136,7 +171,10 @@ describe("Commons candidates", () => {
 
 describe("search", () => {
   it("asks the API for bitmaps with a user agent and hides files that are not free", async () => {
-    const { fn, calls } = mockFetch([page("File:B.jpg", { index: 2, license: "CC BY-ND 4.0" }), page("File:A.jpg", { index: 1 })]);
+    const { fn, calls } = mockFetch([
+      page("File:B.jpg", { index: 2, license: "CC BY-ND 4.0" }),
+      page("File:A.jpg", { index: 1 }),
+    ]);
     const r = await searchPhotos(new CommonsProvider(fn), "arts sciences valencia", 5);
     expect(r.free.map((c) => c.title)).toEqual(["File:A.jpg"]);
     expect(r.hidden.map((c) => c.title)).toEqual(["File:B.jpg"]);
@@ -161,15 +199,43 @@ describe("import", () => {
   const testJpeg = () => {
     const dir = mkdtempSync(join(tmpdir(), "agu-photo-src-"));
     const f = join(dir, "src.jpg");
-    execFileSync(bin, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=2400x1200", "-frames:v", "1", f]);
+    execFileSync(bin, [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc=size=2400x1200",
+      "-frames:v",
+      "1",
+      f,
+    ]);
     return new Uint8Array(readFileSync(f));
   };
 
   it("downloads, scales to at most 2000 px and writes webp, jpg and a credit json", async () => {
     const { fn, calls } = mockFetch([page("File:Arts.jpg")], testJpeg());
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
-    const meta = await importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn, today: "2026-10-31" });
-    expect(meta).toMatchObject({ name: "arts", width: MAX_WIDTH, height: 1000, webp: "arts.webp", jpg: "arts.jpg", title: "File:Arts.jpg", retrieved: "2026-10-31", attributionRequired: true });
+    const meta = await importPhoto({
+      ref: "File:Arts.jpg",
+      dir,
+      name: "arts",
+      provider: new CommonsProvider(fn),
+      fetchFn: fn,
+      today: "2026-10-31",
+    });
+    expect(meta).toMatchObject({
+      name: "arts",
+      width: MAX_WIDTH,
+      height: 1000,
+      webp: "arts.webp",
+      jpg: "arts.jpg",
+      title: "File:Arts.jpg",
+      retrieved: "2026-10-31",
+      attributionRequired: true,
+    });
     expect(meta.credit.author).toBe("Diego Delso");
     expect(readFileSync(join(dir, "arts.webp")).subarray(8, 12).toString()).toBe("WEBP");
     expect(readFileSync(join(dir, "arts.jpg"))[0]).toBe(0xff);
@@ -182,7 +248,9 @@ describe("import", () => {
   it("refuses a non-free file before downloading anything", async () => {
     const { fn, calls } = mockFetch([page("File:Arts.jpg", { license: "CC BY-NC 2.0" })]);
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
-    await expect(importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn })).rejects.toThrow(/refused: .*not a free licence/);
+    await expect(
+      importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }),
+    ).rejects.toThrow(/refused: .*not a free licence/);
     expect(calls).toHaveLength(1);
     expect(existsSync(join(dir, "arts.json"))).toBe(false);
   });
@@ -199,24 +267,27 @@ describe("import", () => {
   it("refuses a download whose content-type is not an image, naming the URL", async () => {
     const { fn } = fetchWithDownload({ contentType: "text/html" });
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
-    await expect(importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }))
-      .rejects.toThrow(/content-type "text\/html" for https:\/\/upload\.wikimedia\.org\/.* is not an image/);
+    await expect(
+      importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }),
+    ).rejects.toThrow(/content-type "text\/html" for https:\/\/upload\.wikimedia\.org\/.* is not an image/);
     expect(existsSync(join(dir, "arts.json"))).toBe(false);
   });
 
   it("refuses a download whose content-length is over the cap, naming the URL", async () => {
     const { fn } = fetchWithDownload({ contentType: "image/jpeg", contentLength: String(MAX_DOWNLOAD_BYTES + 1) });
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
-    await expect(importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }))
-      .rejects.toThrow(/https:\/\/upload\.wikimedia\.org\/.* over the \d+ byte limit/);
+    await expect(
+      importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }),
+    ).rejects.toThrow(/https:\/\/upload\.wikimedia\.org\/.* over the \d+ byte limit/);
     expect(existsSync(join(dir, "arts.json"))).toBe(false);
   });
 
   it("refuses a download whose actual bytes are over the cap, naming the URL", async () => {
     const { fn } = fetchWithDownload({ contentType: "image/jpeg", body: new Uint8Array(MAX_DOWNLOAD_BYTES + 1) });
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
-    await expect(importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }))
-      .rejects.toThrow(/https:\/\/upload\.wikimedia\.org\/.* over the \d+ byte limit/);
+    await expect(
+      importPhoto({ ref: "File:Arts.jpg", dir, name: "arts", provider: new CommonsProvider(fn), fetchFn: fn }),
+    ).rejects.toThrow(/https:\/\/upload\.wikimedia\.org\/.* over the \d+ byte limit/);
     expect(existsSync(join(dir, "arts.json"))).toBe(false);
   });
 
@@ -224,7 +295,15 @@ describe("import", () => {
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
     writeFileSync(join(dir, "x.webp"), "");
     writeFileSync(join(dir, "x.jpg"), "");
-    const meta = { name: "x", webp: "x.webp", jpg: "x.jpg", width: 10, height: 10, description: "", credit: { author: "a", license: "CC BY-NC 4.0", sourceUrl: "https://c", source: "Wikimedia Commons" } };
+    const meta = {
+      name: "x",
+      webp: "x.webp",
+      jpg: "x.jpg",
+      width: 10,
+      height: 10,
+      description: "",
+      credit: { author: "a", license: "CC BY-NC 4.0", sourceUrl: "https://c", source: "Wikimedia Commons" },
+    };
     writeFileSync(join(dir, "x.json"), JSON.stringify(meta));
     expect(loadPhotos(dir).errors.join()).toContain("not a free licence");
   });
@@ -232,16 +311,38 @@ describe("import", () => {
   it("the build copies the library into the feed and publishes it for follow-ups", async () => {
     const { fn } = mockFetch([page("File:Arts.jpg")], testJpeg());
     const content = mkdtempSync(join(tmpdir(), "agu-photo-thread-"));
-    await importPhoto({ ref: "File:Arts.jpg", dir: join(content, "photos"), name: "arts", provider: new CommonsProvider(fn), fetchFn: fn });
-    const narration = "[open]This is the City of Arts and Sciences in Valencia, seen from the river bed park at dusk. [zoom]Look at the opera house.";
-    writeFileSync(join(content, "thread.json"), JSON.stringify([{ title: "Valencia", narration, scenes: [{ at: "open", elements: [{ type: "photo", at: "s", src: "arts" }] }] }]));
+    await importPhoto({
+      ref: "File:Arts.jpg",
+      dir: join(content, "photos"),
+      name: "arts",
+      provider: new CommonsProvider(fn),
+      fetchFn: fn,
+    });
+    const narration =
+      "[open]This is the City of Arts and Sciences in Valencia, seen from the river bed park at dusk. [zoom]Look at the opera house.";
+    writeFileSync(
+      join(content, "thread.json"),
+      JSON.stringify([
+        { title: "Valencia", narration, scenes: [{ at: "open", elements: [{ type: "photo", at: "s", src: "arts" }] }] },
+      ]),
+    );
     const out = join(content, "feed");
     mkdirSync(out);
-    const feed = await buildThread({ threadPath: join(content, "thread.json"), outDir: out, tts: new FakeTts(), urlBase: "/feed/x" });
+    const feed = await buildThread({
+      threadPath: join(content, "thread.json"),
+      outDir: out,
+      tts: new FakeTts(),
+      urlBase: "/feed/x",
+    });
     expect(existsSync(join(out, "photos/arts.webp"))).toBe(true);
     expect(existsSync(join(out, "photos/arts.jpg"))).toBe(true);
     const json = JSON.parse(readFileSync(join(out, "feed.json"), "utf8"));
-    expect(json.photos.arts).toMatchObject({ webp: "/feed/x/photos/arts.webp", jpg: "/feed/x/photos/arts.jpg", width: 2000, credit: { author: "Diego Delso" } });
+    expect(json.photos.arts).toMatchObject({
+      webp: "/feed/x/photos/arts.webp",
+      jpg: "/feed/x/photos/arts.jpg",
+      width: 2000,
+      credit: { author: "Diego Delso" },
+    });
     expect(feed.parts[0]!.credits).toEqual([{ photo: "arts", ...json.photos.arts.credit }]);
   });
 });
@@ -251,7 +352,20 @@ describe("plain file names", () => {
     const dir = mkdtempSync(join(tmpdir(), "agu-clips-"));
     writeFileSync(join(dir, "x.webm"), "");
     writeFileSync(join(dir, "x.jpg"), "");
-    writeFileSync(join(dir, "x.json"), JSON.stringify({ name: "x", kind: "other", width: 10, height: 10, duration: 1, fps: 30, mp4: "../x.mp4", webm: "x.webm", poster: "x.jpg" }));
+    writeFileSync(
+      join(dir, "x.json"),
+      JSON.stringify({
+        name: "x",
+        kind: "other",
+        width: 10,
+        height: 10,
+        duration: 1,
+        fps: 30,
+        mp4: "../x.mp4",
+        webm: "x.webm",
+        poster: "x.jpg",
+      }),
+    );
     const errors = loadClips(dir).errors.join("\n");
     expect(errors).toContain("clips/x.json: mp4");
     expect(errors).toContain("plain file name");
@@ -261,7 +375,15 @@ describe("plain file names", () => {
   it("rejects a photo whose webp has a backslash, naming the JSON file and field", () => {
     const dir = mkdtempSync(join(tmpdir(), "agu-photos-"));
     writeFileSync(join(dir, "p.jpg"), "");
-    const meta = { name: "p", webp: "sub\\p.webp", jpg: "p.jpg", width: 10, height: 10, description: "", credit: { author: "a", license: "CC BY 4.0", sourceUrl: "https://c", source: "Wikimedia Commons" } };
+    const meta = {
+      name: "p",
+      webp: "sub\\p.webp",
+      jpg: "p.jpg",
+      width: 10,
+      height: 10,
+      description: "",
+      credit: { author: "a", license: "CC BY 4.0", sourceUrl: "https://c", source: "Wikimedia Commons" },
+    };
     writeFileSync(join(dir, "p.json"), JSON.stringify(meta));
     const errors = loadPhotos(dir).errors.join("\n");
     expect(errors).toContain("photos/p.json: webp");

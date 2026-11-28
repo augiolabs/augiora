@@ -39,11 +39,18 @@ function fakeTurnstile() {
   return { calls: () => calls, get: async (): Promise<string> => `cf-${++calls}` };
 }
 
-function setup(tokens: string[] = [`s1.sid.${MONTH}.sig`], o: { storage?: ReturnType<typeof fakeStorage>; now?: () => Date } = {}) {
+function setup(
+  tokens: string[] = [`s1.sid.${MONTH}.sig`],
+  o: { storage?: ReturnType<typeof fakeStorage>; now?: () => Date } = {},
+) {
   const storage = o.storage ?? fakeStorage();
   const fetch = fakeSessionFetch(tokens);
   const turnstile = fakeTurnstile();
-  const store = createSessionStore({ storage, fetchFn: fetch.f, now: o.now ?? (() => new Date(0)) } satisfies SessionStoreDeps);
+  const store = createSessionStore({
+    storage,
+    fetchFn: fetch.f,
+    now: o.now ?? (() => new Date(0)),
+  } satisfies SessionStoreDeps);
   return { store, storage, calls: fetch.calls, turnstile };
 }
 
@@ -80,7 +87,11 @@ describe("createSessionStore", () => {
   it("a fresh page reads the stored token without minting again", async () => {
     const storage = fakeStorage();
     const turnstile = fakeTurnstile();
-    const first = createSessionStore({ storage, fetchFn: fakeSessionFetch([`s1.sid.${MONTH}.sig`]).f, now: () => new Date(0) });
+    const first = createSessionStore({
+      storage,
+      fetchFn: fakeSessionFetch([`s1.sid.${MONTH}.sig`]).f,
+      now: () => new Date(0),
+    });
     const token = await first.get(BASE, turnstile.get);
     const again = fakeSessionFetch([`s1.other.${MONTH}.sig`]); // would answer a different token
     const reloaded = createSessionStore({ storage, fetchFn: again.f, now: () => new Date(0) });
@@ -91,7 +102,9 @@ describe("createSessionStore", () => {
 
   it("mints a new token when under a day of the old one's life remains", async () => {
     let sec = 0;
-    const { store, calls, turnstile } = setup([`s1.old.${MONTH}.sig`, `s1.new.${2 * MONTH}.sig`], { now: () => new Date(sec * 1000) });
+    const { store, calls, turnstile } = setup([`s1.old.${MONTH}.sig`, `s1.new.${2 * MONTH}.sig`], {
+      now: () => new Date(sec * 1000),
+    });
     const first = await store.get(BASE, turnstile.get);
     sec = MONTH - DAY / 2; // 28.5 days in: half a day of the old token remains
     expect(store.peek(BASE)).toBeNull();
@@ -157,7 +170,12 @@ describe("createSessionStore", () => {
 describe("browserStorage", () => {
   it("falls back to a store that remembers nothing when touching localStorage throws", () => {
     const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-    Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => { throw new Error("denied"); } });
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: () => {
+        throw new Error("denied");
+      },
+    });
     try {
       const s = browserStorage();
       s.setItem("k", "v");

@@ -26,7 +26,8 @@ export class ReplayTts implements TtsProvider {
   async synthesize(text: string): Promise<TtsResult> {
     const sha = await textSha256(text);
     const file = this.speech.get(sha);
-    if (!file) throw new Error(`no uploaded speech for this text (sha256 ${sha}); upload a speech/part-N.json made for it`);
+    if (!file)
+      throw new Error(`no uploaded speech for this text (sha256 ${sha}); upload a speech/part-N.json made for it`);
     return { audio: new Uint8Array(0), mime: file.mime, durationSec: file.durationSec, words: file.words };
   }
 }

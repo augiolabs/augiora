@@ -10,7 +10,8 @@ import { SCOPES, newToken, type Scope } from "../worker/token";
  * It creates a creator and the first token straight in D1 through wrangler and shows the token once (or, with --save, writes it to a private file and never shows it). The SQL carries only
  * the SHA-256 of the secret. Creators are added by hand for now; a signup flow would replace this command, not the tables.
  */
-const USAGE = 'usage: npm run admin -- creator add --handle <handle> --name "<Name>" [--scopes read,publish,voice,tokens] [--days 365] [--save .env.augio] --env preview|prod|local';
+const USAGE =
+  'usage: npm run admin -- creator add --handle <handle> --name "<Name>" [--scopes read,publish,voice,tokens] [--days 365] [--save .env.augio] --env preview|prod|local';
 const DATABASES = {
   // Every PR preview shares this D1 (unless the PR adds a migration), so a creator added here works on each pr-<N>.augiora.com.
   preview: { name: "agu-preview", args: ["--remote", "--env", "preview"], api: "https://pr-1.augiora.com" },
@@ -19,17 +20,24 @@ const DATABASES = {
 } as const;
 
 const q = (s: string): string => `'${s.replace(/'/g, "''")}'`;
-const hex = (n: number): string => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+const hex = (n: number): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-export function buildCreatorAdd(o: { handle: string; name: string; scopes: Scope[]; days: number; now: Date }): { sql: string; token: string } {
-  if (!validHandle(o.handle)) throw new Error(`handle "${o.handle}" is not allowed: use 2-40 characters from a-z, 0-9 and "-", not reserved`);
+export function buildCreatorAdd(o: { handle: string; name: string; scopes: Scope[]; days: number; now: Date }): {
+  sql: string;
+  token: string;
+} {
+  if (!validHandle(o.handle))
+    throw new Error(`handle "${o.handle}" is not allowed: use 2-40 characters from a-z, 0-9 and "-", not reserved`);
   const name = o.name.trim();
   // oxlint-disable-next-line no-control-regex -- refusing control characters is the point
-  if (!name || name.length > 80 || /[\u0000-\u001f]/.test(name)) throw new Error("name must be 1-80 printable characters");
+  if (!name || name.length > 80 || /[\u0000-\u001f]/.test(name))
+    throw new Error("name must be 1-80 printable characters");
   if (o.scopes.length === 0) throw new Error(`at least one scope is needed (${SCOPES.join(", ")})`);
   const badScope = o.scopes.find((s) => !SCOPES.includes(s));
   if (badScope !== undefined) throw new Error(`unknown scope "${String(badScope)}" (${SCOPES.join(", ")})`);
-  if (!Number.isInteger(o.days) || o.days < 1 || o.days > 3650) throw new Error("days must be a whole number from 1 to 3650");
+  if (!Number.isInteger(o.days) || o.days < 1 || o.days > 3650)
+    throw new Error("days must be a whole number from 1 to 3650");
   const t = newToken();
   const creatorId = hex(8);
   const expires = new Date(o.now.getTime() + o.days * 86_400_000).toISOString();
@@ -48,7 +56,10 @@ const arg = (argv: string[], flag: string): string | undefined => {
 /** Runs `wrangler <args>` from the repository root. Injected in tests. */
 export type Run = (root: string, args: string[]) => void;
 const runWrangler: Run = (root, args) => {
-  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", ...args], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", ...args], {
+    cwd: root,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
 };
 
 export async function main(root: string, argv = process.argv.slice(2), run: Run = runWrangler): Promise<void> {
@@ -59,19 +70,30 @@ export async function main(root: string, argv = process.argv.slice(2), run: Run 
     const env = arg(argv, "--env");
     if (!handle || !name || !env || !(env in DATABASES)) throw new Error(USAGE);
     const scopes = (arg(argv, "--scopes") ?? SCOPES.join(",")).split(",").map((s) => s.trim()) as Scope[];
-    const { sql, token } = buildCreatorAdd({ handle, name, scopes, days: Number(arg(argv, "--days") ?? 365), now: new Date() });
+    const { sql, token } = buildCreatorAdd({
+      handle,
+      name,
+      scopes,
+      days: Number(arg(argv, "--days") ?? 365),
+      now: new Date(),
+    });
     const db = DATABASES[env as keyof typeof DATABASES];
     const save = arg(argv, "--save");
     const saveTo = save ? resolve(root, save) : undefined;
     // Checked before anything is created: a saved token must never overwrite another one.
-    if (saveTo && existsSync(saveTo) && /^AUGIO_TOKEN=/m.test(readFileSync(saveTo, "utf8"))) throw new Error(`${save} already holds an AUGIO_TOKEN; move it aside first`);
+    if (saveTo && existsSync(saveTo) && /^AUGIO_TOKEN=/m.test(readFileSync(saveTo, "utf8")))
+      throw new Error(`${save} already holds an AUGIO_TOKEN; move it aside first`);
     run(root, ["d1", "execute", db.name, ...db.args, "--command", sql]);
     if (saveTo) {
       appendFileSync(saveTo, `AUGIO_TOKEN=${token}\nAUGIO_API=${db.api}\n`, { mode: 0o600 });
       chmodSync(saveTo, 0o600);
-      console.log(`Creator "${handle}" created on ${env}. The token is saved in ${save} (private, git-ignored) and is not shown.`);
+      console.log(
+        `Creator "${handle}" created on ${env}. The token is saved in ${save} (private, git-ignored) and is not shown.`,
+      );
     } else {
-      console.log(`Creator "${handle}" created on ${env}. This token is shown once; store it as AUGIO_TOKEN in .env.augio:\n\n${token}\n`);
+      console.log(
+        `Creator "${handle}" created on ${env}. This token is shown once; store it as AUGIO_TOKEN in .env.augio:\n\n${token}\n`,
+      );
     }
   } catch (e) {
     console.error((e as Error).message);

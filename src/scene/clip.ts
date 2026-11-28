@@ -135,8 +135,14 @@ export function viewRects(cam: Camera, src: Size, panel: Rect) {
   const x1 = Math.min(sx + sw, src.width);
   const y1 = Math.min(sy + sh, src.height);
   return {
-    sx: x0, sy: y0, sw: x1 - x0, sh: y1 - y0,
-    dx: panel.x + (x0 - sx) * cam.s, dy: panel.y + (y0 - sy) * cam.s, dw: (x1 - x0) * cam.s, dh: (y1 - y0) * cam.s,
+    sx: x0,
+    sy: y0,
+    sw: x1 - x0,
+    sh: y1 - y0,
+    dx: panel.x + (x0 - sx) * cam.s,
+    dy: panel.y + (y0 - sy) * cam.s,
+    dw: (x1 - x0) * cam.s,
+    dh: (y1 - y0) * cam.s,
   };
 }
 
@@ -175,7 +181,11 @@ export function resolveCameraRect(
   if (Array.isArray(key.rect)) return { rect: key.rect };
   const label = String(key.rect).replace(/^event:/, "");
   const ev = (meta.events ?? []).find((e) => e.label === label);
-  const known = (meta.events ?? []).filter((e) => e.rect).map((e) => e.label).join(", ") || "none";
+  const known =
+    (meta.events ?? [])
+      .filter((e) => e.rect)
+      .map((e) => e.label)
+      .join(", ") || "none";
   if (!ev) return { error: `no event ${JSON.stringify(label)} in the recording; known: ${known}` };
   if (!ev.rect) return { error: `event ${JSON.stringify(label)} has no box; known: ${known}` };
   const pad = key.pad ?? EVENT_PAD;

@@ -3,7 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { makeD1 } from "./d1";
 
-const files = () => readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort();
+const files = () =>
+  readdirSync("migrations")
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
 const sql = (f: string) => readFileSync(`migrations/${f}`, "utf8");
 
 function db() {
@@ -34,12 +37,17 @@ describe("migration 0002", () => {
   test("parts are numbered per augio and session, and a legacy insert without them still works", () => {
     const d = db();
     const ins = (aug: string, ses: string, n: number, q: string) =>
-      d.prepare("INSERT INTO parts (augio_id, session_id, n, question_id, json) VALUES (?, ?, ?, ?, '{}')").run(aug, ses, n, q);
+      d
+        .prepare("INSERT INTO parts (augio_id, session_id, n, question_id, json) VALUES (?, ?, ?, ?, '{}')")
+        .run(aug, ses, n, q);
     ins("a1", "s1", 1, "q1");
     ins("a1", "s2", 1, "q2");
     expect(() => ins("a1", "s1", 1, "q3")).toThrow();
     d.prepare("INSERT INTO parts (n, question_id, json) VALUES (1, 'legacy', '{}')").run();
-    const row = d.prepare("SELECT augio_id, session_id FROM parts WHERE question_id = 'legacy'").get() as { augio_id: string; session_id: string };
+    const row = d.prepare("SELECT augio_id, session_id FROM parts WHERE question_id = 'legacy'").get() as {
+      augio_id: string;
+      session_id: string;
+    };
     expect(row).toEqual({ augio_id: "", session_id: "" });
   });
 
@@ -58,7 +66,10 @@ describe("migration 0002", () => {
     d.exec(sql(first!));
     d.prepare("INSERT INTO parts (n, question_id, json) VALUES (7, 'old', '{\"n\":7}')").run();
     for (const f of rest) d.exec(sql(f));
-    const row = d.prepare("SELECT n, json, augio_id, session_id FROM parts WHERE question_id = 'old'").get() as Record<string, unknown>;
+    const row = d.prepare("SELECT n, json, augio_id, session_id FROM parts WHERE question_id = 'old'").get() as Record<
+      string,
+      unknown
+    >;
     expect(row).toEqual({ n: 7, json: '{"n":7}', augio_id: "", session_id: "" });
   });
 
@@ -66,12 +77,20 @@ describe("migration 0002", () => {
     const d = db();
     creator(d, "c1", "h1");
     augio(d, "g1", "c1", "intro");
-    d.prepare("INSERT INTO api_tokens (id, creator_id, secret_hash, scopes) VALUES ('t1', 'c1', 'h', '[\"read\"]')").run();
+    d.prepare(
+      "INSERT INTO api_tokens (id, creator_id, secret_hash, scopes) VALUES ('t1', 'c1', 'h', '[\"read\"]')",
+    ).run();
     d.prepare("INSERT INTO augio_versions (augio_id, version) VALUES ('g1', 1)").run();
     expect(() => d.prepare("INSERT INTO augio_versions (augio_id, version) VALUES ('g1', 1)").run()).toThrow();
-    expect(() => d.prepare("INSERT INTO augio_versions (augio_id, version, status) VALUES ('g1', 2, 'weird')").run()).toThrow();
-    expect(() => d.prepare("INSERT INTO augios (id, creator_id, slug, status) VALUES ('g2', 'c1', 'x', 'weird')").run()).toThrow();
-    expect(() => d.prepare("INSERT INTO creators (id, handle, name, status) VALUES ('c9', 'zz', 'N', 'weird')").run()).toThrow();
+    expect(() =>
+      d.prepare("INSERT INTO augio_versions (augio_id, version, status) VALUES ('g1', 2, 'weird')").run(),
+    ).toThrow();
+    expect(() =>
+      d.prepare("INSERT INTO augios (id, creator_id, slug, status) VALUES ('g2', 'c1', 'x', 'weird')").run(),
+    ).toThrow();
+    expect(() =>
+      d.prepare("INSERT INTO creators (id, handle, name, status) VALUES ('c9', 'zz', 'N', 'weird')").run(),
+    ).toThrow();
     d.prepare("INSERT INTO spend_log (creator_id, kind, units, usd_estimate) VALUES ('c1', 'tts', 120, 0.02)").run();
     const t = d.prepare("SELECT paused, expires_at, last_used_at FROM api_tokens").get() as Record<string, unknown>;
     expect(t).toEqual({ paused: 0, expires_at: null, last_used_at: null });

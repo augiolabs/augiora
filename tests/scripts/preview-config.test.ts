@@ -9,7 +9,10 @@ const base = parseJsonc(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8"));
 
 describe("parseJsonc", () => {
   it("drops comments and trailing commas but keeps // and /* inside strings", () => {
-    expect(parseJsonc('{ // c\n "a": "https://x//y", /* b */ "b": ["/*", "*/",], }')).toEqual({ a: "https://x//y", b: ["/*", "*/"] });
+    expect(parseJsonc('{ // c\n "a": "https://x//y", /* b */ "b": ["/*", "*/",], }')).toEqual({
+      a: "https://x//y",
+      b: ["/*", "*/"],
+    });
   });
   it("reads the repo's wrangler.jsonc", () => {
     expect(Object.keys(base.env)).toEqual(["preview", "prod"]);
@@ -17,7 +20,12 @@ describe("parseJsonc", () => {
 });
 
 describe("previewConfig", () => {
-  const cfg = previewConfig(base, { pr: 42, bundle: "/tmp/pr/out", assets: "/tmp/pr/dist", migrations: "/tmp/pr/migrations" });
+  const cfg = previewConfig(base, {
+    pr: 42,
+    bundle: "/tmp/pr/out",
+    assets: "/tmp/pr/dist",
+    migrations: "/tmp/pr/migrations",
+  });
 
   it("names the Worker, the Workflow and the custom domain after the PR", () => {
     expect(cfg.name).toBe("agu-pr-42");
@@ -44,13 +52,32 @@ describe("previewConfig", () => {
   });
 
   it("gives a migration PR its own D1 and bucket, and its migrations folder", () => {
-    const own = previewConfig(base, { pr: 7, bundle: "b", assets: "a", db: { name: "agu-pr-7", id: "abc" }, bucket: "agu-audio-pr-7", migrations: "/m" });
-    expect(own.d1_databases[0]).toMatchObject({ binding: "DB", database_name: "agu-pr-7", database_id: "abc", migrations_dir: "/m" });
+    const own = previewConfig(base, {
+      pr: 7,
+      bundle: "b",
+      assets: "a",
+      db: { name: "agu-pr-7", id: "abc" },
+      bucket: "agu-audio-pr-7",
+      migrations: "/m",
+    });
+    expect(own.d1_databases[0]).toMatchObject({
+      binding: "DB",
+      database_name: "agu-pr-7",
+      database_id: "abc",
+      migrations_dir: "/m",
+    });
     expect(own.r2_buckets[0]).toEqual({ binding: "AUDIO", bucket_name: "agu-audio-pr-7" });
   });
 
   it("fake mode: no keys needed, no Workers AI, no redirect to an augio its empty D1 lacks", () => {
-    const fake = previewConfig(base, { pr: 9, bundle: "b", assets: "a", fake: true, db: { name: "agu-pr-9", id: "x" }, bucket: "agu-audio-pr-9" });
+    const fake = previewConfig(base, {
+      pr: 9,
+      bundle: "b",
+      assets: "a",
+      fake: true,
+      db: { name: "agu-pr-9", id: "x" },
+      bucket: "agu-audio-pr-9",
+    });
     expect(fake.vars.USE_FAKES).toBe("true");
     expect(fake.vars.ROOT_REDIRECT).toBeUndefined();
     expect(fake.ai).toBeUndefined();
@@ -60,7 +87,8 @@ describe("previewConfig", () => {
   });
 
   it("refuses a PR number that is not a positive whole number", () => {
-    for (const pr of [0, -1, 1.5, Number.NaN]) expect(() => previewConfig(base, { pr, bundle: "b", assets: "a" })).toThrow(/--pr/);
+    for (const pr of [0, -1, 1.5, Number.NaN])
+      expect(() => previewConfig(base, { pr, bundle: "b", assets: "a" })).toThrow(/--pr/);
   });
 });
 

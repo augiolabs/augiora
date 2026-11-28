@@ -12,9 +12,36 @@ const MAX_TAG_CHARS = 48;
 /** At most this many tags directly after each other. */
 const MAX_ADJACENT_TAGS = 2;
 
-export const HYPE_WORDS = ["amazing", "incredible", "game-changer", "game changer", "mind-blowing", "mind blowing", "insane"];
+export const HYPE_WORDS = [
+  "amazing",
+  "incredible",
+  "game-changer",
+  "game changer",
+  "mind-blowing",
+  "mind blowing",
+  "insane",
+];
 /** Acronyms that may stay upper case outside a `{written|spoken}` pair. */
-export const KNOWN_ACRONYMS = ["AI", "API", "CLI", "CSS", "CSV", "HTML", "HTTP", "HTTPS", "JSON", "LLM", "MCP", "OK", "PR", "SDK", "SQL", "TTS", "UI", "URL"];
+export const KNOWN_ACRONYMS = [
+  "AI",
+  "API",
+  "CLI",
+  "CSS",
+  "CSV",
+  "HTML",
+  "HTTP",
+  "HTTPS",
+  "JSON",
+  "LLM",
+  "MCP",
+  "OK",
+  "PR",
+  "SDK",
+  "SQL",
+  "TTS",
+  "UI",
+  "URL",
+];
 export const MAX_EXCLAMATIONS = 1;
 
 /** Problems with a tag's wording, or none. */
@@ -44,25 +71,37 @@ export function lintNarration(narration: string): string[] {
   for (const t of parsed.tags) {
     run = t.spokenStart === prevEnd + 1 ? run + 1 : 1;
     prevEnd = t.spokenEnd;
-    if (run === MAX_ADJACENT_TAGS + 1) errors.push(`more than ${MAX_ADJACENT_TAGS} audio tags in a row near <${t.tag}>`);
+    if (run === MAX_ADJACENT_TAGS + 1)
+      errors.push(`more than ${MAX_ADJACENT_TAGS} audio tags in a row near <${t.tag}>`);
   }
   if (/<[^<>]*>/.test(narration.replace(new RegExp(TAG_PATTERN.source, "g"), ""))) {
     errors.push("an angle-bracket tag must be lowercase words, such as <warmly> or <lightly amused>");
   }
 
   // Everything a viewer reads or hears outside {written|spoken} pairs, without markers and tags.
-  const plain = narration.replace(/\{[^|}]*\|[^}]*\}/g, " ").replace(/\[[A-Za-z0-9]+\]/g, " ").replace(/<[^>]*>/g, " ");
+  const plain = narration
+    .replace(/\{[^|}]*\|[^}]*\}/g, " ")
+    .replace(/\[[A-Za-z0-9]+\]/g, " ")
+    .replace(/<[^>]*>/g, " ");
   for (const m of plain.matchAll(/\b[A-Z]{2,}\b/g)) {
     if (!KNOWN_ACRONYMS.includes(m[0])) {
       errors.push(`"${m[0]}" is in capitals; no CAPS for emphasis (write an acronym as {${m[0]}|spoken form})`);
     }
   }
-  const lower = parsed.captionWords.map((c) => c.caption).join(" ").toLowerCase() + " " + parsed.spoken.toLowerCase();
+  const lower =
+    parsed.captionWords
+      .map((c) => c.caption)
+      .join(" ")
+      .toLowerCase() +
+    " " +
+    parsed.spoken.toLowerCase();
   for (const h of HYPE_WORDS) {
-    if (new RegExp(`\\b${escape(h)}\\b`).test(lower)) errors.push(`hype word "${h}"; let the fact carry the excitement`);
+    if (new RegExp(`\\b${escape(h)}\\b`).test(lower))
+      errors.push(`hype word "${h}"; let the fact carry the excitement`);
   }
   const bangs = (parsed.spoken.match(/!/g) ?? []).length;
-  if (bangs > MAX_EXCLAMATIONS) errors.push(`${bangs} exclamation marks; at most ${MAX_EXCLAMATIONS} per part, end statements with a period`);
+  if (bangs > MAX_EXCLAMATIONS)
+    errors.push(`${bangs} exclamation marks; at most ${MAX_EXCLAMATIONS} per part, end statements with a period`);
   return errors;
 }
 

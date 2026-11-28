@@ -165,7 +165,14 @@ describe("createTokenSource and the browser's fetch", () => {
       receiver = this;
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     } as unknown as typeof fetch;
-    const src = createTokenSource({ fetchFn, loadApi: async () => { throw new Error("not needed"); }, container: {}, fallbackToken: "fb" });
+    const src = createTokenSource({
+      fetchFn,
+      loadApi: async () => {
+        throw new Error("not needed");
+      },
+      container: {},
+      fallbackToken: "fb",
+    });
     expect(await src.getToken()).toBe("fb");
     expect(receiver).toBeUndefined();
   });
@@ -176,7 +183,12 @@ describe("loadTurnstileApi", () => {
   /** Just enough DOM for the loader: a head that "loads" the script when it is appended. */
   function dom(win: FakeWin, onLoad: () => void) {
     const listeners: Record<string, () => void> = {};
-    const script = { src: "", async: false, defer: false, addEventListener: (ev: string, fn: () => void) => (listeners[ev] = fn) };
+    const script = {
+      src: "",
+      async: false,
+      defer: false,
+      addEventListener: (ev: string, fn: () => void) => (listeners[ev] = fn),
+    };
     const appended: unknown[] = [];
     const doc = {
       querySelector: () => null,

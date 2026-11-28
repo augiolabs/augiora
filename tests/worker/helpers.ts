@@ -1,22 +1,37 @@
 import { makeD1 } from "./d1";
 import type { Env } from "../../worker/env";
 
-export const MAIN_PARTS = [1, 2, 3].map((n) => ({ n, title: `Main ${n}`, kind: "main", audioUrl: `/feed/part-${n}.wav` }));
+export const MAIN_PARTS = [1, 2, 3].map((n) => ({
+  n,
+  title: `Main ${n}`,
+  kind: "main",
+  audioUrl: `/feed/part-${n}.wav`,
+}));
 
 type StoredObject = { body: Uint8Array; contentType?: string; customMetadata: Record<string, string> };
 
-const hexOf = (b: ArrayBuffer): string => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+const hexOf = (b: ArrayBuffer): string =>
+  Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
 /** A small R2 stand-in: stream or buffer bodies, the `sha256` put option (verified like R2 does), custom metadata, ranges, list and delete. */
 export function makeR2() {
   const store = new Map<string, StoredObject>();
-  const meta = (key: string, o: StoredObject) => ({ key, size: o.body.length, httpMetadata: { contentType: o.contentType }, customMetadata: o.customMetadata });
+  const meta = (key: string, o: StoredObject) => ({
+    key,
+    size: o.body.length,
+    httpMetadata: { contentType: o.contentType },
+    customMetadata: o.customMetadata,
+  });
   const r2 = {
     store,
     async put(
       key: string,
       value: ArrayBuffer | Uint8Array | ReadableStream | string,
-      opts?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string>; sha256?: string | ArrayBuffer },
+      opts?: {
+        httpMetadata?: { contentType?: string };
+        customMetadata?: Record<string, string>;
+        sha256?: string | ArrayBuffer;
+      },
     ) {
       const body =
         typeof value === "string"
@@ -26,9 +41,14 @@ export function makeR2() {
             : new Uint8Array(value as ArrayBuffer);
       if (opts?.sha256 !== undefined) {
         const want = typeof opts.sha256 === "string" ? opts.sha256 : hexOf(opts.sha256);
-        if (hexOf(await crypto.subtle.digest("SHA-256", body)) !== want.toLowerCase()) throw new Error("put: The SHA-256 checksum you specified did not match what we received.");
+        if (hexOf(await crypto.subtle.digest("SHA-256", body)) !== want.toLowerCase())
+          throw new Error("put: The SHA-256 checksum you specified did not match what we received.");
       }
-      store.set(key, { body, contentType: opts?.httpMetadata?.contentType, customMetadata: opts?.customMetadata ?? {} });
+      store.set(key, {
+        body,
+        contentType: opts?.httpMetadata?.contentType,
+        customMetadata: opts?.customMetadata ?? {},
+      });
       return meta(key, store.get(key)!);
     },
     async get(key: string, opts?: { range?: { offset: number; length: number } }) {
@@ -55,7 +75,12 @@ export function makeR2() {
       const size = Math.min(opts?.limit ?? 1000, r2.listPageCap ?? Infinity);
       const page = keys.slice(from, from + size);
       const more = from + size < keys.length;
-      return { objects: page.map((k) => meta(k, store.get(k)!)), truncated: more, cursor: more ? String(from + size) : undefined, delimitedPrefixes: [] as string[] };
+      return {
+        objects: page.map((k) => meta(k, store.get(k)!)),
+        truncated: more,
+        cursor: more ? String(from + size) : undefined,
+        delimitedPrefixes: [] as string[],
+      };
     },
     async delete(keys: string | string[]) {
       for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k);

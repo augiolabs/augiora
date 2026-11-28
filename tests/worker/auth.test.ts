@@ -3,7 +3,8 @@ import { authenticate, authorize, createToken, hashSecret, newToken, type Princi
 import { makeD1 } from "./d1";
 
 const NOW = new Date("2026-11-20T10:00:00.000Z");
-const bearer = (token: string) => new Request("https://x.test/api/creator/augios", { headers: { authorization: `Bearer ${token}` } });
+const bearer = (token: string) =>
+  new Request("https://x.test/api/creator/augios", { headers: { authorization: `Bearer ${token}` } });
 
 function setup() {
   const db = makeD1();
@@ -12,7 +13,13 @@ function setup() {
   return db;
 }
 const make = (db: D1Database, o: Partial<Parameters<typeof createToken>[1]> = {}) =>
-  createToken(db, { creatorId: "c1", description: "laptop", scopes: ["read", "publish"], expiresAt: new Date(NOW.getTime() + 86_400_000), ...o });
+  createToken(db, {
+    creatorId: "c1",
+    description: "laptop",
+    scopes: ["read", "publish"],
+    expiresAt: new Date(NOW.getTime() + 86_400_000),
+    ...o,
+  });
 
 describe("newToken", () => {
   test("has the augio_<id>_<secret> shape with 16 and 64 hex characters", () => {
@@ -34,7 +41,11 @@ describe("createToken and hashSecret", () => {
     const db = setup();
     const { id, token } = await make(db);
     const secret = token.split("_")[2]!;
-    const row = db.raw.prepare("SELECT secret_hash, scopes, description FROM api_tokens WHERE id = ?").get(id) as { secret_hash: string; scopes: string; description: string };
+    const row = db.raw.prepare("SELECT secret_hash, scopes, description FROM api_tokens WHERE id = ?").get(id) as {
+      secret_hash: string;
+      scopes: string;
+      description: string;
+    };
     expect(row.secret_hash).toBe(await hashSecret(secret));
     expect(row.secret_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(row.secret_hash).not.toBe(secret);
@@ -56,7 +67,14 @@ describe("authenticate", () => {
     const db = setup();
     const { token, id } = await make(db);
     const p = await authenticate(bearer(token), db, NOW);
-    expect(p).toEqual({ creatorId: "c1", handle: "fuszti", scopes: ["read", "publish"], tokenId: id, via: "token", expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString() } satisfies Principal);
+    expect(p).toEqual({
+      creatorId: "c1",
+      handle: "fuszti",
+      scopes: ["read", "publish"],
+      tokenId: id,
+      via: "token",
+      expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString(),
+    } satisfies Principal);
   });
 
   test("anything that is not a valid token is null", async () => {
@@ -65,7 +83,16 @@ describe("authenticate", () => {
     const wrongSecret = token.slice(0, -1) + (token.endsWith("0") ? "1" : "0");
     const noHeader = new Request("https://x.test/");
     const basic = new Request("https://x.test/", { headers: { authorization: `Basic ${token}` } });
-    for (const req of [bearer(wrongSecret), bearer("x"), bearer("augio_"), bearer("augio_zzzz_yyyy"), bearer(token + "00"), noHeader, basic, bearer("")]) {
+    for (const req of [
+      bearer(wrongSecret),
+      bearer("x"),
+      bearer("augio_"),
+      bearer("augio_zzzz_yyyy"),
+      bearer(token + "00"),
+      noHeader,
+      basic,
+      bearer(""),
+    ]) {
       expect(await authenticate(req, db, NOW)).toBeNull();
     }
   });
@@ -106,7 +133,9 @@ describe("authenticate", () => {
   test("last_used_at is set on first use and not rewritten within 60 seconds", async () => {
     const db = setup();
     const t = await make(db);
-    const last = () => (db.raw.prepare("SELECT last_used_at FROM api_tokens WHERE id = ?").get(t.id) as { last_used_at: string | null }).last_used_at;
+    const last = () =>
+      (db.raw.prepare("SELECT last_used_at FROM api_tokens WHERE id = ?").get(t.id) as { last_used_at: string | null })
+        .last_used_at;
     expect(last()).toBeNull();
     await authenticate(bearer(t.token), db, NOW);
     expect(last()).toBe(NOW.toISOString());

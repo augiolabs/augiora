@@ -6,7 +6,10 @@ import { call, goodPart, researchPart } from "./helpers";
 const input = { question: "How does it work?", curated: [{ id: "doc1", text: "Curated text about X." }] };
 const turn = (...toolCalls: ReturnType<typeof call>[]) => ({ toolCalls });
 
-function deps(model: FakeModel, search = new FakeSearch([{ title: "Doc", url: "https://example.com/doc", snippet: "s" }])) {
+function deps(
+  model: FakeModel,
+  search = new FakeSearch([{ title: "Doc", url: "https://example.com/doc", snippet: "s" }]),
+) {
   return { model, search };
 }
 
@@ -173,7 +176,17 @@ describe("runAgent", () => {
         return JSON.parse(JSON.stringify(await fn()));
       },
     });
-    expect(names).toEqual(["model-1", "tool-1-0", "tool-1-1", "model-2", "tool-2-0", "model-3", "tool-3-0", "model-4", "tool-4-0"]);
+    expect(names).toEqual([
+      "model-1",
+      "tool-1-0",
+      "tool-1-1",
+      "model-2",
+      "tool-2-0",
+      "model-3",
+      "tool-3-0",
+      "model-4",
+      "tool-4-0",
+    ]);
   });
 
   it("resumes from cached steps without repeating them", async () => {
@@ -203,7 +216,11 @@ describe("runAgent", () => {
   });
 
   it("allows a plain draft after a failed or empty search", async () => {
-    const failing = { search: async (): Promise<never> => { throw new Error("down"); } };
+    const failing = {
+      search: async (): Promise<never> => {
+        throw new Error("down");
+      },
+    };
     for (const search of [failing, new FakeSearch([])]) {
       const part = goodPart();
       const model = new FakeModel([

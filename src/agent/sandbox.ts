@@ -59,5 +59,5 @@ function errorText(e: unknown): string {
     const o = e as { name?: unknown; message?: unknown };
     if (typeof o.message === "string") return `${typeof o.name === "string" ? o.name + ": " : ""}${o.message}`;
   }
-  return typeof e === "string" ? e : JSON.stringify(e) ?? "unknown error";
+  return typeof e === "string" ? e : (JSON.stringify(e) ?? "unknown error");
 }

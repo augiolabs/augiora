@@ -87,7 +87,8 @@ export function safeFilePath(p: string): string | null {
 
 /** True only for media under a served prefix with an allow-listed media content type. */
 export function isServed(path: string): boolean {
-  const servedPrefix = path.startsWith("audio/") || path.startsWith("clips/") || path.startsWith("photos/") || path.startsWith("assets/");
+  const servedPrefix =
+    path.startsWith("audio/") || path.startsWith("clips/") || path.startsWith("photos/") || path.startsWith("assets/");
   if (!servedPrefix) return false;
   const ct = contentTypeFor(path);
   return ct !== null && (ct.startsWith("audio/") || ct.startsWith("video/") || ct.startsWith("image/"));
@@ -108,7 +109,8 @@ const SHA_RE = /^[0-9a-f]{64}$/;
 
 /** Validates a publish manifest: `{ files: VersionFile[] }`. */
 export function parseManifest(x: unknown): { ok: true; files: VersionFile[] } | { ok: false; error: string } {
-  if (typeof x !== "object" || x === null || Array.isArray(x)) return { ok: false, error: "manifest must be an object" };
+  if (typeof x !== "object" || x === null || Array.isArray(x))
+    return { ok: false, error: "manifest must be an object" };
   const files = (x as Record<string, unknown>).files;
   if (!Array.isArray(files)) return { ok: false, error: "manifest.files must be an array" };
   if (files.length > LIMITS.files) return { ok: false, error: `too many files (${files.length} > ${LIMITS.files})` };
@@ -129,7 +131,8 @@ export function parseManifest(x: unknown): { ok: true; files: VersionFile[] } | 
     }
 
     const { path, size, sha256, contentType } = rec;
-    if (typeof path !== "string" || safeFilePath(path) === null) return { ok: false, error: `unsafe path ${JSON.stringify(path)}` };
+    if (typeof path !== "string" || safeFilePath(path) === null)
+      return { ok: false, error: `unsafe path ${JSON.stringify(path)}` };
     if (seen.has(path)) return { ok: false, error: `duplicate path "${path}"` };
     seen.add(path);
 
@@ -137,7 +140,8 @@ export function parseManifest(x: unknown): { ok: true; files: VersionFile[] } | 
       return { ok: false, error: `size must be an integer in [0, ${LIMITS.fileBytes}] (path "${path}")` };
     }
     total += size;
-    if (total > LIMITS.versionBytes) return { ok: false, error: `version too large (over ${LIMITS.versionBytes} bytes)` };
+    if (total > LIMITS.versionBytes)
+      return { ok: false, error: `version too large (over ${LIMITS.versionBytes} bytes)` };
 
     if (typeof sha256 !== "string" || !SHA_RE.test(sha256)) {
       return { ok: false, error: `sha256 must be 64 lowercase hex characters (path "${path}")` };

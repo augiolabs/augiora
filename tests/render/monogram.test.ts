@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { frameAt, type DrawOp } from "../../src/render/frame";
 import { MONOGRAM_BOX } from "../../src/render/monogram";
 import {
-  ATTACK, DECAY, MIN_GAP, assignPieces, envelope, glowAt, onsetTimes, onsetsOf, syllables,
+  ATTACK,
+  DECAY,
+  MIN_GAP,
+  assignPieces,
+  envelope,
+  glowAt,
+  onsetTimes,
+  onsetsOf,
+  syllables,
 } from "../../src/render/onsets";
 import { CAPTION_BOX } from "../../src/render/captions";
 import { H, THEME, W } from "../../src/render/theme";
@@ -10,7 +18,14 @@ import { SAFE } from "../../src/scene/validate";
 import type { TimedPart } from "../../src/scene/types";
 
 const part = (captions: TimedPart["captions"], n = 1): TimedPart => ({
-  n, title: "t", kind: "main", audioUrl: "", durationSec: 10, captions, pauses: [], elements: [],
+  n,
+  title: "t",
+  kind: "main",
+  audioUrl: "",
+  durationSec: 10,
+  captions,
+  pauses: [],
+  elements: [],
 });
 const talk = part([
   { text: "You", t0: 0.08, t1: 0.16 },
@@ -19,7 +34,8 @@ const talk = part([
   { text: "Claude", t0: 1.28, t1: 1.6 },
   { text: "slipping.", t0: 2.88, t1: 3.56 },
 ]);
-const yellow = (ops: DrawOp[]) => ops.filter((o) => (o.type === "line" || o.type === "poly") && o.color === THEME.emphasis);
+const yellow = (ops: DrawOp[]) =>
+  ops.filter((o) => (o.type === "line" || o.type === "poly") && o.color === THEME.emphasis);
 
 describe("onsets", () => {
   it("counts vowel groups as syllables, at least one", () => {
@@ -39,11 +55,20 @@ describe("onsets", () => {
     expect(ts.some((t) => Math.abs(t - 3.22) < 1e-9)).toBe(true); // second syllable of "slipping"
     for (let i = 1; i < ts.length; i++) expect(ts[i]! - ts[i - 1]!).toBeGreaterThanOrEqual(MIN_GAP - 1e-9);
     // "a b" said within 50 ms: the second onset is dropped.
-    expect(onsetTimes([{ text: "a", t0: 1, t1: 1.04 }, { text: "b", t0: 1.05, t1: 1.1 }])).toEqual([1]);
+    expect(
+      onsetTimes([
+        { text: "a", t0: 1, t1: 1.04 },
+        { text: "b", t0: 1.05, t1: 1.1 },
+      ]),
+    ).toEqual([1]);
   });
 
   it("never lights one of the last two lit pieces", () => {
-    const os = assignPieces(Array.from({ length: 500 }, (_, i) => i * 0.2), 14, 3);
+    const os = assignPieces(
+      Array.from({ length: 500 }, (_, i) => i * 0.2),
+      14,
+      3,
+    );
     for (let i = 2; i < os.length; i++) {
       expect(os[i]!.piece).not.toBe(os[i - 1]!.piece);
       expect(os[i]!.piece).not.toBe(os[i - 2]!.piece);

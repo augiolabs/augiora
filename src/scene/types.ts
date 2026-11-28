@@ -58,7 +58,12 @@ export type CodeElement = Timing & {
  * centres on it. In a clip, `rect` may also be `"event:<label>"`: the box of that record-web event, grown by `pad`
  * clip pixels (default EVENT_PAD) and kept inside the recording, resolved when the part is validated and compiled.
  */
-export type ClipCameraKey = { at: string; rect: [number, number, number, number] | `event:${string}`; zoom?: number; pad?: number };
+export type ClipCameraKey = {
+  at: string;
+  rect: [number, number, number, number] | `event:${string}`;
+  zoom?: number;
+  pad?: number;
+};
 
 /** One screen recording, by its name in content/<slug>/clips/<src>.json. */
 export type ClipPane = {
@@ -119,9 +124,7 @@ export type AuthoredPart = {
   followup?: FollowupMeta;
 };
 
-export type ValidationResult =
-  | { ok: true; part: AuthoredPart }
-  | { ok: false; errors: string[] };
+export type ValidationResult = { ok: true; part: AuthoredPart } | { ok: false; errors: string[] };
 
 type Times = { t0: number; t1: number };
 export type TimedHighlight = { at: string; from: number; to: number; t0: number };
@@ -175,20 +178,28 @@ export type TimedElement = Element extends infer E
   ? E extends CodeElement
     ? Omit<E, "highlight"> & Times & { highlight?: TimedHighlight[] }
     : E extends ClipElement
-      ? Omit<E, "panes"> & Times & {
-          panes: TimedClipPane[];
-          /** Credit lines of the web recordings in it, drawn under the frame (the frame is shortened to make room). */
-          credit?: string;
-        }
-      : E extends PhotoElement
-        ? Omit<E, "camera" | "x" | "y" | "w" | "h"> & Times & {
-            /** The resolved frame on the canvas. */
-            x: number; y: number; w: number; h: number;
-            width: number; height: number; webp: string; jpg: string;
-            /** The credit line drawn under the photo. */
-            credit: string;
-            camera: (TimedCameraKey & { dur?: number })[];
+      ? Omit<E, "panes"> &
+          Times & {
+            panes: TimedClipPane[];
+            /** Credit lines of the web recordings in it, drawn under the frame (the frame is shortened to make room). */
+            credit?: string;
           }
+      : E extends PhotoElement
+        ? Omit<E, "camera" | "x" | "y" | "w" | "h"> &
+            Times & {
+              /** The resolved frame on the canvas. */
+              x: number;
+              y: number;
+              w: number;
+              h: number;
+              width: number;
+              height: number;
+              webp: string;
+              jpg: string;
+              /** The credit line drawn under the photo. */
+              credit: string;
+              camera: (TimedCameraKey & { dur?: number })[];
+            }
         : E & Times
   : never;
 

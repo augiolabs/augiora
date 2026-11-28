@@ -21,7 +21,9 @@ describe("providersFor", () => {
   });
 
   it("uses Gemini timed by Whisper for the voice when USE_FAKES is off and the model is real too", () => {
-    expect(providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE }).env)!.tts).toBeInstanceOf(AlignedTts);
+    expect(providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE }).env)!.tts).toBeInstanceOf(
+      AlignedTts,
+    );
   });
 
   it("uses OpenRouter for the model with the default id and a spend cap when model and voice are both real", () => {
@@ -33,7 +35,15 @@ describe("providersFor", () => {
   });
 
   it("reads AGU_MODEL and AGU_MAX_RUN_USD", () => {
-    const p = providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE, AGU_MODEL: "z-ai/glm-5.3-flash", AGU_MAX_RUN_USD: "0.02" }).env)!;
+    const p = providersFor(
+      makeEnv({
+        USE_FAKES: "false",
+        OPENROUTER_API_KEY: "k",
+        ...VOICE,
+        AGU_MODEL: "z-ai/glm-5.3-flash",
+        AGU_MAX_RUN_USD: "0.02",
+      }).env,
+    )!;
     expect(p.kinds.model).toBe("openrouter:z-ai/glm-5.3-flash");
     expect(p.maxCostUsd).toBe(0.02);
   });
@@ -45,7 +55,9 @@ describe("providersFor", () => {
   });
 
   it("uses Tavily for search when its key is present", () => {
-    const p = providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE, TAVILY_API_KEY: "tvly-test" }).env)!;
+    const p = providersFor(
+      makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE, TAVILY_API_KEY: "tvly-test" }).env,
+    )!;
     expect(p.search).toBeInstanceOf(TavilySearch);
     expect(p.kinds.search).toBe("tavily");
     expect(providersFor(makeEnv({ TAVILY_API_KEY: "tvly-test" }).env)!.search).toBeInstanceOf(FakeSearch);
@@ -65,18 +77,36 @@ describe("providersFor", () => {
   it("reads the voice, model, style and language, and names them in kinds without any key", () => {
     const over = { USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE };
     expect(providersFor(makeEnv(over).env)!.kinds.tts).toBe("gemini:gemini-3.8-flash-tts:Sulafat+workers-ai:en");
-    const p = providersFor(makeEnv({ ...over, GEMINI_VOICE: "voice_abc", GEMINI_TTS_MODEL: "gemini-3.8-flash-lite-tts", AGU_LANGUAGE: "hu", AGU_VOICE_STYLE: "" }).env)!;
+    const p = providersFor(
+      makeEnv({
+        ...over,
+        GEMINI_VOICE: "voice_abc",
+        GEMINI_TTS_MODEL: "gemini-3.8-flash-lite-tts",
+        AGU_LANGUAGE: "hu",
+        AGU_VOICE_STYLE: "",
+      }).env,
+    )!;
     expect(p.kinds.tts).toBe("gemini:gemini-3.8-flash-lite-tts:voice_abc+workers-ai:hu");
     expect(JSON.stringify(p.kinds)).not.toContain("test-key-not-real");
     expect((p.tts as AlignedTts).identity).toContain(JSON.stringify("")); // an empty style is kept, not replaced by the default
   });
 
   it("is null for a language that is not a BCP-47 primary tag", () => {
-    for (const bad of ["EN", "english", "h", "hu-HU"]) expect(providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE, AGU_LANGUAGE: bad }).env)).toBeNull();
+    for (const bad of ["EN", "english", "h", "hu-HU"])
+      expect(
+        providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE, AGU_LANGUAGE: bad }).env),
+      ).toBeNull();
   });
 
   it("times the voice with the local whisper when LOCAL_STT_URL is set, over the AI binding", () => {
-    const p = providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE, LOCAL_STT_URL: "http://127.0.0.1:8792/transcribe" }).env)!;
+    const p = providersFor(
+      makeEnv({
+        USE_FAKES: "false",
+        OPENROUTER_API_KEY: "k",
+        ...VOICE,
+        LOCAL_STT_URL: "http://127.0.0.1:8792/transcribe",
+      }).env,
+    )!;
     expect(p.kinds.tts).toBe("gemini:gemini-3.8-flash-tts:Sulafat+local-whisper:en");
   });
 
@@ -98,7 +128,8 @@ describe("providersFor", () => {
 
   it("is null when AGU_MAX_RUN_USD is set but invalid, so a misconfigured cap fails closed", () => {
     const over = { USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE };
-    for (const bad of ["abc", "0", "-1", "1e999"]) expect(providersFor(makeEnv({ ...over, AGU_MAX_RUN_USD: bad }).env)).toBeNull();
+    for (const bad of ["abc", "0", "-1", "1e999"])
+      expect(providersFor(makeEnv({ ...over, AGU_MAX_RUN_USD: bad }).env)).toBeNull();
     expect(providersFor(makeEnv({ ...over, AGU_MAX_RUN_USD: "" }).env)!.maxCostUsd).toBe(0.05); // empty counts as unset
     expect(providersFor(makeEnv(over).env)!.maxCostUsd).toBe(0.05);
   });
@@ -112,7 +143,10 @@ describe("a follow-up voiced by Gemini and timed by Whisper (mocked)", () => {
     let spoken = "";
     const gemini = (async (_url: string, init: RequestInit) => {
       spoken = JSON.parse(String(init.body)).input[0].content[0].text;
-      return Response.json({ steps: [{ content: [{ type: "audio", mime_type: "audio/wav", data: btoa(bin) }] }], usage: { total_input_tokens: 10, total_output_tokens: 75 } });
+      return Response.json({
+        steps: [{ content: [{ type: "audio", mime_type: "audio/wav", data: btoa(bin) }] }],
+        usage: { total_input_tokens: 10, total_output_tokens: 75 },
+      });
     }) as unknown as typeof fetch;
     // Whisper stand-in: it "hears" exactly the words that were spoken, 0.1 s apart.
     const aligner: Aligner = {
@@ -123,13 +157,19 @@ describe("a follow-up voiced by Gemini and timed by Whisper (mocked)", () => {
     };
     const { env, r2 } = makeEnv({ USE_FAKES: "false", ...VOICE });
     const id = "22222222-2222-2222-2222-222222222222";
-    await env.DB.prepare("INSERT INTO questions (id, text, part, second) VALUES (?, ?, 1, 0)").bind(id, "How does the loop work?").run();
+    await env.DB.prepare("INSERT INTO questions (id, text, part, second) VALUES (?, ?, 1, 0)")
+      .bind(id, "How does the loop work?")
+      .run();
     const p = fakeProviders();
     const direct: StepRunner = (_n, fn) => fn();
     await processQuestion(env, id, direct, {
       model: p.model,
       search: p.search,
-      tts: new AlignedTts(new GeminiTts({ apiKey: "test-key-not-real", voice: "Sulafat", fetch: gemini }), aligner, "en"),
+      tts: new AlignedTts(
+        new GeminiTts({ apiKey: "test-key-not-real", voice: "Sulafat", fetch: gemini }),
+        aligner,
+        "en",
+      ),
       curated: [{ id: "post", text: readFileSync("content/stand-in/source.md", "utf8") }],
     });
     const part = JSON.parse((await env.DB.prepare("SELECT json FROM parts").first<{ json: string }>())!.json);

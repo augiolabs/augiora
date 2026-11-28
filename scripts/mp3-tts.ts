@@ -23,7 +23,11 @@ export class Mp3Tts implements TtsProvider {
       const wav = join(dir, "in.wav");
       const mp3 = join(dir, "out.mp3");
       writeFileSync(wav, r.audio);
-      execFileSync(ffmpegBin(), ["-hide_banner", "-loglevel", "error", "-y", "-i", wav, "-ac", "1", "-b:a", `${this.kbps}k`, mp3], { stdio: ["ignore", "ignore", "pipe"] });
+      execFileSync(
+        ffmpegBin(),
+        ["-hide_banner", "-loglevel", "error", "-y", "-i", wav, "-ac", "1", "-b:a", `${this.kbps}k`, mp3],
+        { stdio: ["ignore", "ignore", "pipe"] },
+      );
       return { ...r, audio: new Uint8Array(readFileSync(mp3)), mime: "audio/mpeg" };
     } finally {
       rmSync(dir, { recursive: true, force: true });

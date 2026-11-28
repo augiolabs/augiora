@@ -27,7 +27,10 @@ export function narrationTags(narration: string): string[] {
   return [...narration.matchAll(new RegExp(TAG_PATTERN.source, "g"))].map((m) => m[1] as string);
 }
 
-const TOKEN = new RegExp(`\\[([A-Za-z0-9]+)\\]|\\{([^|}]*)\\|([^}]*)\\}|${TAG_PATTERN.source}|(\\s+)|([^\\s[{<]+|[[{<])`, "g");
+const TOKEN = new RegExp(
+  `\\[([A-Za-z0-9]+)\\]|\\{([^|}]*)\\|([^}]*)\\}|${TAG_PATTERN.source}|(\\s+)|([^\\s[{<]+|[[{<])`,
+  "g",
+);
 
 export function parseNarration(s: string): ParsedNarration {
   let spoken = "";

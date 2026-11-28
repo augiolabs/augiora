@@ -6,7 +6,8 @@ import { FakeStt, WorkersAiStt } from "../../worker/stt";
 import { askReq, badTurnstile, makeEnv, okTurnstile } from "./helpers";
 
 const deps = { fetch: okTurnstile, now: () => new Date("2026-10-31T12:00:00Z"), stt: new FakeStt() };
-const counts = async (db: D1Database) => (await db.prepare("SELECT COALESCE(SUM(count),0) AS s FROM daily_counts").first<{ s: number }>())!.s;
+const counts = async (db: D1Database) =>
+  (await db.prepare("SELECT COALESCE(SUM(count),0) AS s FROM daily_counts").first<{ s: number }>())!.s;
 
 describe("POST /api/ask", () => {
   it("accepts text, queues a Workflow with the question id and stores the context", async () => {
@@ -56,7 +57,9 @@ describe("POST /api/ask", () => {
 
   it("answers 429 at the global cap, never above it under concurrency", async () => {
     const { env, db } = makeEnv({ GLOBAL_DAILY_LIMIT: "4" });
-    const rs = await Promise.all(Array.from({ length: 15 }, (_, i) => handle(askReq({ text: "q" }, {}, `10.0.0.${i}`), env, deps)));
+    const rs = await Promise.all(
+      Array.from({ length: 15 }, (_, i) => handle(askReq({ text: "q" }, {}, `10.0.0.${i}`), env, deps)),
+    );
     expect(rs.filter((r) => r.status === 202)).toHaveLength(4);
     expect(rs.filter((r) => r.status === 429)).toHaveLength(11);
     const g = await db.prepare("SELECT count FROM daily_counts WHERE scope = 'global'").first<{ count: number }>();
@@ -69,7 +72,9 @@ describe("POST /api/ask", () => {
     expect((await handle(askReq({ text: "q" }, {}, "7.7.7.7"), env, deps)).status).toBe(429);
     const next = { ...deps, now: () => new Date("2026-11-01T00:00:01Z") };
     expect((await handle(askReq({ text: "q" }, {}, "7.7.7.7"), env, next)).status).toBe(202);
-    const dump = JSON.stringify((db as any).raw.prepare("SELECT * FROM daily_counts").all()) + JSON.stringify((db as any).raw.prepare("SELECT * FROM questions").all());
+    const dump =
+      JSON.stringify((db as any).raw.prepare("SELECT * FROM daily_counts").all()) +
+      JSON.stringify((db as any).raw.prepare("SELECT * FROM questions").all());
     expect(dump).not.toContain("7.7.7.7");
   });
 
@@ -97,7 +102,14 @@ describe("POST /api/ask", () => {
   const audioReq = (bytes: number | Uint8Array, headers: Record<string, string> = {}) =>
     new Request("https://x.test/api/ask", {
       method: "POST",
-      headers: { "content-type": "audio/webm", "x-agu-part": "2", "x-agu-second": "1", "x-turnstile-token": "t", "cf-connecting-ip": "2.2.2.2", ...headers },
+      headers: {
+        "content-type": "audio/webm",
+        "x-agu-part": "2",
+        "x-agu-second": "1",
+        "x-turnstile-token": "t",
+        "cf-connecting-ip": "2.2.2.2",
+        ...headers,
+      },
       body: typeof bytes === "number" ? new Uint8Array(bytes).fill(1) : bytes,
     });
 
@@ -135,16 +147,28 @@ describe("POST /api/ask", () => {
 describe("GET routes", () => {
   it("serves main parts then follow-ups in order, with a version", async () => {
     const { env, db } = makeEnv();
-    await db.prepare("INSERT INTO parts (n, question_id, json) VALUES (4, 'q', ?)").bind(JSON.stringify({ n: 4, title: "F" })).run();
-    const body = (await (await handle(new Request("https://x.test/api/feed"), env, deps)).json()) as { parts: { n: number }[]; version: number };
+    await db
+      .prepare("INSERT INTO parts (n, question_id, json) VALUES (4, 'q', ?)")
+      .bind(JSON.stringify({ n: 4, title: "F" }))
+      .run();
+    const body = (await (await handle(new Request("https://x.test/api/feed"), env, deps)).json()) as {
+      parts: { n: number }[];
+      version: number;
+    };
     expect(body.parts.map((p) => p.n)).toEqual([1, 2, 3, 4]);
     expect(body.version).toBe(4);
   });
 
   it("reports question status, with the refusal message", async () => {
     const { env, db } = makeEnv();
-    await db.prepare("INSERT INTO questions (id, status, text, part, second, refusal) VALUES ('r1','refused','q',1,0,'Not here.')").run();
-    await db.prepare("INSERT INTO questions (id, status, text, part, second, part_n) VALUES ('d1','done','q',1,0,4)").run();
+    await db
+      .prepare(
+        "INSERT INTO questions (id, status, text, part, second, refusal) VALUES ('r1','refused','q',1,0,'Not here.')",
+      )
+      .run();
+    await db
+      .prepare("INSERT INTO questions (id, status, text, part, second, part_n) VALUES ('d1','done','q',1,0,4)")
+      .run();
     const get = async (id: string) => handle(new Request(`https://x.test/api/ask/${id}`), env, deps);
     expect(await (await get("r1")).json()).toEqual({ id: "r1", status: "refused", message: "Not here." });
     expect(await (await get("d1")).json()).toEqual({ id: "d1", status: "done", part: 4 });
@@ -154,12 +178,18 @@ describe("GET routes", () => {
   it("serves R2 audio, with ranges", async () => {
     const { env, r2 } = makeEnv();
     const id = "11111111-1111-1111-1111-111111111111";
-    await r2.put(`followups/${id}.wav`, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]), { httpMetadata: { contentType: "audio/wav" } });
+    await r2.put(`followups/${id}.wav`, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]), {
+      httpMetadata: { contentType: "audio/wav" },
+    });
     const full = await handle(new Request(`https://x.test/api/audio/${id}.wav`), env, deps);
     expect(full.status).toBe(200);
     expect(full.headers.get("content-type")).toBe("audio/wav");
     expect(full.headers.get("accept-ranges")).toBe("bytes");
-    const part = await handle(new Request(`https://x.test/api/audio/${id}.wav`, { headers: { range: "bytes=2-4" } }), env, deps);
+    const part = await handle(
+      new Request(`https://x.test/api/audio/${id}.wav`, { headers: { range: "bytes=2-4" } }),
+      env,
+      deps,
+    );
     expect(part.status).toBe(206);
     expect(part.headers.get("content-range")).toBe("bytes 2-4/8");
     expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([2, 3, 4]);
@@ -178,7 +208,11 @@ describe("verifyTurnstile", () => {
     expect(await verifyTurnstile("tok", "1.1.1.1", env, stub)).toBe(true);
     expect(sent).toContain(`secret=${TEST_SECRET_PASS}`);
     expect(await verifyTurnstile("tok", "1.1.1.1", makeEnv({ USE_FAKES: "false" }).env, stub)).toBe(false);
-    expect(await verifyTurnstile("tok", "1.1.1.1", env, async () => { throw new Error("net"); })).toBe(false);
+    expect(
+      await verifyTurnstile("tok", "1.1.1.1", env, async () => {
+        throw new Error("net");
+      }),
+    ).toBe(false);
     expect(await verifyTurnstile("tok", "1.1.1.1", env, async () => new Response("x", { status: 500 }))).toBe(false);
   });
 });
@@ -189,10 +223,14 @@ describe("GET /api/config", () => {
     const res = await handle(new Request("https://x.test/api/config"), configured, deps);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ turnstileSiteKey: "1x00000000000000000000BB" });
-    expect(await (await handle(new Request("https://x.test/api/config"), makeEnv().env, deps)).json()).toEqual({ turnstileSiteKey: "" });
+    expect(await (await handle(new Request("https://x.test/api/config"), makeEnv().env, deps)).json()).toEqual({
+      turnstileSiteKey: "",
+    });
   });
 
   it("answers GET only", async () => {
-    expect((await handle(new Request("https://x.test/api/config", { method: "POST" }), makeEnv().env, deps)).status).toBe(404);
+    expect(
+      (await handle(new Request("https://x.test/api/config", { method: "POST" }), makeEnv().env, deps)).status,
+    ).toBe(404);
   });
 });

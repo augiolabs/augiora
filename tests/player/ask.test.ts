@@ -34,17 +34,27 @@ describe("sendAsk", () => {
   });
 
   it("maps 429 to limited, other failures to error", async () => {
-    expect(await sendAsk(fakeFetch(429).f, { kind: "text", text: "x" }, { part: 1, second: 0, token: "" })).toEqual({ result: "limited" });
-    expect(await sendAsk(fakeFetch(500).f, { kind: "text", text: "x" }, { part: 1, second: 0, token: "" })).toEqual({ result: "error" });
-    const boom = (async () => { throw new Error("net"); }) as unknown as typeof fetch;
-    expect(await sendAsk(boom, { kind: "text", text: "x" }, { part: 1, second: 0, token: "" })).toEqual({ result: "error" });
+    expect(await sendAsk(fakeFetch(429).f, { kind: "text", text: "x" }, { part: 1, second: 0, token: "" })).toEqual({
+      result: "limited",
+    });
+    expect(await sendAsk(fakeFetch(500).f, { kind: "text", text: "x" }, { part: 1, second: 0, token: "" })).toEqual({
+      result: "error",
+    });
+    const boom = (async () => {
+      throw new Error("net");
+    }) as unknown as typeof fetch;
+    expect(await sendAsk(boom, { kind: "text", text: "x" }, { part: 1, second: 0, token: "" })).toEqual({
+      result: "error",
+    });
   });
 
   it("reads the question status with a refusal message, and null on anything unexpected", async () => {
     const refused = fakeFetch(200, JSON.stringify({ id: "q1", status: "refused", message: "Not here." }));
     expect(await askStatus(refused.f, "q1")).toEqual({ status: "refused", message: "Not here." });
     expect(refused.calls[0]?.url).toBe("/api/ask/q1");
-    expect(await askStatus(fakeFetch(200, JSON.stringify({ status: "done", part: 4 })).f, "q1")).toEqual({ status: "done" });
+    expect(await askStatus(fakeFetch(200, JSON.stringify({ status: "done", part: 4 })).f, "q1")).toEqual({
+      status: "done",
+    });
     expect(await askStatus(fakeFetch(200, JSON.stringify({ status: "weird" })).f, "q1")).toBeNull();
     expect(await askStatus(fakeFetch(404).f, "q1")).toBeNull();
   });
@@ -55,7 +65,11 @@ describe("an augio ask", () => {
 
   it("posts to <base>/ask with the session header, keeping the question context", async () => {
     const { f, calls } = fakeFetch(202, JSON.stringify({ id: "q7" }));
-    const r = await sendAsk(f, { kind: "text", text: "hi" }, { part: 3, second: 4.51, token: "tok", base, session: "s1.sid.1.sig" });
+    const r = await sendAsk(
+      f,
+      { kind: "text", text: "hi" },
+      { part: 3, second: 4.51, token: "tok", base, session: "s1.sid.1.sig" },
+    );
     expect(r).toEqual({ result: "sent", id: "q7" });
     expect(calls[0]?.url).toBe(`${base}/ask`);
     const h = calls[0]?.init.headers as Record<string, string>;

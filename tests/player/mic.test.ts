@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { MIN_RECORDING_MS, Mic, type MicNotice, type MicState, type RecorderLike, type StreamLike } from "../../src/player/mic";
+import {
+  MIN_RECORDING_MS,
+  Mic,
+  type MicNotice,
+  type MicState,
+  type RecorderLike,
+  type StreamLike,
+} from "../../src/player/mic";
 
 class FakeRecorder implements RecorderLike {
   mimeType = "audio/webm";

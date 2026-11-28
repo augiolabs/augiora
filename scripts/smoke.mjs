@@ -67,7 +67,10 @@ try {
   await check("player shell", async () => {
     const res = await fetch(url(augio ? `/${augio}` : "/smoke/check"));
     expect(res.status === 200, `status ${res.status}`);
-    expect((res.headers.get("content-type") ?? "").includes("text/html"), `content-type ${res.headers.get("content-type")}`);
+    expect(
+      (res.headers.get("content-type") ?? "").includes("text/html"),
+      `content-type ${res.headers.get("content-type")}`,
+    );
   });
   if (augio) {
     let audio;
@@ -90,9 +93,13 @@ try {
   }
   if (wantHealth) {
     await check("GET /api/health (provider keys)", async () => {
-      const res = await fetch(url("/api/health"), { headers: { authorization: `Bearer ${process.env.HEALTH_TOKEN ?? ""}` } });
+      const res = await fetch(url("/api/health"), {
+        headers: { authorization: `Bearer ${process.env.HEALTH_TOKEN ?? ""}` },
+      });
       const body = await res.json().catch(() => ({}));
-      const failing = Object.entries(body.checks ?? {}).filter(([, c]) => !c.ok).map(([k, c]) => `${k} ${c.status ?? c.error}`);
+      const failing = Object.entries(body.checks ?? {})
+        .filter(([, c]) => !c.ok)
+        .map(([k, c]) => `${k} ${c.status ?? c.error}`);
       expect(res.status === 200, `status ${res.status}${failing.length ? `: ${failing.join(", ")}` : ""}`);
       return Object.keys(body.checks).join(", ");
     });
@@ -102,19 +109,34 @@ try {
     const ask = async () => {
       // A trusted preview takes the QA pass ($QA_TOKEN, x-agu-qa) instead of Turnstile; without it, only a preview on
       // Turnstile's always-pass test secret (fake mode) accepts the dummy token. Prod has neither, so --ask is preview-only.
-      const turnstile = process.env.QA_TOKEN ? { "x-agu-qa": process.env.QA_TOKEN } : { "x-turnstile-token": "XXXX.DUMMY.TOKEN.XXXX" };
+      const turnstile = process.env.QA_TOKEN
+        ? { "x-agu-qa": process.env.QA_TOKEN }
+        : { "x-turnstile-token": "XXXX.DUMMY.TOKEN.XXXX" };
       const s = await fetch(url(`/api/a/${augio}/session`), { method: "POST", headers: turnstile });
       expect(s.status === 200, `session: status ${s.status}`);
       const { token } = await s.json();
-      const headers = { ...turnstile, "x-agu-session": token, "x-agu-part": "1", "x-agu-second": "5", "content-type": "application/json" };
-      const q = await fetch(url(`/api/a/${augio}/ask`), { method: "POST", headers, body: JSON.stringify({ text: "In one sentence, what is this about?" }) });
+      const headers = {
+        ...turnstile,
+        "x-agu-session": token,
+        "x-agu-part": "1",
+        "x-agu-second": "5",
+        "content-type": "application/json",
+      };
+      const q = await fetch(url(`/api/a/${augio}/ask`), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ text: "In one sentence, what is this about?" }),
+      });
       expect(q.status === 202 || q.status === 200, `ask: status ${q.status} ${await q.text().catch(() => "")}`);
       const { id } = await q.json();
       const started = Date.now();
       for (;;) {
         await new Promise((r) => setTimeout(r, 5000));
-        const st = await (await fetch(url(`/api/a/${augio}/ask/${id}`), { headers: { "x-agu-session": token } })).json();
-        if (st.status === "done") return `answered as part ${st.part} in ${Math.round((Date.now() - started) / 1000)} s`;
+        const st = await (
+          await fetch(url(`/api/a/${augio}/ask/${id}`), { headers: { "x-agu-session": token } })
+        ).json();
+        if (st.status === "done")
+          return `answered as part ${st.part} in ${Math.round((Date.now() - started) / 1000)} s`;
         if (st.status === "refused") return `refused (a valid outcome): ${st.message ?? ""}`;
         expect(st.status !== "failed", "the question failed");
         expect(Date.now() - started < 240_000, `no outcome after 240 s (status ${st.status})`);

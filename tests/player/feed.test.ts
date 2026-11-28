@@ -3,7 +3,14 @@ import { mergeFeed, pickRecorderType, safeHttpUrl } from "../../src/player/feed"
 import type { TimedPart } from "../../src/scene/types";
 
 const part = (n: number, title = `p${n}`): TimedPart => ({
-  n, title, kind: "main", audioUrl: `/feed/part-${n}.wav`, durationSec: 5, captions: [], pauses: [], elements: [],
+  n,
+  title,
+  kind: "main",
+  audioUrl: `/feed/part-${n}.wav`,
+  durationSec: 5,
+  captions: [],
+  pauses: [],
+  elements: [],
 });
 
 describe("mergeFeed", () => {

@@ -35,7 +35,13 @@ const textEl = $<HTMLInputElement>("ask-text");
 // Not id="turnstile": an element id becomes a property of window, which would shadow Cloudflare's window.turnstile.
 const turnstileEl = $("turnstile-box");
 
-type Section = { part: TimedPart; el: HTMLElement; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; overlay: HTMLButtonElement };
+type Section = {
+  part: TimedPart;
+  el: HTMLElement;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  overlay: HTMLButtonElement;
+};
 
 let parts: TimedPart[] = [];
 const sections = new Map<number, Section>();
@@ -223,7 +229,8 @@ function buildSection(part: TimedPart): Section {
   stage.append(canvas, overlay);
 
   const foot = el("footer", "disclosure");
-  if (part.n === 1) foot.textContent = "Drawn and narrated by AI from a written post. Questions are answered by AI too.";
+  if (part.n === 1)
+    foot.textContent = "Drawn and narrated by AI from a written post. Questions are answered by AI too.";
 
   sec.append(chrome, stage, foot);
   const ctx = canvas.getContext("2d");
@@ -468,12 +475,14 @@ const NOTICES: Record<MicNotice, string> = {
 };
 
 const mic = new Mic<AskAt>({
-  recorderType: () => (typeof MediaRecorder === "undefined" ? null : pickRecorderType((t) => MediaRecorder.isTypeSupported(t))),
+  recorderType: () =>
+    typeof MediaRecorder === "undefined" ? null : pickRecorderType((t) => MediaRecorder.isTypeSupported(t)),
   getUserMedia: () => {
     if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error("no getUserMedia"));
     return navigator.mediaDevices.getUserMedia({ audio: true });
   },
-  createRecorder: (stream, mimeType) => new MediaRecorder(stream as MediaStream, { mimeType }) as unknown as RecorderLike,
+  createRecorder: (stream, mimeType) =>
+    new MediaRecorder(stream as MediaStream, { mimeType }) as unknown as RecorderLike,
   now: () => performance.now(),
   send: (blob, at) => void submit({ kind: "audio", blob }, at),
   onState: (state: MicState) => {
@@ -512,7 +521,11 @@ function frame(): void {
     }
   }
   clips.sync(clipPlayback(s.part, displayT), !audio.paused && !audio.ended);
-  drawFrame(s.ctx, frameAt(s.part, displayT, readLevel(), !audio.paused && !audio.ended), (key) => clips.source(key) ?? photos.source(key));
+  drawFrame(
+    s.ctx,
+    frameAt(s.part, displayT, readLevel(), !audio.paused && !audio.ended),
+    (key) => clips.source(key) ?? photos.source(key),
+  );
 }
 
 // ---- feed -------------------------------------------------------------------------------------
@@ -608,7 +621,8 @@ async function main(): Promise<void> {
       photos: () => photos.state(),
       /** Resolves once the active part's recordings show their frame at the held time and its photos have loaded. */
       clipsSettled: async () => {
-        if (active) await Promise.all([clips.settled(clipPlayback(active.part, displayT)), photos.settled(active.part)]);
+        if (active)
+          await Promise.all([clips.settled(clipPlayback(active.part, displayT)), photos.settled(active.part)]);
       },
       /** Jump to second `t` of part `n` and hold there (screenshots, layout checks). */
       seek: (n: number, t: number) => {

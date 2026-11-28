@@ -37,7 +37,8 @@ export function installWebMarks(): void {
     const starts: number[] = [];
     let all = "";
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) => (n.parentElement && !SKIP.test(n.parentElement.tagName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+      acceptNode: (n) =>
+        n.parentElement && !SKIP.test(n.parentElement.tagName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
     });
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       starts.push(all.length);
@@ -48,7 +49,13 @@ export function installWebMarks(): void {
     if (!words.length) return null;
     // Exact characters, but any whitespace (or none, across elements) between words, and dashes and quotes match their typographic variants.
     const pattern = words
-      .map((wd) => wd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[-‐‑–—]/g, "[-‐‑–—]").replace(/['’‘]/g, "['’‘]").replace(/["“”]/g, '["“”]'))
+      .map((wd) =>
+        wd
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/[-‐‑–—]/g, "[-‐‑–—]")
+          .replace(/['’‘]/g, "['’‘]")
+          .replace(/["“”]/g, '["“”]'),
+      )
       .join("\\s*");
     const locate = (i: number, end: boolean): [Text, number] => {
       let k = 0;
@@ -87,7 +94,9 @@ export function installWebMarks(): void {
     const rects = visibleRects(rangeOf(t)).sort((a, b) => a.top - b.top || a.left - b.left);
     for (const b of rects) {
       // Same line: vertical overlap of more than half the smaller height.
-      const prev = out.find((o) => Math.min(o.y + o.height, b.bottom) - Math.max(o.y, b.top) > 0.5 * Math.min(o.height, b.height));
+      const prev = out.find(
+        (o) => Math.min(o.y + o.height, b.bottom) - Math.max(o.y, b.top) > 0.5 * Math.min(o.height, b.height),
+      );
       if (prev) {
         const x1 = Math.max(prev.x + prev.width, b.right);
         const y1 = Math.max(prev.y + prev.height, b.bottom);
@@ -103,7 +112,12 @@ export function installWebMarks(): void {
   const union = (bs: WebBox[]): WebBox => {
     const x = Math.min(...bs.map((b) => b.x));
     const y = Math.min(...bs.map((b) => b.y));
-    return { x, y, width: Math.max(...bs.map((b) => b.x + b.width)) - x, height: Math.max(...bs.map((b) => b.y + b.height)) - y };
+    return {
+      x,
+      y,
+      width: Math.max(...bs.map((b) => b.x + b.width)) - x,
+      height: Math.max(...bs.map((b) => b.y + b.height)) - y,
+    };
   };
 
   function scroller(t: PageTarget): Element {
@@ -120,7 +134,8 @@ export function installWebMarks(): void {
     const sc = scroller(t);
     const view = sc === document.scrollingElement ? innerHeight : sc.clientHeight;
     const top = sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top;
-    const want = box.height > view * 0.7 ? box.y - top - view * 0.15 : box.y - top + box.height / 2 - view * (opts.at ?? 0.42);
+    const want =
+      box.height > view * 0.7 ? box.y - top - view * 0.15 : box.y - top + box.height / 2 - view * (opts.at ?? 0.42);
     const from = sc.scrollTop;
     // Already comfortably in view: stay. Small moves only jiggle the page, and scrolling up wakes hide-on-scroll headers.
     const rel = box.y - top;
@@ -159,7 +174,15 @@ export function installWebMarks(): void {
     if (!layer || !layer.isConnected) {
       layer = document.createElement("div");
       layer.setAttribute("data-agu-marks", "");
-      Object.assign(layer.style, { position: "absolute", left: "0", top: "0", width: "0", height: "0", zIndex: "2147483646", pointerEvents: "none" });
+      Object.assign(layer.style, {
+        position: "absolute",
+        left: "0",
+        top: "0",
+        width: "0",
+        height: "0",
+        zIndex: "2147483646",
+        pointerEvents: "none",
+      });
       document.documentElement.appendChild(layer);
     }
     const kind = opts.kind ?? "highlight";
@@ -167,7 +190,7 @@ export function installWebMarks(): void {
     const total = opts.ms ?? Math.min(1800, Math.max(500, ls.reduce((s, b) => s + b.width, 0) * 1.6));
     const sum = ls.reduce((s, b) => s + b.width, 0);
     let seed = ls.length * 7919 + Math.round(ls[0]!.x);
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
     let delay = 0;
     ls.forEach((b) => {
       const dur = (total * b.width) / sum;
@@ -181,9 +204,13 @@ export function installWebMarks(): void {
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       if (kind === "highlight") {
         // A marker stroke: slightly wobbly top and bottom edges, ends a little slanted.
-        const t0 = H * 0.12, b0 = H * 0.98;
+        const t0 = H * 0.12,
+          b0 = H * 0.98;
         const p = (x: number, y: number) => `${x.toFixed(1)} ${(y + rnd() * H * 0.08).toFixed(1)}`;
-        path.setAttribute("d", `M ${p(rnd() * 3, t0)} C ${p(W * 0.33, t0)} ${p(W * 0.66, t0)} ${p(W, t0)} L ${p(W - 2 + rnd() * 3, b0)} C ${p(W * 0.66, b0)} ${p(W * 0.33, b0)} ${p(2, b0)} Z`);
+        path.setAttribute(
+          "d",
+          `M ${p(rnd() * 3, t0)} C ${p(W * 0.33, t0)} ${p(W * 0.66, t0)} ${p(W, t0)} L ${p(W - 2 + rnd() * 3, b0)} C ${p(W * 0.66, b0)} ${p(W * 0.33, b0)} ${p(2, b0)} Z`,
+        );
         path.setAttribute("fill", color);
         path.setAttribute("fill-opacity", String(opts.opacity ?? 0.35));
         svg.style.mixBlendMode = "multiply";
@@ -199,8 +226,12 @@ export function installWebMarks(): void {
       }
       svg.appendChild(path);
       Object.assign(svg.style, {
-        position: "absolute", left: `${b.x + scrollX - padX}px`, top: `${b.y + scrollY}px`, overflow: "visible",
-        clipPath: "inset(-4px 100% -4px 0)", transition: `clip-path ${dur}ms cubic-bezier(.3,.1,.4,1) ${delay}ms`,
+        position: "absolute",
+        left: `${b.x + scrollX - padX}px`,
+        top: `${b.y + scrollY}px`,
+        overflow: "visible",
+        clipPath: "inset(-4px 100% -4px 0)",
+        transition: `clip-path ${dur}ms cubic-bezier(.3,.1,.4,1) ${delay}ms`,
       });
       layer!.appendChild(svg);
       svg.getBoundingClientRect(); // commit the start state so the transition runs
@@ -254,7 +285,11 @@ font:${Math.round(height * 0.46)}px "IBM Plex Mono",ui-monospace,Menlo,monospace
 }
 
 /** Which URL the strip shows when: main-frame navigations (epoch s) mapped to clip seconds from `t0`. Pure. */
-export function urlSegments(navs: { url: string; t: number }[], first: string, t0: number): { url: string; from: number }[] {
+export function urlSegments(
+  navs: { url: string; t: number }[],
+  first: string,
+  t0: number,
+): { url: string; from: number }[] {
   const out: { url: string; from: number }[] = [{ url: first, from: 0 }];
   for (const n of navs) {
     const from = Math.max(0, Math.round((n.t - t0) * 100) / 100);
@@ -275,10 +310,22 @@ export const COOKIE_ACCEPT =
   /^\s*(accept( all)?( cookies)?|allow( all)?( cookies)?|agree|i agree|ok|got it|aceptar( todo| todas)?( las cookies)?|acepto|acceptar( tot| totes)?|accepter( tout)?|tout accepter|alle akzeptieren|akzeptieren|accetta( tutto)?)\s*$/i;
 /** Well-known consent platforms' buttons: reject first, accept as the fallback. */
 export const COOKIE_REJECT_SELECTORS = [
-  "#onetrust-reject-all-handler", "#CybotCookiebotDialogBodyButtonDecline", ".cmplz-deny", "#didomi-notice-disagree-button",
-  ".cky-btn-reject", "[data-cookiefirst-action='reject']", ".iubenda-cs-reject-btn", "#cookiescript_reject",
+  "#onetrust-reject-all-handler",
+  "#CybotCookiebotDialogBodyButtonDecline",
+  ".cmplz-deny",
+  "#didomi-notice-disagree-button",
+  ".cky-btn-reject",
+  "[data-cookiefirst-action='reject']",
+  ".iubenda-cs-reject-btn",
+  "#cookiescript_reject",
 ];
 export const COOKIE_ACCEPT_SELECTORS = [
-  "#onetrust-accept-btn-handler", "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll", ".cmplz-accept", "#didomi-notice-agree-button",
-  ".cky-btn-accept", "[data-cookiefirst-action='accept']", ".iubenda-cs-accept-btn", "#cookiescript_accept",
+  "#onetrust-accept-btn-handler",
+  "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll",
+  ".cmplz-accept",
+  "#didomi-notice-agree-button",
+  ".cky-btn-accept",
+  "[data-cookiefirst-action='accept']",
+  ".iubenda-cs-accept-btn",
+  "#cookiescript_accept",
 ];

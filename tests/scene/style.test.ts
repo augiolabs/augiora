@@ -34,7 +34,11 @@ describe("audio tags in narration", () => {
   it("does not shift marker, pause or caption timing when the provider times tag characters", async () => {
     const narration = "alpha <warmly> beta [one]<curious> gamma [pause1] delta";
     const { timed } = await compilePart(
-      { title: "T", narration, scenes: [{ at: "one", elements: [{ type: "pill", x: 100, y: 200, text: "g", color: "ink", at: "s" }] }] },
+      {
+        title: "T",
+        narration,
+        scenes: [{ at: "one", elements: [{ type: "pill", x: 100, y: 200, text: "g", color: "ink", at: "s" }] }],
+      },
       new FakeTts(),
       1,
       "u",
@@ -49,7 +53,11 @@ describe("audio tags in narration", () => {
 
 describe("lintNarration", () => {
   it("accepts the safe tags and a short description", () => {
-    expect(lintNarration("<warmly> a. <curious> b. <thoughtful> c. <lightly amused> d. <warm, conversational tone, faint amusement> e.")).toEqual([]);
+    expect(
+      lintNarration(
+        "<warmly> a. <curious> b. <thoughtful> c. <lightly amused> d. <warm, conversational tone, faint amusement> e.",
+      ),
+    ).toEqual([]);
   });
 
   it("rejects posed tags", () => {
@@ -72,7 +80,9 @@ describe("lintNarration", () => {
 
   it("rejects capitals for emphasis but allows pairs and known acronyms", () => {
     expect(lintNarration("This is REALLY good.").join("\n")).toMatch(/"REALLY"/);
-    expect(lintNarration("Use {WSL|W S L} with the API and {MCP|M C P} or the CLI. I am here. {CLAUDE.md|claude dot M D}.")).toEqual([]);
+    expect(
+      lintNarration("Use {WSL|W S L} with the API and {MCP|M C P} or the CLI. I am here. {CLAUDE.md|claude dot M D}."),
+    ).toEqual([]);
   });
 
   it("allows at most one exclamation mark", () => {

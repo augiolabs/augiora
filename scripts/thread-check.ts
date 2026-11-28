@@ -27,7 +27,13 @@ export function contentBase(root: string): string {
 export function contentPaths(root: string, slug: string, base: string = contentBase(root)) {
   if (!SLUG.test(slug)) throw new Error(`slug ${JSON.stringify(slug)} must be kebab-case, such as my-post`);
   const dir = join(base, slug);
-  return { dir, source: join(dir, "source.md"), thread: join(dir, "thread.json"), clips: join(dir, "clips"), photos: join(dir, "photos") };
+  return {
+    dir,
+    source: join(dir, "source.md"),
+    thread: join(dir, "thread.json"),
+    clips: join(dir, "clips"),
+    photos: join(dir, "photos"),
+  };
 }
 
 /**
@@ -43,17 +49,24 @@ export type GroundingSource = { file: string; text: string };
 /** The GROUNDING_FILES that exist in content/<slug>/, with their text. */
 export function groundingSources(root: string, slug: string): GroundingSource[] {
   const { dir } = contentPaths(root, slug);
-  return GROUNDING_FILES.filter((f) => existsSync(join(dir, f))).map((file) => ({ file, text: readFileSync(join(dir, file), "utf8") }));
+  return GROUNDING_FILES.filter((f) => existsSync(join(dir, f))).map((file) => ({
+    file,
+    text: readFileSync(join(dir, file), "utf8"),
+  }));
 }
 
 /** A bare string is the post alone (source.md). */
-const asSources = (s: string | GroundingSource[]): GroundingSource[] => (typeof s === "string" ? [{ file: "source.md", text: s }] : s);
+const asSources = (s: string | GroundingSource[]): GroundingSource[] =>
+  typeof s === "string" ? [{ file: "source.md", text: s }] : s;
 
 /** Slugs under content/ that hold both source.md and thread.json. */
 export function threadSlugs(root: string): string[] {
   const base = join(root, "content");
   return readdirSync(base, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(join(base, d.name, "source.md")) && existsSync(join(base, d.name, "thread.json")))
+    .filter(
+      (d) =>
+        d.isDirectory() && existsSync(join(base, d.name, "source.md")) && existsSync(join(base, d.name, "thread.json")),
+    )
     .map((d) => d.name)
     .sort();
 }
@@ -67,8 +80,23 @@ export function estimateSeconds(narration: string): number {
 
 /** Spoken number words and the digits a source may use instead. "one" is left out: it is mostly "the one thing". */
 const NUMBER_WORDS: Record<string, string> = {
-  two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
-  eleven: "11", twelve: "12", fifteen: "15", twenty: "20", thirty: "30", fifty: "50", hundred: "100", thousand: "1000",
+  two: "2",
+  three: "3",
+  four: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  nine: "9",
+  ten: "10",
+  eleven: "11",
+  twelve: "12",
+  fifteen: "15",
+  twenty: "20",
+  thirty: "30",
+  fifty: "50",
+  hundred: "100",
+  thousand: "1000",
 };
 
 const flat = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
@@ -112,7 +140,8 @@ function numbers(text: string): string[] {
 }
 
 const hasNumber = (corpus: string, n: string) => new RegExp(`(?<![\\d.])${esc(n)}(?![\\d]|\\.\\d)`).test(corpus);
-const hasTerm = (corpus: string, t: string) => new RegExp(`(?<![a-z0-9])${esc(t.toLowerCase())}(?![a-z0-9])`).test(corpus);
+const hasTerm = (corpus: string, t: string) =>
+  new RegExp(`(?<![a-z0-9])${esc(t.toLowerCase())}(?![a-z0-9])`).test(corpus);
 
 function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item[]; code: Item[] } {
   const sentences = captionSentences(part.narration).map((text) => ({ where: `${p} narration`, text }));
@@ -138,13 +167,17 @@ function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item
  * The judgment half (does the sentence say what the source says) is the claim table in `claimTable`.
  */
 export function groundingProblems(thread: AuthoredPart[], sources: string | GroundingSource[]): string[] {
-  const corpus = asSources(sources).map((s) => flat(s.text)).join("\n");
+  const corpus = asSources(sources)
+    .map((s) => flat(s.text))
+    .join("\n");
   const errors: string[] = [];
   thread.forEach((part, i) => {
     const { sentences, labels, code } = items(part, `part ${i + 1}`);
     for (const it of [...sentences, ...labels]) {
-      for (const n of numbers(it.text)) if (!hasNumber(corpus, n)) errors.push(`${it.where}: number ${n} is not in the source ("${it.text}")`);
-      for (const t of terms(it.text)) if (!hasTerm(corpus, t)) errors.push(`${it.where}: "${t}" is not in the source ("${it.text}")`);
+      for (const n of numbers(it.text))
+        if (!hasNumber(corpus, n)) errors.push(`${it.where}: number ${n} is not in the source ("${it.text}")`);
+      for (const t of terms(it.text))
+        if (!hasTerm(corpus, t)) errors.push(`${it.where}: "${t}" is not in the source ("${it.text}")`);
       for (const w of it.text.toLowerCase().match(/[a-z]+/g) ?? []) {
         const d = NUMBER_WORDS[w];
         if (d !== undefined && !hasTerm(corpus, w) && !hasNumber(corpus, d)) {
@@ -152,22 +185,31 @@ export function groundingProblems(thread: AuthoredPart[], sources: string | Grou
         }
       }
     }
-    for (const c of code) if (!corpus.includes(flat(c.text))) errors.push(`${c.where}: code line ${JSON.stringify(c.text)} is not in the source`);
+    for (const c of code)
+      if (!corpus.includes(flat(c.text)))
+        errors.push(`${c.where}: code line ${JSON.stringify(c.text)} is not in the source`);
   });
   return errors;
 }
 
 const STOP = new Set(
-  "about after again also because before being both does doing each even from have here into just like more most much only other over same should some such than that their them then there these they this those through very what when where which while will with would your you're it's that's isn't don't".split(" "),
+  "about after again also because before being both does doing each even from have here into just like more most much only other over same should some such than that their them then there these they this those through very what when where which while will with would your you're it's that's isn't don't".split(
+    " ",
+  ),
 );
-const content = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9][a-z0-9.'/-]*[a-z0-9]/g) ?? []).filter((w) => w.length >= 4 && !STOP.has(w)));
+const content = (s: string) =>
+  new Set((s.toLowerCase().match(/[a-z0-9][a-z0-9.'/-]*[a-z0-9]/g) ?? []).filter((w) => w.length >= 4 && !STOP.has(w)));
 
 export type ClaimRow = { part: number; sentence: string; best: string; file: string; overlap: number };
 
 /** Each narration sentence with the source line (and its file) that shares most of its content words, for the claim review. */
 export function claimTable(thread: AuthoredPart[], sources: string | GroundingSource[]): ClaimRow[] {
   const all = asSources(sources).flatMap((s) =>
-    s.text.split(/\n+|(?<=[.?!])\s+/).map((l) => l.trim()).filter((l) => l.length > 3).map((line) => ({ line, file: s.file })),
+    s.text
+      .split(/\n+|(?<=[.?!])\s+/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 3)
+      .map((line) => ({ line, file: s.file })),
   );
   const lines = all.map((l) => l.line);
   const lineWords = lines.map(content);
@@ -180,7 +222,9 @@ export function claimTable(thread: AuthoredPart[], sources: string | GroundingSo
       let overlap = words.size === 0 ? 1 : 0;
       lineWords.forEach((lw, j) => {
         if (words.size === 0) return;
-        const hit = [...words].filter((w) => lw.has(w) || [...lw].some((x) => x.startsWith(w.slice(0, 5)) && w.length >= 5)).length / words.size;
+        const hit =
+          [...words].filter((w) => lw.has(w) || [...lw].some((x) => x.startsWith(w.slice(0, 5)) && w.length >= 5))
+            .length / words.size;
         if (hit > overlap) {
           overlap = hit;
           best = lines[j] as string;
@@ -197,12 +241,19 @@ export function claimTable(thread: AuthoredPart[], sources: string | GroundingSo
 
 export type CheckOptions = { parts?: number; clips?: ClipLibrary; photos?: PhotoLibrary };
 export type PartSummary = { n: number; title: string; seconds: number; chars: number; scenes: number; tags: number };
-export type CheckResult = { errors: string[]; warnings: string[]; parts: PartSummary[]; claims: ClaimRow[]; legibility: { part: number; path: string; src: string; minPx: number; maxRectWidth: number }[] };
+export type CheckResult = {
+  errors: string[];
+  warnings: string[];
+  parts: PartSummary[];
+  claims: ClaimRow[];
+  legibility: { part: number; path: string; src: string; minPx: number; maxRectWidth: number }[];
+};
 
 /** Everything a drafted main thread must pass before the owner sees it. */
 export function checkThread(raw: unknown, source: string | GroundingSource[], opts: CheckOptions = {}): CheckResult {
   const errors: string[] = [];
-  if (!Array.isArray(raw)) return { errors: ["thread.json must be an array of parts"], warnings: [], parts: [], claims: [], legibility: [] };
+  if (!Array.isArray(raw))
+    return { errors: ["thread.json must be an array of parts"], warnings: [], parts: [], claims: [], legibility: [] };
   const warnings: string[] = [];
   const legibility: CheckResult["legibility"] = [];
   if (opts.parts !== undefined && raw.length !== opts.parts) errors.push(`${raw.length} parts, expected ${opts.parts}`);
@@ -221,9 +272,12 @@ export function checkThread(raw: unknown, source: string | GroundingSource[], op
     if (v.part.followup) errors.push(`part ${i + 1}: a main-thread part has no followup`);
     const seconds = estimateSeconds(v.part.narration);
     if (seconds < PART_SECONDS.min || seconds > PART_SECONDS.max) {
-      errors.push(`part ${i + 1}: about ${seconds.toFixed(0)} s of narration, keep it within ${PART_SECONDS.min}-${PART_SECONDS.max} s`);
+      errors.push(
+        `part ${i + 1}: about ${seconds.toFixed(0)} s of narration, keep it within ${PART_SECONDS.min}-${PART_SECONDS.max} s`,
+      );
     }
-    if (v.part.scenes.length < 2) errors.push(`part ${i + 1}: ${v.part.scenes.length} scene; markers should drive at least 2`);
+    if (v.part.scenes.length < 2)
+      errors.push(`part ${i + 1}: ${v.part.scenes.length} scene; markers should drive at least 2`);
     valid.push(v.part);
     parts.push({
       n: i + 1,
@@ -258,16 +312,23 @@ export function main(root: string, argv = process.argv.slice(2)) {
   });
   res.errors.unshift(...lib.errors, ...pics.errors);
   console.log(`content/${slug}/thread.json, grounded in ${sources.map((s) => s.file).join(", ")}`);
-  for (const p of res.parts) console.log(`  part ${p.n}  ${p.seconds.toFixed(1).padStart(5)} s  ${String(p.chars).padStart(4)} chars  ${p.scenes} scenes  ${p.tags} tags  ${p.title}`);
+  for (const p of res.parts)
+    console.log(
+      `  part ${p.n}  ${p.seconds.toFixed(1).padStart(5)} s  ${String(p.chars).padStart(4)} chars  ${p.scenes} scenes  ${p.tags} tags  ${p.title}`,
+    );
   console.log("\nclaims (overlap with the closest source line; read every row under 0.6):");
   for (const c of res.claims) {
     const flag = c.overlap < 0.6 ? "?" : " ";
-    console.log(`${flag} ${c.part} ${c.overlap.toFixed(2)}  ${c.sentence}\n           <- ${c.best ? `${c.file}: ${c.best}` : "(no match)"}`);
+    console.log(
+      `${flag} ${c.part} ${c.overlap.toFixed(2)}  ${c.sentence}\n           <- ${c.best ? `${c.file}: ${c.best}` : "(no match)"}`,
+    );
   }
   if (res.legibility.length) {
     console.log(`\nterminal text on a 390 px phone (needs >= ${MIN_PHONE_TEXT_PX} px):`);
     for (const l of res.legibility) {
-      console.log(`  part ${l.part} ${l.path} ${l.src}: ${l.minPx} px at its widest camera; widest legible rect ${l.maxRectWidth} clip px`);
+      console.log(
+        `  part ${l.part} ${l.path} ${l.src}: ${l.minPx} px at its widest camera; widest legible rect ${l.maxRectWidth} clip px`,
+      );
     }
   }
   if (res.warnings.length) {

@@ -22,13 +22,36 @@ function part(elements: TimedElement[]): TimedPart {
 }
 
 const text = (t0: number, t1: number): TimedElement => ({
-  type: "text", at: "s", x: 100, y: 400, text: "hello", size: 40, color: "ink", t0, t1,
+  type: "text",
+  at: "s",
+  x: 100,
+  y: 400,
+  text: "hello",
+  size: 40,
+  color: "ink",
+  t0,
+  t1,
 });
 const arrow: TimedElement = {
-  type: "arrow", at: "s", points: [[100, 300], [500, 300]], color: "link", t0: 1, t1: 9,
+  type: "arrow",
+  at: "s",
+  points: [
+    [100, 300],
+    [500, 300],
+  ],
+  color: "link",
+  t0: 1,
+  t1: 9,
 };
 const code: TimedElement = {
-  type: "code", at: "s", x: 100, y: 600, w: 800, lines: ["a = 1", "b = 2", "c = 3"], t0: 0, t1: 9,
+  type: "code",
+  at: "s",
+  x: 100,
+  y: 600,
+  w: 800,
+  lines: ["a = 1", "b = 2", "c = 3"],
+  t0: 0,
+  t1: 9,
   highlight: [{ at: "h", from: 1, to: 1, t0: 3 }],
 };
 
@@ -56,7 +79,8 @@ describe("frameAt", () => {
   it("grows an arrow over its first 0.45 s", () => {
     const p = part([arrow]);
     const len = (t: number) =>
-      lines(frameAt(p, t, 0)).filter((o) => o.y1 === 300 && o.y2 === 300 && o.x1 >= 100 && o.x1 < 600)
+      lines(frameAt(p, t, 0))
+        .filter((o) => o.y1 === 300 && o.y2 === 300 && o.x1 >= 100 && o.x1 < 600)
         .reduce((m, o) => Math.max(m, o.x2), 0);
     expect(len(1.1)).toBeLessThan(len(1.3));
     expect(len(1.3)).toBeLessThan(len(1.45));
@@ -87,7 +111,11 @@ describe("frameAt", () => {
 
   it("shows the caption phrase in the bottom band, the spoken word in yellow", () => {
     const cap = (t: number) => texts(frameAt(part([]), t, 0)).filter((o) => o.y === MONOGRAM_BOTTOM);
-    expect(cap(1).map((o) => o.text).join(" ")).toBe("first second");
+    expect(
+      cap(1)
+        .map((o) => o.text)
+        .join(" "),
+    ).toBe("first second");
     expect(cap(1).map((o) => o.color)).toEqual([THEME.emphasis, THEME.ink]);
     expect(cap(3).map((o) => o.color)).toEqual([THEME.ink, THEME.emphasis]);
     expect(cap(3)[0]!.font).toContain("STIX Two Text");
@@ -95,9 +123,29 @@ describe("frameAt", () => {
   });
 
   it("uses only theme colours", () => {
-    const ops = frameAt(part([text(0, 9), arrow, code, {
-      type: "box", at: "s", x: 100, y: 800, w: 400, h: 200, title: "Box", sub: "sub", color: "emphasis", t0: 0, t1: 9,
-    }, { type: "pill", at: "s", x: 600, y: 800, text: "pill", color: "muted", t0: 0, t1: 9 }]), 4, 0.5);
+    const ops = frameAt(
+      part([
+        text(0, 9),
+        arrow,
+        code,
+        {
+          type: "box",
+          at: "s",
+          x: 100,
+          y: 800,
+          w: 400,
+          h: 200,
+          title: "Box",
+          sub: "sub",
+          color: "emphasis",
+          t0: 0,
+          t1: 9,
+        },
+        { type: "pill", at: "s", x: 600, y: 800, text: "pill", color: "muted", t0: 0, t1: 9 },
+      ]),
+      4,
+      0.5,
+    );
     const allowed = new Set<string>(Object.values(THEME).filter((v) => v.startsWith("#")));
     expect(ops.length).toBeGreaterThan(10);
     for (const o of ops) expect(allowed.has(o.color)).toBe(true);
@@ -112,9 +160,27 @@ describe("frameAt", () => {
 describe("real text measurement", () => {
   afterEach(() => setTextMeasurer(null));
   const long: TimedElement = {
-    type: "text", at: "s", x: 60, y: 400, text: "one two three four five six", size: 40, color: "ink", maxWidth: 400, t0: 0, t1: 9,
+    type: "text",
+    at: "s",
+    x: 60,
+    y: 400,
+    text: "one two three four five six",
+    size: 40,
+    color: "ink",
+    maxWidth: 400,
+    t0: 0,
+    t1: 9,
   };
-  const pill: TimedElement = { type: "pill", at: "s", x: 60, y: 800, text: "never sudo", color: "emphasis", t0: 0, t1: 9 };
+  const pill: TimedElement = {
+    type: "pill",
+    at: "s",
+    x: 60,
+    y: 800,
+    text: "never sudo",
+    color: "emphasis",
+    t0: 0,
+    t1: 9,
+  };
   const rects = (ops: DrawOp[]) => ops.filter((o): o is Extract<DrawOp, { type: "rect" }> => o.type === "rect");
 
   it("wraps with the injected measurer instead of the 0.5em estimate", () => {
@@ -138,7 +204,18 @@ describe("phone readability", () => {
     const els: TimedElement[] = [
       { type: "box", at: "s", x: 100, y: 800, w: 400, h: 200, title: "Box", sub: "sub", color: "ink", t0: 0, t1: 9 },
       { type: "pill", at: "s", x: 600, y: 800, text: "pill", color: "muted", t0: 0, t1: 9 },
-      { type: "arrow", at: "s", points: [[100, 300], [500, 300]], color: "link", label: "ask", t0: 0, t1: 9 },
+      {
+        type: "arrow",
+        at: "s",
+        points: [
+          [100, 300],
+          [500, 300],
+        ],
+        color: "link",
+        label: "ask",
+        t0: 0,
+        t1: 9,
+      },
       code,
     ];
     const ts = texts(frameAt(part(els), 5, 0)).filter((o) => o.y < 1600);
@@ -152,7 +229,17 @@ describe("phone readability", () => {
 });
 
 describe("check mark", () => {
-  const tick: TimedElement = { type: "text", at: "s", x: 60, y: 440, text: "✓", size: 56, color: "emphasis", t0: 0, t1: 9 };
+  const tick: TimedElement = {
+    type: "text",
+    at: "s",
+    x: 60,
+    y: 440,
+    text: "✓",
+    size: 56,
+    color: "emphasis",
+    t0: 0,
+    t1: 9,
+  };
 
   it("is drawn as chalk strokes in the element colour, not as a font glyph", () => {
     const ops = frameAt(part([tick]), 4, 0);
@@ -160,7 +247,10 @@ describe("check mark", () => {
     const strokes = lines(ops).filter((o) => o.color === THEME.emphasis);
     expect(strokes).toHaveLength(2);
     for (const o of strokes) {
-      for (const [x, y] of [[o.x1, o.y1], [o.x2, o.y2]] as const) {
+      for (const [x, y] of [
+        [o.x1, o.y1],
+        [o.x2, o.y2],
+      ] as const) {
         expect(x).toBeGreaterThanOrEqual(60);
         expect(x).toBeLessThanOrEqual(60 + 56);
         expect(y).toBeGreaterThan(440 - 56);
@@ -182,7 +272,9 @@ describe("monogram", () => {
   });
 
   it("moves further at level 1 than at level 0", () => {
-    const a = mono(0), b = mono(1), c = mono(0);
+    const a = mono(0),
+      b = mono(1),
+      c = mono(0);
     expect(c).toEqual(a);
     const d = (x: typeof a, y: typeof a) =>
       x.reduce((s, o, i) => {
@@ -203,7 +295,11 @@ describe("paint", () => {
     const calls: string[] = [];
     const ctx = new Proxy({} as Record<string, unknown>, {
       get: (t, k: string) => (k in t ? t[k] : (...a: unknown[]) => void calls.push(`${k}(${a.join(",")})`)),
-      set: (t, k: string, v) => { t[k] = v; calls.push(`${k}=${v}`); return true; },
+      set: (t, k: string, v) => {
+        t[k] = v;
+        calls.push(`${k}=${v}`);
+        return true;
+      },
     }) as unknown as CanvasRenderingContext2D;
     paint(ctx, [
       { type: "line", x1: 1, y1: 2, x2: 3, y2: 4, color: "#ECEAE3", opacity: 0.5, width: 2 },
