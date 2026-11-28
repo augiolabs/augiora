@@ -90,13 +90,16 @@ jobs:
           RATE_SECRET: ${{ secrets.RATE_SECRET }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
         run: |
           f="$RUNNER_TEMP/secrets.json"
           trap 'rm -f "$f"' EXIT
-          jq -n 'env | {OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET}' > "$f"
+          jq -n 'env | {OPENROUTER_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, RATE_SECRET, SESSION_SECRET, TURNSTILE_SECRET, HEALTH_TOKEN}' > "$f"
           npx wrangler deploy --env prod --secrets-file "$f" --tag "${GITHUB_SHA::7}" --message "main ${GITHUB_SHA::7}"
-      - name: Smoke
-        run: node scripts/smoke.mjs https://augiora.com --sitekey --augio fuszti/codebase-tour
+      - name: Smoke and provider key health
+        env:
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+        run: node scripts/smoke.mjs https://augiora.com --sitekey --augio fuszti/codebase-tour --health
       - name: Open a prod-incident issue
         if: failure()
         env:

@@ -13,7 +13,7 @@ deploys from a laptop. Wrangler does not inherit bindings or vars into an enviro
 | Workflow | simulated | `agu-ask-pr-<N>` | `agu-ask` |
 | Turnstile | dummy token | Cloudflare's always-pass test keys | the real widget `augiora-prod` |
 | Daily limits: all visitors / per visitor / per reading session / per augio / per creator | 3/2 (local vars), 10/30/100 defaults | 50/20/20/50/100 (counters shared in the preview D1) | 3/2/2/3/3 |
-| Deployed by | you | `.github/workflows/preview.yml` on each PR push (PR2) | `.github/workflows/main.yml` on each merge to `main` |
+| Deployed by | you | `.github/workflows/preview.yml` on each PR push | `.github/workflows/main.yml` on each merge to `main` |
 
 All D1 databases and buckets live in Western Europe (`weur`), because questions are personal data.
 The decisions behind this layout are in the prod/preview ledger (q1-q51). PRs cite those ids.
@@ -28,12 +28,47 @@ The decisions behind this layout are in the prod/preview ledger (q1-q51). PRs ci
    2. Print a D1 Time Travel bookmark.
    3. Apply the migrations to `agu`.
    4. Run `wrangler deploy --env prod --secrets-file <tmp>`. The secrets JSON is built in the runner from the environment's secrets and deleted afterwards. Secrets ship with the version, atomically.
-   5. Run the free smoke `node scripts/smoke.mjs https://augiora.com --sitekey --augio fuszti/codebase-tour`.
+   5. Run the free smoke and the key-health pings: `node scripts/smoke.mjs https://augiora.com --sitekey --augio fuszti/codebase-tour --health`.
 
    Any failure opens a GitHub issue labelled `prod-incident`. Prod is **not** rolled back automatically (see [Rollback](#rollback)).
 3. **`migrate the preview D1`** runs on `main` only and applies new migrations to `agu-preview`, so the previews keep up.
 
 Fork PRs get CI without secrets and no preview. No workflow uses `pull_request_target`. Dependabot PRs run CI only.
+
+## PR previews
+
+`.github/workflows/preview.yml` gives every same-repo PR its own Worker, `agu-pr-<N>`, with the Workflow
+`agu-ask-pr-<N>`, on `https://pr-<N>.augiora.com`. It runs on open, on every push and when the `try-question` label
+is added. It works in three jobs:
+
+1. **`build the PR (no secrets)`** runs the PR's code: `npm ci`, `npm run build:cloud`, and
+   `wrangler deploy --dry-run --outdir`. It uploads the bundled Worker, the player's static files and `migrations/` as
+   an artifact.
+2. **`preview`** runs in the GitHub environment `preview`, which holds the Cloudflare token. It runs only `main`'s
+   code: `main`'s lockfile, `main`'s `wrangler.jsonc` and `scripts/preview-config.mjs`. It deploys the PR's prebuilt
+   bundle with `env.preview`'s bindings, so a PR cannot point a preview at prod data. It then:
+   - waits for the DNS record;
+   - runs the smoke with `--health` (and `--ask` when the PR has the `try-question` label);
+   - comments the URL and the results on the PR, updating one comment per PR.
+3. **`delete the preview`** runs when the PR closes or merges. It deletes the Worker and the Workflow, plus a
+   migration PR's own D1 and bucket.
+
+**Why the split:** a Cloudflare token cannot be limited to some Workers or databases, so the preview token could also
+change prod. The PR's code and dependencies therefore never run in a job that holds the token.
+
+**The limit of the split:** GitHub runs a `pull_request` workflow as the PR branch defines it. Someone who can push a
+branch can also edit `preview.yml`, so only people trusted with prod get write access. Outside contributors open PRs
+from forks, and forks get no preview. Before giving previews to people you don't trust with prod, move previews to a
+separate Cloudflare account.
+
+**Data:**
+- Previews share the D1 `agu-preview` and the bucket `agu-audio-preview`, including the daily counters.
+- A PR that adds a file under `migrations/` gets its own D1, `agu-pr-<N>`. It is seeded once from an export of
+  `agu-preview`, and then the PR's new migrations are applied.
+- Such a PR also gets its own bucket, `agu-audio-pr-<N>`, which starts empty. It is not copied from the preview
+  bucket, because there is no R2 S3 key for the copy. So a migration PR's smoke skips the augio checks.
+- Changes to `wrangler.jsonc` in a PR (new vars or bindings) reach previews only after they merge, because previews
+  use `main`'s config.
 
 ### Migrations: expand, then contract
 
@@ -52,6 +87,7 @@ to Wrangler.
 | `OPENROUTER_API_KEY` | `augiora-preview`, $5 total limit | `augiora-prod`, $10/month limit | Zero-data-retention routing is requested on every call. |
 | `GEMINI_API_KEY` | yes | yes | Both keys come from the same Google project ("Augio"), because stored custom voice ids belong to a project. Prepaid credit plus the AI Studio spend cap are the hard ceiling. |
 | `TAVILY_API_KEY` | `augiora-preview` | `augiora-prod` | Without it, the agent's one web search finds nothing. |
+| `HEALTH_TOKEN` | fixed | fixed | Random. It guards `GET /api/health`, which the smoke calls. |
 | `RATE_SECRET` | fixed | fixed | Random, `openssl rand -hex 32`. It keys the visitor HMAC behind the daily limits. |
 | `SESSION_SECRET` | fixed | fixed | Random. It signs reading-session tokens. |
 | `TURNSTILE_SECRET` | no (public test secret as a var) | yes | The secret of the widget `augiora-prod`. |
@@ -103,14 +139,21 @@ Your augios live **outside this repo**, for example in `~/augio-content/<slug>/`
 
 ## Smoke
 
-`node scripts/smoke.mjs <base url> [--augio <handle>/<slug>] [--sitekey]` is free: it asks no question and calls no
-model or voice. It checks:
+`node scripts/smoke.mjs <base url> [--augio <handle>/<slug>] [--sitekey] [--health] [--ask] [--summary <file>]`. It
+checks:
 - `/api/config`;
 - `/` (302 to `ROOT_REDIRECT`, or 200);
 - the player shell;
-- with `--augio`, the augio API and an HTTP range read of its first audio file.
+- with `--augio`, the augio API and an HTTP range read of the augio's first audio file;
+- with `--sitekey`, a real Turnstile site key (prod);
+- with `--health`, `GET /api/health` using `$HEALTH_TOKEN`. That endpoint pings each provider's account endpoint
+  (OpenRouter `/api/v1/key`, Gemini's model list, Tavily `/usage`) and spends nothing. It answers 401 without the
+  token, and 503 naming the failing provider when a key is revoked or missing.
+- with `--ask` (previews only, because it needs Turnstile's test keys), one real typed question, waiting up to 240 s
+  for an answer or a refusal. This is the only check that spends money. It runs on a preview when the PR has the
+  `try-question` label.
 
-Asking a real question stays a manual check, or runs on the `try-question` label once PR2 lands.
+Everything except `--ask` is free.
 
 ## Rollback
 
