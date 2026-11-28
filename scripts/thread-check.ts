@@ -59,9 +59,8 @@ export function groundingSources(root: string, slug: string): GroundingSource[] 
 const asSources = (s: string | GroundingSource[]): GroundingSource[] =>
   typeof s === "string" ? [{ file: "source.md", text: s }] : s;
 
-/** Slugs under content/ that hold both source.md and thread.json. */
-export function threadSlugs(root: string): string[] {
-  const base = join(root, "content");
+/** Slugs under the content base that hold both source.md and thread.json. */
+export function threadSlugs(root: string, base: string = contentBase(root)): string[] {
   return readdirSync(base, { withFileTypes: true })
     .filter(
       (d) =>

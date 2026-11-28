@@ -17,11 +17,13 @@ import type { AuthoredPart } from "../../src/scene/types";
 const root = join(import.meta.dirname, "..", "..");
 const slugs = threadSlugs(root);
 
-it("finds the stand-in thread", () => {
+// stand-in is the fixture in this repo's content/. AUGIO_CONTENT_DIR replaces that folder, so a creator
+// workspace need not contain it; the cases below check the augios that folder actually holds.
+it.skipIf(Boolean(process.env.AUGIO_CONTENT_DIR))("finds the stand-in thread", () => {
   expect(slugs).toContain("stand-in");
 });
 
-/** Every drafted main thread under content/<slug>/, not just the stand-in. */
+/** Every drafted main thread in the content base, not just the stand-in. */
 describe.each(slugs)("content/%s", (slug) => {
   const paths = contentPaths(root, slug);
   const sources = groundingSources(root, slug);
