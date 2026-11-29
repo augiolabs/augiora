@@ -148,32 +148,13 @@ describe("runAgent", () => {
     if (r.kind === "part") expect(r.part.title).toBe("Changed");
   });
 
-  it("holds a stack's code lines to the files too, naming the item", async () => {
-    const files = [
-      { path: "knowledge/src/a.ts", text: "export function add(a: number, b: number) {\n  return a + b;\n}\n" },
-    ];
-    const part = goodPart({
-      scenes: [
-        {
-          at: "a",
-          elements: [{ type: "stack", at: "a", items: [{ kind: "code", lines: ["return a + b;", "return a * b;"] }] }],
-        },
-      ],
-    });
-    const model = new FakeModel([turn(call("submit_draft", { part })), turn(call("refuse", { message: "no" }))]);
-    await runAgent({ question: "q", files }, deps(model));
-    expect(model.calls[1]!.messages.at(-1)!.content).toContain(
-      'scenes[0].elements[0].items[0].lines[1]: \\"return a * b;\\" is not in any file',
-    );
-  });
-
   it("accepts code lines copied from the files and refuses invented ones, naming the line", async () => {
     const files = [
       { path: "knowledge/src/a.ts", text: "export function add(a: number, b: number) {\n  return a + b;\n}\n" },
     ];
     const code = (lines: string[]) =>
       goodPart({
-        scenes: [{ at: "a", elements: [{ type: "code", at: "a", x: 60, y: 300, w: 900, lines }] }],
+        scenes: [{ at: "a", elements: [{ type: "stack", at: "a", items: [{ kind: "code", lines }] }] }],
       });
     const copied = code(["export function add(a: number, …", "…", "return a + b;"]);
     const invented = code(["return a + b;", "return a * b;"]);
@@ -183,9 +164,19 @@ describe("runAgent", () => {
     ]);
     const r = await runAgent({ question: "q", files }, deps(model));
     expect(model.calls[1]!.messages.at(-1)!.content).toContain(
-      'scenes[0].elements[0].lines[1]: \\"return a * b;\\" is not in any file',
+      'scenes[0].elements[0].items[0].lines[1]: \\"return a * b;\\" is not in any file',
     );
     expect(r.kind).toBe("part");
+  });
+
+  it("refuses a code panel outside a stack, saying how to move it", async () => {
+    const files = [{ path: "knowledge/src/a.ts", text: "return a + b;\n" }];
+    const loose = goodPart({
+      scenes: [{ at: "a", elements: [{ type: "code", at: "a", x: 60, y: 300, w: 900, lines: ["return a + b;"] }] }],
+    });
+    const model = new FakeModel([turn(call("submit_draft", { part: loose })), turn(call("refuse", { message: "no" }))]);
+    await runAgent({ question: "q", files }, deps(model));
+    expect(model.calls[1]!.messages.at(-1)!.content).toMatch(/scenes\[0\]\.elements\[0\]: .*put it in a stack/);
   });
 
   it("requires research true and sources after a search", async () => {

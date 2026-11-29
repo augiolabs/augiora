@@ -271,6 +271,17 @@ export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: S
           sc.elements.length ? [] : [`scenes[${i}] (at ${sc.at}) shows nothing; draw at least one element in it`],
         );
         if (blank.length) return rejected({ ok: false, error: "draft is invalid", errors: blank });
+        // Placed by hand, a code panel lands in small type at the top of the board; a stack lays it out with the words.
+        const loose = v.part.scenes.flatMap((sc, i) =>
+          sc.elements.flatMap((e, j) =>
+            e.type === "code"
+              ? [
+                  `scenes[${i}].elements[${j}]: a code element on its own; put it in a stack as {"kind":"code","lines":[...]}`,
+                ]
+              : [],
+          ),
+        );
+        if (loose.length) return rejected({ ok: false, error: "draft is invalid", errors: loose });
         const shown = v.part.scenes.flatMap((sc) => sc.elements.filter((e) => e.type === "clip")).length;
         if (shown > MAX_FOLLOWUP_CLIPS)
           return rejected({

@@ -13,6 +13,10 @@ checks those elements under each item's path. Code items get the same grounding 
 and in `npm run thread:check`. Stored parts, the player and the reader context never see a stack, so old players and
 stored follow-ups keep working, and dropping the element later only touches authoring.
 
+In the first live run on the PR preview, the model used stacks for its words, but all three answers still placed a
+code panel by hand at the top of the board. So in a follow-up, `submit_draft` refuses a code element outside a stack.
+Creator threads may still place one by hand.
+
 **Alternatives**: rules on hand-placed text (minimum sizes, use the full height), which still leave layout to the
 model; or a stack the player lays out at draw time with real font metrics, which would put a new element type into
 every stored part and player.
