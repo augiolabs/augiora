@@ -3,6 +3,7 @@ import { SYSTEM_PROMPT, FIXED_REFUSAL } from "./prompt";
 import {
   MAX_CALLS_PER_TURN,
   MAX_MODEL_CALLS,
+  MAX_PASSING_DRAFTS,
   TOOLS,
   applyEffect,
   auditInput,
@@ -53,6 +54,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     photos: input.photos ?? {},
     clips: clipLibrary(input.clips),
     draftOk: false,
+    passed: 0,
     searchUsed: false,
     searched: false,
     searchUrls: [],
@@ -66,6 +68,11 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     if (u.cost === undefined) delete u.cost;
     return { ...r, usage: u, events };
   };
+  // Out of turns or over the spend cap: a draft that passed is still an answer; without one the run refuses.
+  const lastDraft = () =>
+    state.draft && state.draftOk
+      ? done({ kind: "part", part: state.draft })
+      : done({ kind: "refusal", message: FIXED_REFUSAL });
 
   // The knowledge bundle joins the tree inside the first tool step that reads it (never as a step result).
   let knowledgeLoaded = !input.knowledge;
@@ -113,13 +120,19 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
   ];
 
   for (let n = 1; n <= MAX_MODEL_CALLS; n++) {
+    // The model cannot count its turns; without this it may read until the last one and leave with nothing.
+    if (n === MAX_MODEL_CALLS - 4 && !state.draftOk)
+      messages.push({
+        role: "user",
+        content: "5 turns left. Submit a draft now, or call refuse if the files and one search cannot answer.",
+      });
     const res = await step(`model-${n}`, () => deps.model.chat(messages, TOOLS));
     usage.calls++;
     usage.promptTokens += res.usage.promptTokens;
     usage.completionTokens += res.usage.completionTokens;
     usage.cost = usage.cost !== undefined && res.usage.cost !== undefined ? usage.cost + res.usage.cost : undefined;
     if (deps.maxCostUsd !== undefined && (usage.cost === undefined || usage.cost > deps.maxCostUsd)) {
-      return done({ kind: "refusal", message: FIXED_REFUSAL });
+      return lastDraft();
     }
 
     const calls = res.toolCalls ?? [];
@@ -146,8 +159,9 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
       applyEffect(state, out.effect);
       messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, out.output) });
       if (out.effect?.kind === "done" && state.draft) return done({ kind: "part", part: state.draft });
+      if (out.effect?.kind === "draft" && state.passed >= MAX_PASSING_DRAFTS) return lastDraft();
       if (out.effect?.kind === "refuse") return done({ kind: "refusal", message: out.effect.message });
     }
   }
-  return done({ kind: "refusal", message: FIXED_REFUSAL });
+  return lastDraft();
 }

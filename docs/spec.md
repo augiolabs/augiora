@@ -16,7 +16,7 @@ Agu is a narrated explainer thread. A viewer stops it, asks a question aloud or 
 ## Follow-ups
 
 - A cheap model does the work as an agent, not a single call: a hand-written loop on Cloudflare Workflows, with no framework, capped at 20 model calls (10 until 2026-11-19, 12 until 2026-11-29; the cheap model needed an 11th turn in about one run in four, and reading files by range takes more turns; a turn costs about $0.001).
-- Tools: list, read by line range and search (regular expression) a read-only file tree of the version's notes and main thread, one web search, write and run JavaScript in a sandbox that can read the same files, draft scenes, validate scenes including layout and that every code line on screen is copied from a file, then finish with the last draft that passed (docs/adr/0007-followups-read-a-file-tree.md).
+- Tools: list, read by line range and search (regular expression) a read-only file tree of the version's notes and main thread, one web search, write and run JavaScript in a sandbox that can read the same files, draft scenes, validate scenes including layout, that every scene shows something and that every code line on screen is copied from a file, then finish with the last draft that passed (docs/adr/0007-followups-read-a-file-tree.md). The third passing draft, the call cap and the spend cap also end a run with its last passing draft (docs/adr/0002-hand-written-agent-loop.md).
 - Context: the first model call says where the reader paused (part, second, what was being said) and their last five questions in the same reading session with the answers; never another session's.
 - Sandbox: no network, no secrets, time and memory caps. Output must pass scene validation.
 - Out-of-scope questions get one search, then a follow-up marked as extra research with links, or a text refusal if nothing solid is found.
@@ -92,7 +92,7 @@ The owner rates 10 test follow-ups, including searched ones, and they pass promp
 
 Decided 2026-10-31. Each provider is real when its key or binding is present and `USE_FAKES` is not `"true"`; otherwise it is the scripted fake.
 
-- Model: OpenRouter with zero-data-retention routing, `AGU_MODEL` (default `deepseek/deepseek-v4.1-flash`). A question is refused once reported spend passes `AGU_MAX_RUN_USD` (default $0.05).
+- Model: OpenRouter with zero-data-retention routing, `AGU_MODEL` (default `deepseek/deepseek-v4.1-flash`). A run stops once reported spend passes `AGU_MAX_RUN_USD` (default $0.05), with its last passing draft or a refusal.
 - Search: Tavily, basic depth, at most 5 results. Results stay untrusted data.
 - Speech-to-text: Cloudflare Workers AI `@cf/openai/whisper-large-v3-turbo` through the `AI` binding. Noise transcripts such as "Thank you." count as no question.
 - Curated material: every `.md` in `content/<AGU_SLUG>/` (default `stand-in`), listed at build time by `npm run content`.
