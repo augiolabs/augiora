@@ -5,6 +5,7 @@ import { licenseVerdict, type PhotoMeta } from "../src/scene/photo";
 import type { AuthoredPart, ClipSource, PhotoSource, TimedPart } from "../src/scene/types";
 import { validatePart } from "../src/scene/validate";
 import { validateTheme, type Theme } from "../src/theme/validate";
+import { charsPerSecError } from "../src/tts/fake";
 import type { TtsWord } from "../src/tts/types";
 import { mediaUrl } from "./augio";
 import { ReplayTts, textSha256, type SpeechFile } from "./replay-tts";
@@ -17,13 +18,14 @@ import { ReplayTts, textSha256, type SpeechFile } from "./replay-tts";
 export type AugioConfig = {
   title: string;
   language: "en" | "hu" | "es";
-  voice: { id: string; style: string; model: string };
+  voice: { id: string; style: string; model: string; charsPerSec?: number };
   theme?: Theme;
 };
 
 const LANGUAGES = ["en", "hu", "es"] as const;
 const VOICE_ID = /^([A-Za-z]{3,20}|voice_[A-Za-z0-9]{6,64})$/;
 const VOICE_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] as const;
+const VOICE_FIELDS = ["id", "style", "model", "charsPerSec"] as const;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -264,14 +266,16 @@ export function parseAugioConfig(
     errors.push("voice must be an object with id, style and model");
   } else {
     for (const k of Object.keys(x.voice))
-      if (!["id", "style", "model"].includes(k))
-        errors.push(`voice: unknown field ${JSON.stringify(k)} (allowed: id, style, model)`);
+      if (!(VOICE_FIELDS as readonly string[]).includes(k))
+        errors.push(`voice: unknown field ${JSON.stringify(k)} (allowed: ${VOICE_FIELDS.join(", ")})`);
     if (typeof x.voice.id !== "string" || !VOICE_ID.test(x.voice.id))
       errors.push(`voice.id ${JSON.stringify(x.voice.id)} must be 3-20 letters or voice_ plus 6-64 letters and digits`);
     if (typeof x.voice.style !== "string" || x.voice.style.length > 200)
       errors.push("voice.style must be a string of at most 200 characters");
     if (typeof x.voice.model !== "string" || !VOICE_MODELS.includes(x.voice.model as (typeof VOICE_MODELS)[number]))
       errors.push(`voice.model must be ${VOICE_MODELS.join(" or ")}`);
+    const pace = charsPerSecError(x.voice.charsPerSec);
+    if (pace) errors.push(pace);
   }
   let theme: Theme | undefined;
   if (x.theme !== undefined) {
@@ -286,7 +290,12 @@ export function parseAugioConfig(
     config: {
       title: x.title as string,
       language: x.language as AugioConfig["language"],
-      voice: { id: voice.id as string, style: voice.style as string, model: voice.model as string },
+      voice: {
+        id: voice.id as string,
+        style: voice.style as string,
+        model: voice.model as string,
+        ...(voice.charsPerSec !== undefined ? { charsPerSec: voice.charsPerSec as number } : {}),
+      },
       ...(theme ? { theme } : {}),
     },
   };

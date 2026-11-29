@@ -126,7 +126,25 @@ describe("parseAugioConfig", () => {
     const voice = parseAugioConfig({ ...GOOD_AUGIO, voice: { ...GOOD_AUGIO.voice, extra: 1 } });
     expect(voice.ok).toBe(false);
     if (!voice.ok)
-      expect(voice.errors.join("\n")).toMatch(/voice: unknown field "extra" \(allowed: id, style, model\)/);
+      expect(voice.errors.join("\n")).toMatch(
+        /voice: unknown field "extra" \(allowed: id, style, model, charsPerSec\)/,
+      );
+  });
+
+  it("accepts a pace inside 8 to 25 and refuses one outside it, leaving an omitted pace off the config", () => {
+    expect(parseAugioConfig(GOOD_AUGIO)).toEqual({ ok: true, config: GOOD_AUGIO });
+    for (const charsPerSec of [8, 15.5, 25]) {
+      const voice = { ...GOOD_AUGIO.voice, charsPerSec };
+      expect(parseAugioConfig({ ...GOOD_AUGIO, voice })).toEqual({
+        ok: true,
+        config: { ...GOOD_AUGIO, voice },
+      });
+    }
+    for (const charsPerSec of [7.9, 25.1, 0, 120, "15.5", null, true]) {
+      const r = parseAugioConfig({ ...GOOD_AUGIO, voice: { ...GOOD_AUGIO.voice, charsPerSec } });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.join("\n")).toMatch(/voice\.charsPerSec must be a number from 8 to 25/);
+    }
   });
 
   it("refuses bad title, language, voice id, style, model and non-object values", () => {

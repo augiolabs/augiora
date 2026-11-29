@@ -1,13 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, normalize, resolve } from "node:path";
+import { dirname, join, normalize, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { createServer, type Plugin } from "vite";
 import { CAMERA_MOVE } from "../src/scene/clip";
-import { FakeTts } from "../src/tts/fake";
 import type { TimedPart } from "../src/scene/types";
+import type { FakeTts } from "../src/tts/fake";
 import { buildThread } from "./build-thread";
-import { DEFAULT_SLUG, contentPaths } from "./thread-check";
+import { DEFAULT_SLUG, contentPaths, paceTts } from "./thread-check";
 
 export type Keyframe = { t: number; label: string };
 
@@ -102,8 +102,16 @@ export async function main(root: string, argv = process.argv.slice(2)) {
     : contentPaths(root, slug).thread;
   const out = arg(argv, "--out") ?? join(root, ".superpowers/sheets", slug);
   const port = Number(arg(argv, "--port") ?? process.env.AGU_SHEET_PORT) || 5193;
+  let tts: FakeTts;
+  try {
+    tts = paceTts(dirname(thread));
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 2;
+    return;
+  }
   const feedDir = mkdtempSync(join(tmpdir(), "agu-sheet-"));
-  const feed = await buildThread({ threadPath: thread, outDir: feedDir, tts: new FakeTts() });
+  const feed = await buildThread({ threadPath: thread, outDir: feedDir, tts });
   mkdirSync(out, { recursive: true });
 
   const server = await createServer({

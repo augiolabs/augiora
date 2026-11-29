@@ -1,7 +1,29 @@
 import type { TtsProvider, TtsResult, TtsWord } from "./types";
 
+/** Spoken characters per second of the scripted voice, and the pace when an augio sets none. */
 export const FAKE_CHARS_PER_SEC = 15.5;
+
+/**
+ * Inclusive window for `voice.charsPerSec`. 8 is a slow reading and 25 is quicker than a brisk narrator, so a
+ * value outside it is almost certainly a typo (a words-per-minute figure, or the default written one place off).
+ * English at about 6 characters a word puts the issue's calm 120 wpm near 12 and its fast 170 wpm near 17.
+ */
+export const CHARS_PER_SEC = { min: 8, max: 25 } as const;
+
 const SAMPLE_RATE = 8000;
+
+/** The pace to time with: the augio's rate, or the default when it set none. */
+export function speakingRate(charsPerSec?: number): number {
+  return charsPerSec ?? FAKE_CHARS_PER_SEC;
+}
+
+/** Why `voice.charsPerSec` cannot be used, or null when it is omitted or inside the window. */
+export function charsPerSecError(v: unknown): string | null {
+  if (v === undefined) return null;
+  if (typeof v !== "number" || !Number.isFinite(v) || v < CHARS_PER_SEC.min || v > CHARS_PER_SEC.max)
+    return `voice.charsPerSec must be a number from ${CHARS_PER_SEC.min} to ${CHARS_PER_SEC.max} spoken characters per second, or be omitted`;
+  return null;
+}
 
 /** Silent 16-bit mono PCM WAV of the given length. */
 function silentWav(durationSec: number): Uint8Array {
@@ -25,8 +47,19 @@ function silentWav(durationSec: number): Uint8Array {
   return buf;
 }
 
-/** Deterministic fake: speaks 15.5 characters per second and produces silence. */
+/**
+ * Deterministic silent voice. It speaks `charsPerSec` characters per second (default 15.5), which is the same
+ * clock `estimateSeconds` uses, so a frame sheet and the length check agree with the augio's pace.
+ */
 export class FakeTts implements TtsProvider {
+  private readonly charsPerSec: number;
+
+  constructor(charsPerSec: number = FAKE_CHARS_PER_SEC) {
+    if (!Number.isFinite(charsPerSec) || charsPerSec <= 0)
+      throw new Error(`charsPerSec must be a finite number above 0, not ${String(charsPerSec)}`);
+    this.charsPerSec = charsPerSec;
+  }
+
   async synthesize(text: string): Promise<TtsResult> {
     const words: TtsWord[] = [];
     for (const m of text.matchAll(/\S+/g)) {
@@ -34,13 +67,13 @@ export class FakeTts implements TtsProvider {
       const charEnd = charStart + m[0].length;
       words.push({
         word: m[0],
-        start: charStart / FAKE_CHARS_PER_SEC,
-        end: charEnd / FAKE_CHARS_PER_SEC,
+        start: charStart / this.charsPerSec,
+        end: charEnd / this.charsPerSec,
         charStart,
         charEnd,
       });
     }
-    const durationSec = text.length / FAKE_CHARS_PER_SEC;
+    const durationSec = text.length / this.charsPerSec;
     return { audio: silentWav(durationSec), mime: "audio/wav", durationSec, words };
   }
 }

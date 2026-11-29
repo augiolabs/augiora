@@ -16,7 +16,7 @@ import { loadClips } from "./clip";
 import { Mp3Tts } from "./mp3-tts";
 import { copyPhotos, loadPhotos } from "./photo";
 import type { PhotoLibrary } from "../src/scene/photo";
-import { DEFAULT_SLUG, contentPaths } from "./thread-check";
+import { DEFAULT_SLUG, contentPaths, speakingRateAt } from "./thread-check";
 
 export type BuildOptions = {
   threadPath: string;
@@ -196,8 +196,11 @@ export function arg(argv: string[], name: string): string | undefined {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
-/** What a creator's augio.json may decide about the Gemini voice; each field wins over the environment default. */
-export type VoiceOverride = { voice?: string; model?: string; style?: string; language?: string };
+/**
+ * What a creator's augio.json may decide about the voice. Gemini's id, model, style and language win over the
+ * environment. `charsPerSec` is the silent fake voice's pace, and the length check's; real audio is timed by Whisper.
+ */
+export type VoiceOverride = { voice?: string; model?: string; style?: string; language?: string; charsPerSec?: number };
 
 /** The voice `selectVoice` settled on: the provider to synthesize with, the paid-voice cache when there is one, and its label. */
 export type SelectedVoice = { tts: TtsProvider; cache?: CachedTts; label: string };
@@ -205,7 +208,7 @@ export type SelectedVoice = { tts: TtsProvider; cache?: CachedTts; label: string
 /**
  * The voice block of `main`, shared with `npm run publish`: `--voice fake|gemini|elevenlabs` (default fake, or
  * AGU_VOICE), `--lang` and `--aligner` for Gemini; `over` (a creator's augio.json) wins over the environment defaults
- * for Gemini's voice id, model, style and language. A paid voice is cached in .cache/tts under the identity it always
+ * for Gemini's voice id, model, style and language. `charsPerSec` sets the silent fake voice's pace. A paid voice is cached in .cache/tts under the identity it always
  * had, and Gemini's WAV is wrapped in Mp3Tts so the feed gets MP3. On a configuration error prints the message, sets
  * process.exitCode = 2 and returns null.
  */
@@ -215,7 +218,7 @@ export async function selectVoice(
   over: VoiceOverride = {},
 ): Promise<SelectedVoice | null> {
   const voice = arg(argv, "--voice") ?? process.env.AGU_VOICE ?? "fake";
-  if (voice === "fake") return { tts: new FakeTts(), label: "fake" }; // the scripted fake voice: nothing to set up
+  if (voice === "fake") return { tts: new FakeTts(over.charsPerSec), label: "fake" };
   if (voice === "elevenlabs") {
     const apiKey = readVar(root, "ELEVENLABS_API_KEY");
     const voiceId = readVar(root, "ELEVENLABS_VOICE_ID");
@@ -302,7 +305,13 @@ export async function main(root: string, argv = process.argv.slice(2)) {
     return;
   }
   const voice = arg(argv, "--voice") ?? process.env.AGU_VOICE ?? "fake";
-  const selected = await selectVoice(root, argv);
+  const pace = speakingRateAt(contentPaths(root, slug).dir);
+  if (pace.errors.length) {
+    console.error(pace.errors.join("\n"));
+    process.exitCode = 2;
+    return;
+  }
+  const selected = await selectVoice(root, argv, { charsPerSec: pace.charsPerSec });
   if (!selected) return; // selectVoice already said what is missing
   const { tts, cache, label } = selected;
   if (cache) {

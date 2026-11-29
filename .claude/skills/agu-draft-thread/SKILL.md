@@ -38,7 +38,7 @@ fact, in the first sentence. One idea per part; the title (`title`) names it in 
 sentences it draws on.
 
 ### 2. Narration
-- 470-930 spoken characters per part (30-60 s at the build's 15.5 chars/s), at most 1200 raw characters.
+- Spoken characters per part are 30 × rate to 60 × rate, where rate is `voice.charsPerSec` in `augio.json`, or 15.5 when that field is omitted (470-930 at the default). At most 1200 raw characters. A calm voice (a lower rate) needs fewer characters for the same 30-60 s; a quick voice needs more.
 - The friend-to-one-person voice of the style guide: short sentences, no hype words, no CAPS, at most one `!`.
 - 1-3 soft tags per part where the tone really changes: `<warmly>`, `<curious>`, `<thoughtful>`, `<lightly amused>`;
   `<excited>` at most once, at the real payoff.

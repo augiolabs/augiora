@@ -217,6 +217,24 @@ describe("processQuestion for an augio", () => {
     expect(s.spoken[0]!.startsWith("Esta respuesta la generó una IA a partir del material de fuszti. ")).toBe(true);
   });
 
+  it("passes the augio's speaking pace through to the providers", async () => {
+    const t = await setup({
+      title: "Intro",
+      language: "en",
+      voice: { id: "Sulafat", style: "Calm.", model: "gemini-3.8-flash-tts", charsPerSec: 10 },
+    });
+    await t.ask(Q1, "How does the loop work?");
+    let cfg: VoiceConfig | undefined;
+    await processQuestion(t.env, Q1, direct, (c) => ((cfg = c), spies().deps));
+    expect(cfg).toEqual({
+      language: "en",
+      voice: "Sulafat",
+      style: "Calm.",
+      model: "gemini-3.8-flash-tts",
+      charsPerSec: 10,
+    });
+  });
+
   it("fails the question when the augio's version cannot be loaded", async () => {
     const t = await setup();
     await t.env.DB.prepare(

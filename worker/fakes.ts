@@ -123,7 +123,7 @@ export type Providers = {
   kinds: { model: string; search: string; tts: string; stt: string };
 };
 
-export function fakeProviders(): Providers {
+export function fakeProviders(charsPerSec?: number): Providers {
   return {
     model: new ScriptedModel(),
     search: new FakeSearch([
@@ -138,7 +138,7 @@ export function fakeProviders(): Providers {
         snippet: "Recent platform changes.",
       },
     ]),
-    tts: new FakeTts(),
+    tts: new FakeTts(charsPerSec),
     stt: new FakeStt(),
     kinds: { model: "fake", search: "fake", tts: "fake", stt: "fake" },
   };
@@ -175,10 +175,24 @@ function alignerFor(env: Env): { aligner: Aligner; kind: string } | null {
  * also needs a Whisper (the AI binding, or LOCAL_STT_URL in local dev) and a valid AGU_LANGUAGE. Without a search key the
  * agent simply finds nothing, and a set but invalid AGU_MAX_RUN_USD also fails closed. `cfg` is one augio's language and voice.
  */
-export type VoiceConfig = { language: string; voice: string; style?: string; model?: string };
+export type VoiceConfig = { language: string; voice: string; style?: string; model?: string; charsPerSec?: number };
+
+/** One augio's language and voice, including its pace when `augio.json` sets `voice.charsPerSec`. */
+export function voiceConfigOf(o: {
+  language: string;
+  voice: { id: string; style: string; model: string; charsPerSec?: number };
+}): VoiceConfig {
+  return {
+    language: o.language,
+    voice: o.voice.id,
+    style: o.voice.style,
+    model: o.voice.model,
+    ...(o.voice.charsPerSec !== undefined ? { charsPerSec: o.voice.charsPerSec } : {}),
+  };
+}
 
 export function providersFor(env: Env, cfg?: VoiceConfig): Providers | null {
-  const p = fakeProviders();
+  const p = fakeProviders(cfg?.charsPerSec);
   if (useFakes(env)) return p;
   const cap = maxRunUsd(env);
   if (cap === null) return null;

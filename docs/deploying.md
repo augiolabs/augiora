@@ -128,7 +128,9 @@ is never printed. Then re-run the deploy, or merge anything to `main`.
 
 Plain vars live in `wrangler.jsonc`: `ROOT_REDIRECT` (where `/` goes, a same-site path), `AGU_MODEL`, `AGU_MAX_RUN_USD`,
 the `*_DAILY_LIMIT`s and `TURNSTILE_SITEKEY`. Cloud environments set no `AGU_SLUG`: one deployment hosts many augios,
-and each augio carries its language and voice in its `augio.json`.
+and each augio carries its language and voice in its `augio.json`. Optional `voice.charsPerSec` (a number from 8 to 25,
+default 15.5) is that voice's pace for the 30-60 second part check and the silent preview. Real Gemini audio is timed
+by Whisper.
 
 ## One-time setup (already done for augiora.com)
 

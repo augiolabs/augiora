@@ -6,10 +6,11 @@ import { MIN_PHONE_TEXT_PX, type ClipLibrary } from "../src/scene/clip";
 import { loadClips } from "./clip";
 import { loadPhotos } from "./photo";
 import type { PhotoLibrary } from "../src/scene/photo";
-import { FAKE_CHARS_PER_SEC } from "../src/tts/fake";
+import { FAKE_CHARS_PER_SEC, FakeTts, speakingRate } from "../src/tts/fake";
 import type { AuthoredPart } from "../src/scene/types";
+import { parseAugioConfig } from "../worker/publish-compile";
 
-/** Narration length a main-thread part must have, in seconds at the fake voice's rate. */
+/** Narration length a main-thread part must have, in seconds at the augio's speaking rate. */
 export const PART_SECONDS = { min: 30, max: 60 } as const;
 export const DEFAULT_SLUG = "stand-in";
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -70,9 +71,42 @@ export function threadSlugs(root: string, base: string = contentBase(root)): str
     .sort();
 }
 
-/** Seconds the part lasts with the fake voice; the build times scenes with the same rate. */
-export function estimateSeconds(narration: string): number {
-  return parseNarration(narration).spoken.length / FAKE_CHARS_PER_SEC;
+/** 15.5 stays "15.5" and 10 stays "10", so a printed pace matches the number in augio.json. */
+export function formatRate(n: number): string {
+  return String(Math.round(n * 1000) / 1000);
+}
+
+/**
+ * Seconds the part lasts at `charsPerSec` spoken characters per second. The fake voice times scenes with the same
+ * rate, so the length window and a frame sheet describe one pace.
+ */
+export function estimateSeconds(narration: string, charsPerSec: number = FAKE_CHARS_PER_SEC): number {
+  return parseNarration(narration).spoken.length / charsPerSec;
+}
+
+/**
+ * The speaking rate of `dir`/augio.json. A missing file uses the default. A file that is present is parsed with the
+ * same rules as publish, so a typo in `voice.charsPerSec` cannot fall through to 15.5 and pass the length window.
+ */
+export function speakingRateAt(dir: string): { charsPerSec: number; errors: string[] } {
+  const file = join(dir, "augio.json");
+  if (!existsSync(file)) return { charsPerSec: FAKE_CHARS_PER_SEC, errors: [] };
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    return { charsPerSec: FAKE_CHARS_PER_SEC, errors: [`augio.json is not valid JSON: ${(e as Error).message}`] };
+  }
+  const parsed = parseAugioConfig(json);
+  if (!parsed.ok) return { charsPerSec: FAKE_CHARS_PER_SEC, errors: parsed.errors.map((e) => `augio.json: ${e}`) };
+  return { charsPerSec: speakingRate(parsed.config.voice.charsPerSec), errors: [] };
+}
+
+/** The silent voice at the augio's pace. Throws the parser's errors when augio.json is present and invalid. */
+export function paceTts(dir: string): FakeTts {
+  const pace = speakingRateAt(dir);
+  if (pace.errors.length) throw new Error(pace.errors.join("\n"));
+  return new FakeTts(pace.charsPerSec);
 }
 
 // ---- grounding ----------------------------------------------------------------------------------
@@ -255,7 +289,13 @@ export function claimTable(thread: AuthoredPart[], sources: string | GroundingSo
 
 // ---- whole-thread check ---------------------------------------------------------------------------
 
-export type CheckOptions = { parts?: number; clips?: ClipLibrary; photos?: PhotoLibrary };
+export type CheckOptions = {
+  parts?: number;
+  clips?: ClipLibrary;
+  photos?: PhotoLibrary;
+  /** Spoken characters per second. Omitted means the default 15.5. */
+  charsPerSec?: number;
+};
 export type PartSummary = { n: number; title: string; seconds: number; chars: number; scenes: number; tags: number };
 export type CheckResult = {
   errors: string[];
@@ -275,6 +315,7 @@ export function checkThread(raw: unknown, source: string | GroundingSource[], op
   if (opts.parts !== undefined && raw.length !== opts.parts) errors.push(`${raw.length} parts, expected ${opts.parts}`);
   const valid: AuthoredPart[] = [];
   const parts: PartSummary[] = [];
+  const rate = opts.charsPerSec ?? FAKE_CHARS_PER_SEC;
   raw.forEach((p, i) => {
     const v = validatePart(p, { clips: opts.clips ?? {}, photos: opts.photos ?? {} });
     if (!v.ok) {
@@ -286,10 +327,10 @@ export function checkThread(raw: unknown, source: string | GroundingSource[], op
       legibility.push(...clipLegibility(v.part, opts.clips).map((l) => ({ part: i + 1, ...l })));
     }
     if (v.part.followup) errors.push(`part ${i + 1}: a main-thread part has no followup`);
-    const seconds = estimateSeconds(v.part.narration);
+    const seconds = estimateSeconds(v.part.narration, rate);
     if (seconds < PART_SECONDS.min || seconds > PART_SECONDS.max) {
       errors.push(
-        `part ${i + 1}: about ${seconds.toFixed(0)} s of narration, keep it within ${PART_SECONDS.min}-${PART_SECONDS.max} s`,
+        `part ${i + 1}: about ${seconds.toFixed(0)} s of narration at ${formatRate(rate)} characters per second, keep it within ${PART_SECONDS.min}-${PART_SECONDS.max} s`,
       );
     }
     if (v.part.scenes.length < 2)
@@ -321,13 +362,17 @@ export function main(root: string, argv = process.argv.slice(2)) {
   const lib = loadClips(paths.clips);
   const pics = loadPhotos(paths.photos);
   const sources = groundingSources(root, slug);
+  const pace = speakingRateAt(paths.dir);
   const res = checkThread(JSON.parse(readFileSync(paths.thread, "utf8")), sources, {
     parts: want === undefined ? undefined : Number(want),
     clips: lib.clips,
     photos: pics.photos,
+    charsPerSec: pace.charsPerSec,
   });
-  res.errors.unshift(...lib.errors, ...pics.errors);
-  console.log(`content/${slug}/thread.json, grounded in ${sources.map((s) => s.file).join(", ")}`);
+  res.errors.unshift(...pace.errors, ...lib.errors, ...pics.errors);
+  console.log(
+    `content/${slug}/thread.json, grounded in ${sources.map((s) => s.file).join(", ")} (${formatRate(pace.charsPerSec)} spoken characters per second)`,
+  );
   for (const p of res.parts)
     console.log(
       `  part ${p.n}  ${p.seconds.toFixed(1).padStart(5)} s  ${String(p.chars).padStart(4)} chars  ${p.scenes} scenes  ${p.tags} tags  ${p.title}`,
@@ -355,5 +400,8 @@ export function main(root: string, argv = process.argv.slice(2)) {
     console.log(`\n${res.errors.length} problems:`);
     for (const e of res.errors) console.log(`  ${e}`);
     process.exitCode = 1;
-  } else console.log("\nOK: valid, 30-60 s per part, every number, term and code line is in the sources");
+  } else
+    console.log(
+      `\nOK: valid, 30-60 s per part at ${formatRate(pace.charsPerSec)} characters per second, every number, term and code line is in the sources`,
+    );
 }
