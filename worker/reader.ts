@@ -35,6 +35,11 @@ function screenLine(e: TimedElement): string | null {
       return e.label ? `${at}arrow: ${e.label}` : null;
     case "code":
       return `${at}code:\n${e.lines.map((l) => `      ${l}`).join("\n")}`;
+    case "diagram": {
+      const label = new Map(e.nodes.map((n) => [n.id, n.label]));
+      const arrows = e.edges.map((x) => `${label.get(x.from)} -> ${label.get(x.to)}`).join(", ");
+      return `${at}diagram: ${e.nodes.map((n) => n.label).join(", ")}${arrows ? `; ${arrows}` : ""}`;
+    }
     case "photo":
       return `${at}photo: ${e.src}`;
     case "clip":

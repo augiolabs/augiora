@@ -23,6 +23,7 @@ import {
   type PhotoLibrary,
 } from "./photo";
 import { lintNarration } from "./style";
+import { DIAGRAM_BOX, MAX_EDGES, MAX_NODES, NODE_PAD, labelWidth, layoutDiagram } from "./diagram";
 import { CODE_LINE_HEIGHT, type AuthoredPart, type ValidationResult } from "./types";
 
 export const SAFE = { x0: 60, x1: 1020, y0: 60, y1: 1560 } as const;
@@ -31,6 +32,12 @@ export const MAX_CODE_LINE = 40;
 export const MIN_TEXT_SIZE = 36;
 export const MAX_NARRATION = 1200;
 export const MAX_ELEMENTS = 40;
+/** Characters of a code panel's file header, and the room it takes above the panel. */
+export const MAX_CODE_FILE = 60;
+export const CODE_HEADER = 56;
+export const CODE_LANGS = ["ts", "js", "json", "sh", "sql", "yaml", "md", "text"] as const;
+/** A diagram node's second line, in px. */
+const SUB_SIZE = 34;
 /** Camera keyframes per clip pane and per photo; the player copies and sorts them every frame, so they stay few. */
 export const MAX_CAMERA_KEYS = 40;
 const COLORS = ["ink", "muted", "emphasis", "link"];
@@ -304,7 +311,9 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
   const base = ["type", "at", "until"];
   switch (t) {
     case "text": {
-      c.known(v, path, [...base, "x", "y", "text", "size", "color", "maxWidth", "align"]);
+      c.known(v, path, [...base, "x", "y", "text", "size", "color", "maxWidth", "align", "weight"]);
+      if (v.weight !== undefined && v.weight !== "regular" && v.weight !== "bold")
+        c.err(`${path}.weight`, "must be regular or bold");
       timing(c, m, v, path, scene);
       const { x } = xy(c, v, path);
       const text = c.str(v, "text", path);
@@ -364,9 +373,21 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       return;
     }
     case "code": {
-      c.known(v, path, [...base, "x", "y", "w", "lines", "highlight"]);
+      c.known(v, path, [...base, "x", "y", "w", "lines", "highlight", "file", "start", "lang"]);
       timing(c, m, v, path, scene);
       const { x, y } = xy(c, v, path);
+      const file = c.str(v, "file", path, false);
+      if (file !== undefined && file.length > MAX_CODE_FILE)
+        c.err(`${path}.file`, `${file.length} characters, at most ${MAX_CODE_FILE}`);
+      if (file !== undefined && y !== undefined && y - CODE_HEADER < SAFE.y0)
+        c.err(
+          `${path}.y`,
+          `the file header needs ${CODE_HEADER} px above the panel; y must be at least ${SAFE.y0 + CODE_HEADER}`,
+        );
+      const start = c.num(v, "start", path, 1, 99_999, false);
+      if (start !== undefined && !Number.isInteger(start)) c.err(`${path}.start`, "must be a whole line number");
+      if (v.lang !== undefined && !(CODE_LANGS as readonly unknown[]).includes(v.lang))
+        c.err(`${path}.lang`, `must be one of ${CODE_LANGS.join(", ")}`);
       c.num(v, "w", path, 1, SAFE.x1 - SAFE.x0);
       elementExtent(c, v, path, x, undefined);
       const lines = v.lines;
@@ -400,6 +421,11 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       }
       return;
     }
+    case "diagram": {
+      c.known(v, path, [...base, "nodes", "edges", "x", "y", "w", "h"]);
+      timing(c, m, v, path, scene);
+      return diagram(c, m, v, path);
+    }
     case "clip": {
       c.known(v, path, [...base, "layout", "panes", "x", "y", "w", "h"]);
       timing(c, m, v, path, scene);
@@ -413,9 +439,80 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
     default:
       c.err(
         `${path}.type`,
-        `unknown element type ${JSON.stringify(t)}; use text, box, pill, arrow, code, clip or photo`,
+        `unknown element type ${JSON.stringify(t)}; use text, box, pill, arrow, code, diagram, clip or photo`,
       );
   }
+}
+
+const NODE_ID = /^[a-z0-9-]{1,24}$/;
+
+/** A diagram's nodes, edges and region, then the layout: every label must fit the node the layout gives it. */
+function diagram(c: Ctx, m: Markers, v: Obj, path: string) {
+  const x = c.num(v, "x", path, SAFE.x0, SAFE.x1 - 300, false);
+  const y = c.num(v, "y", path, SAFE.y0, SAFE.y1 - 300, false);
+  const w = c.num(v, "w", path, 300, SAFE.x1 - SAFE.x0, false);
+  const h = c.num(v, "h", path, 300, SAFE.y1 - SAFE.y0, false);
+  elementExtent(c, { w: w ?? DIAGRAM_BOX.w, h: h ?? DIAGRAM_BOX.h }, path, x ?? DIAGRAM_BOX.x, y ?? DIAGRAM_BOX.y);
+  if (!Array.isArray(v.nodes) || v.nodes.length === 0) return c.err(`${path}.nodes`, "needs at least 1 node");
+  if (v.nodes.length > MAX_NODES) return c.err(`${path}.nodes`, `${v.nodes.length} nodes, at most ${MAX_NODES}`);
+  const ids = new Set<string>();
+  const nodes: { id: string; label: string; sub?: string }[] = [];
+  v.nodes.forEach((n, i) => {
+    const np = `${path}.nodes[${i}]`;
+    if (!isObj(n)) return c.err(np, "must be an object");
+    c.known(n, np, ["id", "label", "sub", "at", "color"]);
+    const id = c.str(n, "id", np);
+    if (id !== undefined && !NODE_ID.test(id)) c.err(`${np}.id`, "must be 1-24 lowercase letters, digits or hyphens");
+    else if (id !== undefined && ids.has(id)) c.err(`${np}.id`, `${JSON.stringify(id)} is used twice`);
+    const label = c.str(n, "label", np);
+    const sub = c.str(n, "sub", np, false);
+    m.check(c, n, "at", np, false, true);
+    if (n.color !== undefined) c.color(n, np);
+    if (id !== undefined && label !== undefined) {
+      ids.add(id);
+      nodes.push({ id, label, ...(sub !== undefined ? { sub } : {}) });
+    }
+  });
+  if (!Array.isArray(v.edges)) return c.err(`${path}.edges`, "must be an array (it may be empty)");
+  if (v.edges.length > MAX_EDGES) return c.err(`${path}.edges`, `${v.edges.length} edges, at most ${MAX_EDGES}`);
+  const edges: { from: string; to: string }[] = [];
+  v.edges.forEach((e, i) => {
+    const ep = `${path}.edges[${i}]`;
+    if (!isObj(e)) return c.err(ep, "must be an object");
+    c.known(e, ep, ["from", "to", "label", "at", "dashed"]);
+    const from = c.str(e, "from", ep);
+    const to = c.str(e, "to", ep);
+    for (const [k, id] of [
+      ["from", from],
+      ["to", to],
+    ] as const)
+      if (id !== undefined && !ids.has(id))
+        c.err(`${ep}.${k}`, `no node ${JSON.stringify(id)}; nodes: ${[...ids].join(", ")}`);
+    c.str(e, "label", ep, false);
+    m.check(c, e, "at", ep, false, true);
+    c.bool(e, "dashed", ep);
+    if (from !== undefined && to !== undefined && ids.has(from) && ids.has(to)) edges.push({ from, to });
+  });
+  if (nodes.length !== v.nodes.length) return;
+  const layout = layoutDiagram({
+    nodes,
+    edges,
+    ...(x !== undefined ? { x } : {}),
+    ...(y !== undefined ? { y } : {}),
+    ...(w !== undefined ? { w } : {}),
+    ...(h !== undefined ? { h } : {}),
+  });
+  layout.nodes.forEach((box) => {
+    const n = nodes.find((x) => x.id === box.id)!;
+    const need = labelWidth(n.label) + 2 * NODE_PAD;
+    if (need > box.w)
+      c.err(
+        `${path}.nodes[${nodes.indexOf(n)}].label`,
+        `about ${need} px wide, but its node is ${box.w} px; shorten it, or put fewer nodes in one layer`,
+      );
+    if (n.sub !== undefined && 0.5 * SUB_SIZE * n.sub.length > box.w - 2 * NODE_PAD)
+      c.err(`${path}.nodes[${nodes.indexOf(n)}].sub`, `too long for its ${box.w} px node; keep it to a few words`);
+  });
 }
 
 function followup(c: Ctx, v: unknown) {
@@ -505,7 +602,15 @@ export function validatePart(input: unknown, opts: ValidateOptions = {}): Valida
       const end =
         next === undefined ? Infinity : isObj(next) && typeof next.at === "string" ? markers[next.at] : undefined;
       if (!Array.isArray(s.elements)) return c.err(`${sp}.elements`, "must be an array");
-      total += s.elements.length;
+      // A diagram's nodes and arrows count as elements: they are what the player draws.
+      total += s.elements.reduce(
+        (n: number, e) =>
+          n +
+          (isObj(e) && e.type === "diagram" && Array.isArray(e.nodes)
+            ? e.nodes.length + (Array.isArray(e.edges) ? e.edges.length : 0)
+            : 1),
+        0,
+      );
       s.elements.forEach((e, j) => element(c, m, e, `${sp}.elements[${j}]`, opts, { start, end }));
     });
   }

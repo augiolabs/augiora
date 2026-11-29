@@ -3,7 +3,8 @@ import { CREDIT_LINE, CREDIT_SIZE, CREDIT_SPACING, CREDIT_TOP, wrapWords } from 
 import { CODE_LINE_HEIGHT, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
 import { captionOps } from "./captions";
 import { presence } from "./monogram";
-import { activeTheme, colorOf } from "./theme";
+import { tokenize, type Token } from "./syntax";
+import { activeTheme, colorOf, mixColor } from "./theme";
 
 type Common = { color: string; opacity: number };
 export type DrawOp =
@@ -91,6 +92,248 @@ function wrap(text: string, font: string, maxWidth?: number): string[] {
   return lines;
 }
 
+/** A box's border drawn on clockwise from its top-left corner as `p` goes 0 to 1; at 1 it is one rect. */
+function outlineOps(x: number, y: number, w: number, h: number, color: string, opacity: number, p: number): DrawOp[] {
+  if (p >= 1) return [{ type: "rect", x, y, w, h, color, opacity, width: HAIR }];
+  const corners: [number, number][] = [
+    [x, y],
+    [x + w, y],
+    [x + w, y + h],
+    [x, y + h],
+    [x, y],
+  ];
+  const ops: DrawOp[] = [];
+  let left = 2 * (w + h) * p;
+  for (let i = 1; i < corners.length && left > 0; i++) {
+    const a = corners[i - 1]!;
+    const b = corners[i]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const f = Math.min(1, left / len);
+    ops.push({
+      type: "line",
+      x1: a[0],
+      y1: a[1],
+      x2: a[0] + (b[0] - a[0]) * f,
+      y2: a[1] + (b[1] - a[1]) * f,
+      color,
+      opacity,
+      width: HAIR,
+    });
+    left -= len;
+  }
+  return ops;
+}
+
+/** An arrow along `pts` grown to `p` (0 to 1), with its head at the tip and its label at the middle segment. */
+function arrowOps(
+  pts: [number, number][],
+  color: string,
+  opacity: number,
+  p: number,
+  dashed?: boolean,
+  label?: string,
+): DrawOp[] {
+  const ops: DrawOp[] = [];
+  const segs = pts
+    .slice(1)
+    .map((q, i) => ({ a: pts[i]!, b: q, len: Math.hypot(q[0] - pts[i]![0], q[1] - pts[i]![1]) }));
+  const total = segs.reduce((s, g) => s + g.len, 0);
+  let left = total * p;
+  let tip = pts[0]!;
+  let dir: [number, number] = [1, 0];
+  for (const g of segs) {
+    if (left <= 0 || g.len === 0) continue;
+    const f = Math.min(1, left / g.len);
+    tip = [g.a[0] + (g.b[0] - g.a[0]) * f, g.a[1] + (g.b[1] - g.a[1]) * f];
+    dir = [(g.b[0] - g.a[0]) / g.len, (g.b[1] - g.a[1]) / g.len];
+    ops.push({
+      type: "line",
+      x1: g.a[0],
+      y1: g.a[1],
+      x2: tip[0],
+      y2: tip[1],
+      color,
+      opacity,
+      width: HAIR,
+      ...(dashed ? { dash: [10, 10] } : {}),
+    });
+    left -= g.len;
+  }
+  if (total > 0) {
+    const head = 16;
+    for (const s of [1, -1]) {
+      const ang = Math.atan2(dir[1], dir[0]) + Math.PI + s * 0.45;
+      ops.push({
+        type: "line",
+        x1: tip[0],
+        y1: tip[1],
+        x2: tip[0] + Math.cos(ang) * head,
+        y2: tip[1] + Math.sin(ang) * head,
+        color,
+        opacity,
+        width: HAIR,
+      });
+    }
+  }
+  if (label && segs.length) {
+    const mid = segs[Math.floor(segs.length / 2)]!;
+    ops.push({
+      type: "text",
+      x: (mid.a[0] + mid.b[0]) / 2,
+      y: (mid.a[1] + mid.b[1]) / 2 - 16,
+      text: label,
+      font: smallCaps(36),
+      letterSpacing: 2.5,
+      align: "center",
+      color: activeTheme().muted,
+      opacity,
+    });
+  }
+  return ops;
+}
+
+const CODE_SIZE = 36;
+/** Where a code panel's file header sits above its first line, and the panel's padding around the lines. */
+const CODE_HEADER_GAP = 18;
+const CODE_PAD = 14;
+/** A hair of letter spacing: canvas then drops the mono's optional ligatures, so `!==` is never drawn as one glyph. */
+const CODE_SPACING = 0.01;
+
+/** A code panel: a soft fill, an optional file header and line-number gutter, theme-coloured tokens, highlight bands. */
+function codeOps(e: Extract<TimedElement, { type: "code" }>, t: number, o: number): DrawOp[] {
+  const theme = activeTheme();
+  const mono = `${CODE_SIZE}px ${theme.mono}`;
+  const ops: DrawOp[] = [];
+  const height = e.lines.length * CODE_LINE_HEIGHT + 2 * CODE_PAD;
+  const top = e.y - CODE_PAD;
+  ops.push({
+    type: "poly",
+    points: [
+      [e.x - CODE_PAD, top],
+      [e.x + e.w, top],
+      [e.x + e.w, top + height],
+      [e.x - CODE_PAD, top + height],
+    ],
+    color: theme.rule,
+    opacity: 0.55 * o,
+  });
+  if (e.file) {
+    ops.push({
+      type: "text",
+      x: e.x,
+      y: top - CODE_HEADER_GAP,
+      text: e.file,
+      font: `28px ${theme.mono}`,
+      align: "left",
+      color: theme.muted,
+      opacity: o,
+    });
+  }
+  const active = (e.highlight ?? []).filter((h) => t >= h.t0);
+  for (const h of active) {
+    const y0 = e.y + h.from * CODE_LINE_HEIGHT;
+    const y1 = e.y + (h.to + 1) * CODE_LINE_HEIGHT;
+    const band: [number, number][] = [
+      [e.x - CODE_PAD, y0],
+      [e.x + e.w, y0],
+      [e.x + e.w, y1],
+      [e.x - CODE_PAD, y1],
+    ];
+    ops.push({ type: "poly", points: band, color: theme.emphasis, opacity: 0.16 * o });
+    ops.push({
+      type: "poly",
+      points: [
+        [e.x - CODE_PAD, y0],
+        [e.x - CODE_PAD + 6, y0],
+        [e.x - CODE_PAD + 6, y1],
+        [e.x - CODE_PAD, y1],
+      ],
+      color: theme.emphasis,
+      opacity: o,
+    });
+  }
+  const lit = (i: number) => active.length === 0 || active.some((h) => i >= h.from && i <= h.to);
+  const gutter = e.start !== undefined ? measure("0000", mono, 0) : 0;
+  const tint: Record<Token["kind"], string> = {
+    plain: theme.ink,
+    keyword: theme.link,
+    string: mixColor(theme.emphasis, theme.ink, 0.45),
+    number: theme.link,
+    comment: theme.muted,
+  };
+  tokenize(e.lines, e.lang).forEach((tokens, i) => {
+    const y = e.y + i * CODE_LINE_HEIGHT + CODE_SIZE;
+    const lineO = lit(i) ? o : 0.4 * o;
+    if (e.start !== undefined)
+      ops.push({
+        type: "text",
+        x: e.x + gutter - measure(" ", mono, 0),
+        y,
+        text: String(e.start + i),
+        font: mono,
+        align: "right",
+        color: theme.muted,
+        opacity: lineO,
+      });
+    let col = "";
+    for (const tok of tokens) {
+      ops.push({
+        type: "text",
+        x: e.x + gutter + measure(col, mono, CODE_SPACING),
+        y,
+        text: tok.text,
+        font: mono,
+        align: "left",
+        letterSpacing: CODE_SPACING,
+        color: tint[tok.kind],
+        opacity: lineO,
+      });
+      col += tok.text;
+    }
+  });
+  return ops;
+}
+
+/** A diagram: each node's box draws on and its label fades in from its own time; each arrow grows from its own. */
+function diagramOps(e: Extract<TimedElement, { type: "diagram" }>, t: number, o: number): DrawOp[] {
+  const theme = activeTheme();
+  const ops: DrawOp[] = [];
+  for (const edge of e.edges) {
+    if (t < edge.t0) continue;
+    ops.push(...arrowOps(edge.points, theme.muted, o, clamp01((t - edge.t0) / GROW), edge.dashed, edge.label));
+  }
+  for (const n of e.nodes) {
+    if (t < n.t0) continue;
+    const no = Math.min(o, clamp01((t - n.t0) / FADE));
+    ops.push(...outlineOps(n.x, n.y, n.w, n.h, colorOf(n.color ?? "ink"), no, clamp01((t - n.t0) / GROW)));
+    const twoLines = n.sub !== undefined;
+    const cy = n.y + n.h / 2;
+    ops.push({
+      type: "text",
+      x: n.x + n.w / 2,
+      y: twoLines ? cy - 6 : cy + 14,
+      text: n.label,
+      font: smallCaps(40),
+      letterSpacing: 3,
+      align: "center",
+      color: theme.ink,
+      opacity: no,
+    });
+    if (n.sub)
+      ops.push({
+        type: "text",
+        x: n.x + n.w / 2,
+        y: cy + 40,
+        text: n.sub,
+        font: regular(34),
+        align: "center",
+        color: theme.muted,
+        opacity: no,
+      });
+  }
+  return ops;
+}
+
 function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) => string): DrawOp[] {
   const ops: DrawOp[] = [];
   const text = (x: number, y: number, s: string, size: number, color: string, extra: Partial<DrawOp> = {}) =>
@@ -133,13 +376,14 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         break;
       }
       const align = e.align ?? "left";
-      wrap(e.text, regular(e.size), e.maxWidth).forEach((l, i) =>
-        text(e.x, e.y + i * e.size * 1.3, l, e.size, colorOf(e.color), { align }),
+      const font = e.weight === "bold" ? `500 ${e.size}px ${activeTheme().serif}` : regular(e.size);
+      wrap(e.text, font, e.maxWidth).forEach((l, i) =>
+        text(e.x, e.y + i * e.size * 1.3, l, e.size, colorOf(e.color), { align, font }),
       );
       break;
     }
     case "box": {
-      ops.push({ type: "rect", x: e.x, y: e.y, w: e.w, h: e.h, color: colorOf(e.color), opacity: o, width: HAIR });
+      ops.push(...outlineOps(e.x, e.y, e.w, e.h, colorOf(e.color), o, clamp01((t - e.t0) / GROW)));
       text(e.x + 24, e.y + 60, e.title, 40, activeTheme().ink, { font: smallCaps(40), letterSpacing: 3 });
       if (e.sub) text(e.x + 24, e.y + 114, e.sub, 36, activeTheme().muted);
       break;
@@ -151,80 +395,15 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       break;
     }
     case "arrow": {
-      const color = colorOf(e.color);
-      const pts = e.points;
-      const segs = pts
-        .slice(1)
-        .map((p, i) => ({ a: pts[i]!, b: p, len: Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]) }));
-      const total = segs.reduce((s, g) => s + g.len, 0);
-      let left = total * clamp01((t - e.t0) / GROW);
-      let tip = pts[0]!;
-      let dir: [number, number] = [1, 0];
-      for (const g of segs) {
-        if (left <= 0 || g.len === 0) continue;
-        const f = Math.min(1, left / g.len);
-        tip = [g.a[0] + (g.b[0] - g.a[0]) * f, g.a[1] + (g.b[1] - g.a[1]) * f];
-        dir = [(g.b[0] - g.a[0]) / g.len, (g.b[1] - g.a[1]) / g.len];
-        ops.push({
-          type: "line",
-          x1: g.a[0],
-          y1: g.a[1],
-          x2: tip[0],
-          y2: tip[1],
-          color,
-          opacity: o,
-          width: HAIR,
-          ...(e.dashed ? { dash: [10, 10] } : {}),
-        });
-        left -= g.len;
-      }
-      if (total > 0) {
-        const head = 16;
-        for (const s of [1, -1]) {
-          const ang = Math.atan2(dir[1], dir[0]) + Math.PI + s * 0.45;
-          ops.push({
-            type: "line",
-            x1: tip[0],
-            y1: tip[1],
-            x2: tip[0] + Math.cos(ang) * head,
-            y2: tip[1] + Math.sin(ang) * head,
-            color,
-            opacity: o,
-            width: HAIR,
-          });
-        }
-      }
-      if (e.label && pts.length >= 2) {
-        const mid = segs.length ? segs[Math.floor(segs.length / 2)]! : undefined;
-        if (mid) {
-          const lx = (mid.a[0] + mid.b[0]) / 2;
-          const ly = (mid.a[1] + mid.b[1]) / 2 - 16;
-          text(lx, ly, e.label, 36, activeTheme().muted, { font: smallCaps(36), letterSpacing: 2.5, align: "center" });
-        }
-      }
+      ops.push(...arrowOps(e.points, colorOf(e.color), o, clamp01((t - e.t0) / GROW), e.dashed, e.label));
       break;
     }
     case "code": {
-      const size = 36;
-      e.lines.forEach((l, i) =>
-        text(e.x, e.y + i * CODE_LINE_HEIGHT + size, l, size, activeTheme().ink, {
-          font: `${size}px ${activeTheme().mono}`,
-        }),
-      );
-      for (const h of e.highlight ?? []) {
-        if (t < h.t0) continue;
-        const y = e.y + (h.to + 1) * CODE_LINE_HEIGHT - 4;
-        ops.push({
-          type: "line",
-          x1: e.x,
-          y1: y,
-          x2: e.x + e.w,
-          y2: y,
-          color: activeTheme().emphasis,
-          opacity: o,
-          width: HAIR,
-        });
-      }
+      ops.push(...codeOps(e, t, o));
+      break;
+    }
+    case "diagram": {
+      ops.push(...diagramOps(e, t, o));
       break;
     }
     case "clip": {

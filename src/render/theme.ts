@@ -98,3 +98,10 @@ export function setTheme(theme?: Theme, creator = ""): RenderTheme {
 }
 
 export const colorOf = (c: Color): string => active[c];
+
+/** `a` moved toward `b` by `t` (0 to 1), both #RRGGBB: a code string's colour between the accent and the ink. */
+export function mixColor(a: string, b: string, t: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  const out = [1, 3, 5].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t));
+  return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}

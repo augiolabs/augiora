@@ -88,19 +88,25 @@ describe("frameAt", () => {
     expect(len(1.6)).toBeCloseTo(500, 6);
   });
 
-  it("shows a code highlight only from its time", () => {
+  it("shows a code highlight only from its time, as a band over its lines, and dims the others", () => {
     const p = part([code]);
-    const rules = (t: number) =>
-      lines(frameAt(p, t, 0)).filter((o) => o.color === THEME.emphasis && o.y1 < MONOGRAM_BOX.y0);
-    expect(rules(2.9)).toHaveLength(0);
-    const after = rules(3.5);
+    const bands = (t: number) =>
+      frameAt(p, t, 0).filter(
+        (o): o is Extract<DrawOp, { type: "poly" }> =>
+          o.type === "poly" && o.color === THEME.emphasis && o.points[0]![1] < MONOGRAM_BOX.y0,
+      );
+    expect(bands(2.9)).toHaveLength(0);
+    const after = bands(3.5);
     expect(after.length).toBeGreaterThan(0);
-    // underline sits within the highlighted line (index 1) of the code block
+    // the band covers exactly the highlighted line (index 1) of the code block
     const lineTop = 600 + CODE_LINE_HEIGHT;
-    for (const r of after) {
-      expect(r.y1).toBeGreaterThan(lineTop);
-      expect(r.y1).toBeLessThan(lineTop + CODE_LINE_HEIGHT);
+    for (const b of after) {
+      const ys = b.points.map((q) => q[1]);
+      expect(Math.min(...ys)).toBe(lineTop);
+      expect(Math.max(...ys)).toBe(lineTop + CODE_LINE_HEIGHT);
     }
+    const mono = texts(frameAt(p, 3.5, 0)).filter((o) => o.font.includes("IBM Plex Mono"));
+    expect(mono.some((o) => o.opacity < 0.5)).toBe(true);
   });
 
   it("uses code lines in mono at CODE_LINE_HEIGHT spacing", () => {

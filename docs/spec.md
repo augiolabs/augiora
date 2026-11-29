@@ -31,6 +31,15 @@ Agu is a narrated explainer thread. A viewer stops it, asks a question aloud or 
 - Turnstile, a per-visitor daily limit and a global daily limit, with no sign-in. At the limit: "Back tomorrow", and the thread still plays.
 - The blog stays script-free. Embed by iframe with the microphone delegated only to agu.fuszti.com, or link from the post if that fails on a real iPhone.
 
+## Board
+
+Decided 2026-11-29. What a scene can draw besides text, boxes, pills and arrows, so an explainer shows a mechanism instead of a list of sentences:
+
+- **Diagram**: nodes and edges that the platform lays out in layers, top to bottom, over the safe area (`src/scene/diagram.ts`). Each node appears on its own marker; each arrow grows once both its nodes show. Validation refuses a label wider than the node the layout gives it. Its nodes and arrows count toward the 40 elements.
+- **Code panel**: an optional file header, line numbers from `start`, and colours by language (keywords in the link colour, strings between the accent and the ink, comments muted). A highlight is a band in the accent colour with a bar at its edge, and the other lines dim. Code lines are never drawn as ligatures.
+- **Motion**: a box's border draws on as an arrow grows; text fades in. Nothing moves for decoration.
+- **Text** may be bold for a title card.
+
 ## Clips
 
 Decided 2026-10-31. A `clip` element plays a screen recording inside the blackboard frame: a thin chalk-line border, no shadow. The frame defaults to the scene safe area (y 60-1560), clear of the caption band and the monogram. Layout `single`, or `stacked` with the terminal on top (40 %) and the browser below (60 %), each its own recording.
