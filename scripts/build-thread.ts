@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { compilePart } from "../src/scene/compile";
 import { parseNarration } from "../src/scene/narration";
 import { validatePart } from "../src/scene/validate";
+import { validateTheme, type Theme } from "../src/theme/validate";
 import { LocalWhisperAligner, RestAligner } from "../src/tts/align";
 import { AlignedTts } from "../src/tts/aligned";
 import { ElevenLabsTts } from "../src/tts/elevenlabs";
@@ -48,7 +49,18 @@ function readParts(
   });
 }
 
-/** Validates and compiles every authored part, then writes feed.json and one audio file per part. */
+/** The creator's look from augio.json next to the thread, checked as publish checks it; none when there is none. */
+function themeOf(threadPath: string): Theme | undefined {
+  const path = join(dirname(threadPath), "augio.json");
+  if (!existsSync(path)) return undefined;
+  const theme = (JSON.parse(readFileSync(path, "utf8")) as { theme?: unknown }).theme;
+  if (theme === undefined) return undefined;
+  const v = validateTheme(theme);
+  if (!v.ok) throw new Error(v.errors.map((e) => `augio.json: ${e}`).join("\n"));
+  return v.theme;
+}
+
+/** Validates and compiles every authored part, then writes feed.json (with the creator's theme) and one audio file per part. */
 export async function buildThread({
   threadPath,
   outDir,
@@ -56,7 +68,13 @@ export async function buildThread({
   clipsDir,
   photosDir,
   urlBase = "/feed",
-}: BuildOptions): Promise<{ parts: TimedPart[]; version: number; photos?: Record<string, PhotoSource> }> {
+}: BuildOptions): Promise<{
+  parts: TimedPart[];
+  version: number;
+  photos?: Record<string, PhotoSource>;
+  theme?: Theme;
+}> {
+  const theme = themeOf(threadPath);
   const dir = clipsDir ?? join(dirname(threadPath), "clips");
   const lib = loadClips(dir);
   const picDir = photosDir ?? join(dirname(threadPath), "photos");
@@ -83,13 +101,24 @@ export async function buildThread({
   const feedPath = join(outDir, "feed.json");
   let version = 1;
   if (existsSync(feedPath)) {
-    const prev = JSON.parse(readFileSync(feedPath, "utf8")) as { parts: unknown; version: number; photos?: unknown };
+    const prev = JSON.parse(readFileSync(feedPath, "utf8")) as {
+      parts: unknown;
+      version: number;
+      photos?: unknown;
+      theme?: unknown;
+    };
     const same =
       JSON.stringify(prev.parts) === JSON.stringify(parts) &&
-      JSON.stringify(prev.photos ?? {}) === JSON.stringify(photos);
+      JSON.stringify(prev.photos ?? {}) === JSON.stringify(photos) &&
+      JSON.stringify(prev.theme ?? null) === JSON.stringify(theme ?? null);
     version = same ? prev.version : prev.version + 1;
   }
-  const feed = Object.keys(photos).length ? { parts, version, photos } : { parts, version };
+  const feed = {
+    parts,
+    version,
+    ...(Object.keys(photos).length ? { photos } : {}),
+    ...(theme ? { theme } : {}),
+  };
   writeFileSync(feedPath, JSON.stringify(feed, null, 2) + "\n");
   return feed;
 }

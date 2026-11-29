@@ -4,7 +4,7 @@ import "@fontsource/stix-two-text/500.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./style.css";
 import { clipPlayback, frameAt, setTextMeasurer } from "../render/frame";
-import { H, THEME, W } from "../render/theme";
+import { H, W, activeTheme } from "../render/theme";
 import type { TimedPart } from "../scene/types";
 import { askStatus, sendAsk, type AskInput } from "./ask";
 import { ClipMedia } from "./clips";
@@ -15,6 +15,7 @@ import { Mic, type MicNotice, type MicState, type RecorderLike } from "./mic";
 import { PhotoMedia } from "./photos";
 import { parseRoute, type Route } from "./route";
 import { browserStorage, createSessionStore } from "./session";
+import { applyTheme } from "./theme";
 import { createTokenSource, loadTurnstileApi } from "./turnstile";
 
 const params = new URLSearchParams(location.search);
@@ -560,28 +561,37 @@ async function poll(): Promise<void> {
   }
 }
 
-/** The first augio load: GET <base> carries the config (hence the page title) and this session's follow-ups. */
-async function loadAugio(): Promise<void> {
-  if (route.mode !== "augio") return;
+/**
+ * The first load, before anything is painted: the parts and the look to paint them in. An augio page reads GET <base>
+ * (its config: title, creator and theme; and this session's follow-ups); the single-augio page reads its feed, whose
+ * theme comes from the local build. When it fails, the default board is used and the next poll brings the parts.
+ */
+async function loadFirst(): Promise<TimedPart[]> {
   try {
-    const res = await fetch(route.base, { cache: "no-store", headers: sessionHeaders() });
-    if (!res.ok) throw new Error(`augio ${res.status}`);
-    const body = (await res.json()) as { config?: { title?: unknown }; parts?: TimedPart[] };
+    const res = await fetch(route.mode === "augio" ? route.base : FEED_URL, {
+      cache: "no-store",
+      headers: sessionHeaders(),
+    });
+    if (!res.ok) throw new Error(`load ${res.status}`);
+    const body = (await res.json()) as {
+      config?: { title?: unknown; creator?: unknown; theme?: unknown };
+      theme?: unknown;
+      parts?: TimedPart[];
+    };
     const title = body.config?.title;
     if (typeof title === "string" && title) document.title = title;
-    ingest(body.parts ?? []);
+    const creator = typeof body.config?.creator === "string" ? body.config.creator : "";
+    await applyTheme(route.mode === "augio" ? body.config?.theme : body.theme, creator);
+    return body.parts ?? [];
   } catch {
-    /* the next poll of <base>/feed tries again */
+    await applyTheme(undefined);
+    return [];
   }
 }
 
 async function loadFonts(): Promise<void> {
-  const faces = [
-    `400 40px ${THEME.serif}`,
-    `500 32px ${THEME.serif}`,
-    `italic 400 44px ${THEME.serif}`,
-    `400 30px ${THEME.mono}`,
-  ];
+  const t = activeTheme();
+  const faces = [`400 40px ${t.serif}`, `500 32px ${t.serif}`, `italic 400 44px ${t.serif}`, `400 30px ${t.mono}`];
   await Promise.all(faces.map((f) => document.fonts.load(f, "AaZz09 (/~-")));
   await document.fonts.ready;
 }
@@ -597,11 +607,11 @@ function installMeasurer(): void {
 }
 
 async function main(): Promise<void> {
+  const loaded = await loadFirst();
   await loadFonts();
   installMeasurer();
   requestAnimationFrame(frame);
-  if (route.mode === "augio") await loadAugio();
-  else await poll();
+  ingest(loaded);
   // The single-augio page keeps polling. An augio page only asks again for its own answer (watchQuestion) and when the tab
   // comes back to the front, so idle tabs cost the platform nothing; one deployment serves every creator's readers.
   if (route.mode === "legacy") setInterval(() => void poll(), POLL_MS);

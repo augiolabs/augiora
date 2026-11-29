@@ -3,7 +3,7 @@ import { handleAugio } from "../../worker/augio-api";
 import type { Env } from "../../worker/env";
 import { issueSession, verifySession } from "../../worker/session";
 import { badTurnstile, makeEnv, okTurnstile } from "./helpers";
-import { augioFilesFromContent, seedAugio } from "./seed";
+import { DEFAULT_CONFIG, augioFilesFromContent, seedAugio } from "./seed";
 
 const NOW = new Date("2026-11-20T10:00:00.000Z");
 const deps = (extra: object = {}) => ({ fetch: okTurnstile, now: () => NOW, ...extra });
@@ -81,6 +81,27 @@ describe("reading an augio", () => {
     expect(body.photos).toEqual({});
     const feed = (await (await get(env, "/feed")).json()) as { parts: unknown[] };
     expect(feed.parts).toHaveLength(3);
+  });
+
+  test("GET carries the augio's theme, so the page paints in the creator's look", async () => {
+    const { env } = makeEnv();
+    const theme = {
+      colors: {
+        bg: "#FBF8F3",
+        ink: "#1B2A4A",
+        muted: "#5B6475",
+        rule: "#E3DED6",
+        emphasis: "#C2410C",
+        link: "#1D4ED8",
+      },
+      fonts: { serif: "Source Serif 4", mono: "JetBrains Mono" },
+      presence: { kind: "initials", text: "AL" },
+    };
+    const files = await augioFilesFromContent("stand-in", { ...DEFAULT_CONFIG, theme });
+    await seedAugio(env, { handle: "augiolabs", slug: "meet", files });
+    const res = await handleAugio(new Request("https://x.test/api/a/augiolabs/meet"), env);
+    const body = (await res.json()) as { config: { theme: unknown } };
+    expect(body.config.theme).toEqual(theme);
   });
 
   test("an unknown or hidden augio answers 404 on every route", async () => {

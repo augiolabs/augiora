@@ -2,8 +2,8 @@ import { cameraAt, clipBox, clipTime, displayUrl, ellipsize, paneRects, viewRect
 import { CREDIT_LINE, CREDIT_SIZE, CREDIT_SPACING, CREDIT_TOP, wrapWords } from "../scene/photo";
 import { CODE_LINE_HEIGHT, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
 import { captionOps } from "./captions";
-import { monogram } from "./monogram";
-import { THEME, colorOf } from "./theme";
+import { presence } from "./monogram";
+import { activeTheme, colorOf } from "./theme";
 
 type Common = { color: string; opacity: number };
 export type DrawOp =
@@ -60,7 +60,7 @@ const HAIR = 2;
 export const URL_BAR_H = 52;
 const URL_BAR_SIZE = 28;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-const smallCaps = (size: number) => `small-caps 500 ${size}px ${THEME.serif}`;
+const smallCaps = (size: number) => `small-caps 500 ${size}px ${activeTheme().serif}`;
 /** Width in px of `text` set in `font` with `letterSpacing` px between letters. */
 export type TextMeasurer = (text: string, font: string, letterSpacing: number) => number;
 // Without a measurer (tests, node) text is estimated at 0.5em per character.
@@ -70,7 +70,7 @@ let measure: TextMeasurer = estimate;
 export function setTextMeasurer(m: TextMeasurer | null): void {
   measure = m ?? estimate;
 }
-const regular = (size: number) => `${size}px ${THEME.serif}`;
+const regular = (size: number) => `${size}px ${activeTheme().serif}`;
 
 function opacityOf(e: { t0: number; t1: number }, t: number): number {
   if (t < e.t0 || t >= e.t1) return 0;
@@ -99,7 +99,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       x,
       y,
       text: s,
-      font: `${size}px ${THEME.serif}`,
+      font: `${size}px ${activeTheme().serif}`,
       color,
       opacity: o,
       align: "left",
@@ -140,8 +140,8 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
     }
     case "box": {
       ops.push({ type: "rect", x: e.x, y: e.y, w: e.w, h: e.h, color: colorOf(e.color), opacity: o, width: HAIR });
-      text(e.x + 24, e.y + 60, e.title, 40, THEME.ink, { font: smallCaps(40), letterSpacing: 3 });
-      if (e.sub) text(e.x + 24, e.y + 114, e.sub, 36, THEME.muted);
+      text(e.x + 24, e.y + 60, e.title, 40, activeTheme().ink, { font: smallCaps(40), letterSpacing: 3 });
+      if (e.sub) text(e.x + 24, e.y + 114, e.sub, 36, activeTheme().muted);
       break;
     }
     case "pill": {
@@ -199,7 +199,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         if (mid) {
           const lx = (mid.a[0] + mid.b[0]) / 2;
           const ly = (mid.a[1] + mid.b[1]) / 2 - 16;
-          text(lx, ly, e.label, 36, THEME.muted, { font: smallCaps(36), letterSpacing: 2.5, align: "center" });
+          text(lx, ly, e.label, 36, activeTheme().muted, { font: smallCaps(36), letterSpacing: 2.5, align: "center" });
         }
       }
       break;
@@ -207,7 +207,9 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
     case "code": {
       const size = 36;
       e.lines.forEach((l, i) =>
-        text(e.x, e.y + i * CODE_LINE_HEIGHT + size, l, size, THEME.ink, { font: `${size}px ${THEME.mono}` }),
+        text(e.x, e.y + i * CODE_LINE_HEIGHT + size, l, size, activeTheme().ink, {
+          font: `${size}px ${activeTheme().mono}`,
+        }),
       );
       for (const h of e.highlight ?? []) {
         if (t < h.t0) continue;
@@ -218,7 +220,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
           y1: y,
           x2: e.x + e.w,
           y2: y,
-          color: THEME.emphasis,
+          color: activeTheme().emphasis,
           opacity: o,
           width: HAIR,
         });
@@ -230,7 +232,13 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       e.panes.forEach((p, j) => {
         const r = rects[j];
         if (!r) return;
-        ops.push({ type: "video", key: key(j), color: THEME.rule, opacity: o, ...viewRects(cameraAt(p, r, t), p, r) });
+        ops.push({
+          type: "video",
+          key: key(j),
+          color: activeTheme().rule,
+          opacity: o,
+          ...viewRects(cameraAt(p, r, t), p, r),
+        });
         // A web recording's address stays pinned to the pane's top while the camera zooms: the source is always named.
         if (p.url) {
           const { x, y, w } = r;
@@ -243,7 +251,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
               [x + w, y + h],
               [x, y + h],
             ],
-            color: THEME.bg,
+            color: activeTheme().bg,
             opacity: o,
           });
           ops.push({
@@ -252,21 +260,21 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
             y1: y + h,
             x2: x + w,
             y2: y + h,
-            color: THEME.rule,
+            color: activeTheme().rule,
             opacity: o,
             width: HAIR,
           });
-          const font = `${URL_BAR_SIZE}px ${THEME.mono}`;
+          const font = `${URL_BAR_SIZE}px ${activeTheme().mono}`;
           text(
             x + 18,
             y + h / 2 + URL_BAR_SIZE * 0.36,
             ellipsize(displayUrl(p.url), w - 36, (s) => measure(s, font, 0)),
             URL_BAR_SIZE,
-            THEME.muted,
+            activeTheme().muted,
             { font },
           );
         }
-        ops.push({ type: "rect", ...r, color: THEME.muted, opacity: o, width: HAIR });
+        ops.push({ type: "rect", ...r, color: activeTheme().muted, opacity: o, width: HAIR });
       });
       if (e.credit) {
         const box = clipBox(e);
@@ -274,7 +282,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         wrapWords(e.credit, box.w, (s) => measure(s, font, CREDIT_SPACING))
           .slice(0, 2)
           .forEach((l, i) =>
-            text(box.x, box.y + box.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, THEME.muted, {
+            text(box.x, box.y + box.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, activeTheme().muted, {
               font,
               letterSpacing: CREDIT_SPACING,
             }),
@@ -287,15 +295,15 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       ops.push({
         type: "image",
         key: e.webp,
-        color: THEME.rule,
+        color: activeTheme().rule,
         opacity: o,
         ...viewRects(cameraAt(e, r, t, true), e, r),
       });
-      ops.push({ type: "rect", ...r, color: THEME.muted, opacity: o, width: HAIR });
+      ops.push({ type: "rect", ...r, color: activeTheme().muted, opacity: o, width: HAIR });
       // The credit is part of the photo: it shows whenever the photo does (CC BY / BY-SA).
       const font = smallCaps(CREDIT_SIZE);
       wrapWords(e.credit, e.w, (s) => measure(s, font, CREDIT_SPACING)).forEach((l, i) =>
-        text(e.x, e.y + e.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, THEME.muted, {
+        text(e.x, e.y + e.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, activeTheme().muted, {
           font,
           letterSpacing: CREDIT_SPACING,
         }),
@@ -308,7 +316,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
 
 /** Everything visible at time `t` (seconds). `level` is voice loudness, 0-1; `speaking` is false while narration is paused. Pure. */
 export function frameAt(part: TimedPart, t: number, level: number, speaking = true): DrawOp[] {
-  const ops: DrawOp[] = monogram(level, part, t, speaking);
+  const ops: DrawOp[] = presence(level, part, t, speaking);
   part.elements.forEach((e, i) => {
     const o = opacityOf(e, t);
     if (o > 0) ops.push(...drawElement(e, t, o, (j) => clipKey(part.n, i, j)));

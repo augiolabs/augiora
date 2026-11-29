@@ -1,4 +1,4 @@
-import { H, THEME, W } from "./theme";
+import { H, W, activeTheme } from "./theme";
 import type { DrawOp } from "./frame";
 import { glowAt } from "./onsets";
 import type { TimedPart } from "../scene/types";
@@ -132,11 +132,74 @@ export function monogram(level: number, part?: TimedPart, t = 0, speaking = true
       return { x1: p[0], y1: p[1], x2: q[0], y2: q[1] };
     });
     for (const [width, alpha] of HALO)
-      for (const e of edges) halo.push({ type: "line", ...e, color: THEME.emphasis, opacity: alpha * v, width });
-    halo.push({ type: "poly", points: pts, color: THEME.emphasis, opacity: 0.5 * v });
+      for (const e of edges)
+        halo.push({ type: "line", ...e, color: activeTheme().emphasis, opacity: alpha * v, width });
+    halo.push({ type: "poly", points: pts, color: activeTheme().emphasis, opacity: 0.5 * v });
     for (const e of edges)
-      core.push({ type: "line", ...e, color: THEME.emphasis, opacity: 0.95 * v, width: STROKE * 1.3 });
+      core.push({ type: "line", ...e, color: activeTheme().emphasis, opacity: 0.95 * v, width: STROKE * 1.3 });
   });
-  const lines: DrawOp[] = segs.map((s) => ({ type: "line", ...s, color: THEME.ink, opacity: ink, width: STROKE }));
+  const lines: DrawOp[] = segs.map((s) => ({
+    type: "line",
+    ...s,
+    color: activeTheme().ink,
+    opacity: ink,
+    width: STROKE,
+  }));
   return [...halo, ...lines, ...core];
+}
+
+/** Points of the initials' ring: a circle inside the monogram's box, so captions and scenes keep their space. */
+const RING_R = 22 * SCALE;
+const ring = (r: number): [number, number][] =>
+  Array.from({ length: 48 }, (_, i) => {
+    const a = (i / 48) * 2 * Math.PI;
+    return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
+  });
+
+/**
+ * A creator's initials in a hairline ring, in the monogram's place. Its disc fills with the emphasis colour as the
+ * voice speaks (loudness, or the syllable onsets when no level is measured), and rests while not `speaking`.
+ */
+export function initials(text: string, level: number, part?: TimedPart, t = 0, speaking = true): DrawOp[] {
+  const theme = activeTheme();
+  const l = Math.min(1, Math.max(0, level));
+  const glow = part && speaking ? glowAt(part, t, l, FACETS.length) : [];
+  const loud =
+    l > 0
+      ? l
+      : Math.min(
+          1,
+          glow.reduce((s, v) => s + v, 0),
+        );
+  const pts = ring(RING_R);
+  const size = Math.round(RING_R * (text.length > 2 ? 0.62 : 0.8));
+  return [
+    {
+      type: "poly",
+      points: ring(RING_R + DRIFT * l),
+      color: theme.emphasis,
+      opacity: speaking ? 0.12 + 0.45 * loud : 0.08,
+    },
+    ...pts.map((p, i): DrawOp => {
+      const q = pts[(i + 1) % pts.length]!;
+      return { type: "line", x1: p[0], y1: p[1], x2: q[0], y2: q[1], color: theme.ink, opacity: 1, width: STROKE };
+    }),
+    {
+      type: "text",
+      x: CX,
+      y: CY + size * 0.35,
+      text,
+      font: `500 ${size}px ${theme.serif}`,
+      align: "center",
+      letterSpacing: 2,
+      color: theme.ink,
+      opacity: 1,
+    },
+  ];
+}
+
+/** The speaker's mark the active theme asks for: the monogram, or the creator's initials. */
+export function presence(level: number, part?: TimedPart, t = 0, speaking = true): DrawOp[] {
+  const p = activeTheme().presence;
+  return p.kind === "initials" ? initials(p.text, level, part, t, speaking) : monogram(level, part, t, speaking);
 }

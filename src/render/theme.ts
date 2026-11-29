@@ -1,9 +1,9 @@
 import type { Color } from "../scene/types";
+import type { Theme } from "../theme/validate";
 
 /**
- * The blog's board tokens (fuszti.com global.css), dark only. The player still paints from this constant.
- * A creator's own colours are a `Theme` document (`src/theme/validate.ts`); threading that through the
- * renderer is M2, and until then this stays the only palette the frames use.
+ * The platform's default board (fuszti.com's blackboard tokens). A creator's own look is a `Theme` document
+ * (`src/theme/validate.ts`) that `setTheme` turns into the active `RenderTheme`; frames always paint with the active one.
  */
 export const THEME = {
   bg: "#101112",
@@ -35,4 +35,66 @@ export const FONT_MENU = {
 export const W = 1080;
 export const H = 1920;
 
-export const colorOf = (c: Color): string => THEME[c];
+/** What frames paint with: six colours, the two CSS font stacks, and the presence mark in the bottom-right corner. */
+export type RenderTheme = {
+  bg: string;
+  ink: string;
+  muted: string;
+  rule: string;
+  emphasis: string;
+  link: string;
+  serif: string;
+  mono: string;
+  presence: { kind: "monogram" } | { kind: "initials"; text: string };
+};
+
+const FALLBACK = { serif: '"Times New Roman", serif', mono: "ui-monospace, monospace" } as const;
+
+/** A font-menu family as a CSS stack with a generic fallback, like THEME's own stacks. */
+export const stackOf = (family: string, role: "serif" | "mono"): string => `"${family}", ${FALLBACK[role]}`;
+
+/** Up to two capital letters from a name: "Augio Labs" gives "AL", "fuszti" gives "F". */
+export function initialsOf(name: string): string {
+  const words = name.match(/\p{L}+/gu) ?? [];
+  return words
+    .slice(0, 2)
+    .map((w) => w[0]!.toLocaleUpperCase())
+    .join("");
+}
+
+const DEFAULT_RENDER: RenderTheme = {
+  bg: THEME.bg,
+  ink: THEME.ink,
+  muted: THEME.muted,
+  rule: THEME.rule,
+  emphasis: THEME.emphasis,
+  link: THEME.link,
+  serif: THEME.serif,
+  mono: THEME.mono,
+  presence: { kind: "monogram" },
+};
+
+let active: RenderTheme = DEFAULT_RENDER;
+
+/** The theme frames paint with now: one augio per page, so one theme. */
+export const activeTheme = (): RenderTheme => active;
+
+/**
+ * Paints with a creator's theme (validated at publish), or the default without one. `creator` names the initials
+ * when the presence asks for initials without text. An avatar shows the creator's initials until the player loads
+ * images for it.
+ */
+export function setTheme(theme?: Theme, creator = ""): RenderTheme {
+  if (!theme) return (active = DEFAULT_RENDER);
+  const p = theme.presence;
+  const initials = p.kind === "initials" && p.text ? p.text : initialsOf(creator);
+  active = {
+    ...theme.colors,
+    serif: stackOf(theme.fonts.serif, "serif"),
+    mono: stackOf(theme.fonts.mono, "mono"),
+    presence: p.kind === "monogram" || !initials ? { kind: "monogram" } : { kind: "initials", text: initials },
+  };
+  return active;
+}
+
+export const colorOf = (c: Color): string => active[c];

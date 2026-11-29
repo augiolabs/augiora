@@ -148,3 +148,25 @@ async function openPublished(page: Page): Promise<void> {
   mkdirSync(".superpowers/shots", { recursive: true });
   await page.screenshot({ path: join(".superpowers/shots", "theme-published.png") });
 }
+
+test("a published light theme paints the board and the page in the creator's colours", async ({ page }) => {
+  const light: Theme = {
+    colors: { bg: "#FBF8F3", ink: "#1B2A4A", muted: "#5B6475", rule: "#E3DED6", emphasis: "#C2410C", link: "#1D4ED8" },
+    fonts: { serif: "Source Serif 4", mono: "JetBrains Mono" },
+    presence: { kind: "initials", text: "AL" },
+  };
+  await publish("light-theme", light);
+  await page.goto(`http://localhost:${WORKER_PLAYER_PORT}/${HANDLE}/light-theme?poll=500`);
+  await page.waitForFunction(() => window.__agu && window.__agu.parts().length === 1);
+  await page.waitForSelector('.part[data-n="1"] canvas:not(.unplayed)');
+  await page.evaluate(() => window.__agu.seek(1, 0.3));
+  await page.waitForTimeout(300);
+  const corner = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('.part[data-n="1"] canvas')!;
+    return Array.from(c.getContext("2d")!.getImageData(4, 4, 1, 1).data.slice(0, 3));
+  });
+  expect(corner).toEqual([0xfb, 0xf8, 0xf3]);
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(251, 248, 243)");
+  expect(await page.evaluate(() => document.fonts.check('400 40px "Source Serif 4"'))).toBe(true);
+  await page.screenshot({ path: join(".superpowers/shots", "theme-light.png") });
+});
