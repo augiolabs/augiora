@@ -15,6 +15,7 @@ import { webCredit, type ClipEvent, type ClipLibrary } from "../src/scene/clip";
 import type { AuthoredPart, ClipSource, PhotoSource, TimedPart } from "../src/scene/types";
 import { loadClips } from "./clip";
 import { Mp3Tts } from "./mp3-tts";
+import { PlatformTts } from "./platform-tts";
 import { copyPhotos, loadPhotos } from "./photo";
 import type { PhotoLibrary } from "../src/scene/photo";
 import { DEFAULT_SLUG, contentPaths } from "./thread-check";
@@ -256,8 +257,31 @@ export async function selectVoice(
     const el = new ElevenLabsTts({ apiKey, voiceId });
     return { tts: new CachedTts(el, join(root, ".cache/tts"), el.identity), label: "ElevenLabs" };
   }
+  if (voice === "platform") {
+    // The platform voices the script (POST /api/creator/speak): the creator's token and API, never a voice key.
+    const token = readVar(root, "AUGIO_TOKEN", [".env.augio"]);
+    const api = arg(argv, "--api") ?? readVar(root, "AUGIO_API", [".env.augio"]);
+    if (!token || !api) {
+      console.error("AUGIO_TOKEN and AUGIO_API must be set (env or .env.augio) for --voice platform");
+      process.exitCode = 2;
+      return null;
+    }
+    const language = arg(argv, "--lang") ?? over.language ?? (process.env.AGU_LANGUAGE || "en");
+    const pv = new PlatformTts({
+      api,
+      token,
+      language,
+      voice: {
+        id: over.voice ?? DEFAULT_GEMINI_VOICE,
+        style: over.style ?? DEFAULT_VOICE_STYLE,
+        model: over.model ?? GEMINI_TTS_MODEL,
+      },
+    });
+    const cache = new CachedTts(pv, join(root, ".cache/tts"), pv.identity);
+    return { tts: cache, label: `platform (${pv.identity.split("|")[1]})`, cache };
+  }
   if (voice !== "gemini") {
-    console.error(`unknown voice ${JSON.stringify(voice)}; use fake, gemini or elevenlabs`);
+    console.error(`unknown voice ${JSON.stringify(voice)}; use fake, gemini, elevenlabs or platform`);
     process.exitCode = 2;
     return null;
   }

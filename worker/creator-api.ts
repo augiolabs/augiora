@@ -25,7 +25,9 @@ import {
 import { checkPhotoLicenses } from "./commons";
 import type { Env } from "./env";
 import { KNOWLEDGE_FILE_BYTES, KNOWLEDGE_PATH, validateKnowledge } from "../src/knowledge/validate";
+import type { TtsProvider } from "../src/tts/types";
 import { readCapped } from "./ask-shared";
+import { speak } from "./speak";
 import { loadKnowledge } from "./knowledge";
 import { compileVersion, parseAugioConfig } from "./publish-compile";
 import { sessionLabel } from "./session";
@@ -37,7 +39,11 @@ import { randomHex } from "./token";
  * only then makes the version current. Every query is scoped by the token's creator, so another creator's slugs, versions and
  * files answer exactly like missing ones.
  */
-export type CreatorDeps = { fetch?: typeof fetch; now?: () => Date };
+export type CreatorDeps = {
+  fetch?: typeof fetch;
+  now?: () => Date /** Tests: the voice speak uses. */;
+  tts?: TtsProvider;
+};
 
 /** Text files (JSON, Markdown) are read into memory by publish, so they are capped far below media. */
 export const TEXT_FILE_BYTES = 2 * 1024 * 1024;
@@ -84,6 +90,7 @@ export async function handleCreator(req: Request, env: Env, deps: CreatorDeps = 
   const questions = m === "GET" ? /^\/api\/creator\/augios\/([^/]+)\/questions$/.exec(path) : null;
   const state = m === "GET" ? /^\/api\/creator\/augios\/([^/]+)\/state$/.exec(path) : null;
   const check = m === "POST" && path === "/api/creator/check";
+  const speakCall = m === "POST" && path === "/api/creator/speak";
   const list = m === "GET" && path === "/api/creator/augios";
   const tokenList = m === "GET" && path === "/api/creator/tokens";
   const tokenNew = m === "POST" && path === "/api/creator/tokens";
@@ -96,6 +103,7 @@ export async function handleCreator(req: Request, env: Env, deps: CreatorDeps = 
     !questions &&
     !state &&
     !check &&
+    !speakCall &&
     !list &&
     !tokenList &&
     !tokenNew &&
@@ -113,6 +121,7 @@ export async function handleCreator(req: Request, env: Env, deps: CreatorDeps = 
   if (questions) return need("read") ?? readQuestions(env, who, decodeURIComponent(questions[1]!));
   if (state) return need("read") ?? readState(env, who, decodeURIComponent(state[1]!));
   if (check) return need("read") ?? checkFile(req);
+  if (speakCall) return need("voice") ?? speak(req, env, who, now, deps.tts);
   if (hide) return need("publish") ?? hideAugio(env, who, decodeURIComponent(hide[1]!));
   if (put) return need("publish") ?? putFile(req, env, who, put[1]!, Number(put[2]), put[3]!);
   if (publish) return need("publish") ?? publishVersion(req, env, who, publish[1]!, Number(publish[2]), deps);

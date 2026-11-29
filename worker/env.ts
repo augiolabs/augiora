@@ -40,6 +40,8 @@ export interface Env {
   SESSION_SECRET?: string;
   /** Daily follow-up caps per reading session, per augio and per creator (defaults 10, 30, 100). */
   SESSION_DAILY_LIMIT?: string;
+  /** Speak calls (POST /api/creator/speak) per creator per UTC day; default DEFAULT_SPEAK_DAILY_LIMIT. */
+  SPEAK_DAILY_LIMIT?: string;
   AUGIO_DAILY_LIMIT?: string;
   CREATOR_DAILY_LIMIT?: string;
   /** Where `GET /` goes (302), e.g. "/fuszti/claude-code-setup"; unset means the static page answers. */
