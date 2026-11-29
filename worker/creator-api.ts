@@ -443,7 +443,7 @@ const CLIP_JSON = /^clips\/([a-z0-9][a-z0-9-]{0,63})\.json$/;
 async function checkFile(req: Request): Promise<Response> {
   const path = new URL(req.url).searchParams.get("path") ?? "";
   const clip = CLIP_JSON.exec(path);
-  if (!(CHECKED as readonly string[]).includes(path) && !clip)
+  if (path !== KNOWLEDGE_PATH && path !== "augio.json" && !clip)
     return fail(400, "unsupported_path", { message: `check takes ${CHECKED.join(", ")}` });
   const bytes = await readCapped(req, path === KNOWLEDGE_PATH ? KNOWLEDGE_FILE_BYTES : TEXT_FILE_BYTES);
   if (bytes === null) return fail(413, "file_too_large");

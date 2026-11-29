@@ -285,6 +285,7 @@ describe("a recording opened to follow-ups", () => {
       from: 1,
       to: 4,
     });
+    expect(pane.timeline).toBeUndefined(); // the agent's timeline stays out of the stored part
   });
 });
 

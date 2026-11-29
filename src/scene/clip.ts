@@ -55,11 +55,10 @@ export type ClipLibrary = Record<string, ClipMeta>;
 
 /**
  * A recording a follow-up may show, as the version's feed.json lists it: its media URLs and size, plus what the
- * follow-up agent reads to find a moment (kind, description, timeline) and what validation needs (events, fontPx).
+ * follow-up agent reads to find a moment (kind, description, timeline) and what validation needs (events).
  */
 export type FollowupClip = import("./types").ClipSource & {
   kind?: ClipMeta["kind"];
-  fontPx?: number;
   events?: ClipEvent[];
   description?: string;
   timeline?: ClipMoment[];

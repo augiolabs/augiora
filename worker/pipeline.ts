@@ -310,7 +310,14 @@ async function publishAugio(
   const existing = await env.DB.prepare("SELECT n FROM parts WHERE question_id = ?").bind(id).first<{ n: number }>();
   if (!existing) {
     const spoken = { ...part, narration: withAiLine(part.narration, aiLine(ctx.config.language, ctx.creatorName)) };
-    const { timed, audio } = await compilePart(spoken, tts, 0, "", ctx.clips ?? {}, ctx.photos);
+    // Playback needs only the media, size and marks; the agent's description and timeline stay out of the stored part.
+    const sources = Object.fromEntries(
+      Object.entries(ctx.clips ?? {}).map(([name, { kind: _k, description: _d, timeline: _t, ...source }]) => [
+        name,
+        source,
+      ]),
+    );
+    const { timed, audio } = await compilePart(spoken, tts, 0, "", sources, ctx.photos);
     const kind = audioKind(audio);
     await env.AUDIO.put(`augios/${ctx.creatorId}/${ctx.slug}/followups/${sessionId}/${id}.${kind.ext}`, audio, {
       httpMetadata: { contentType: kind.mime },

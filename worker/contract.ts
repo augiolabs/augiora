@@ -29,9 +29,9 @@ import { DEFAULT_SPEAK_DAILY_LIMIT, MAX_SPEAK_CHARS } from "./speak";
  * follow-up can do, built from the constants the Worker enforces, so a skill never works from a stale copy. Only rules
  * enforced today belong here. Bump CONTRACT_VERSION whenever a value or a field changes meaning.
  */
-export const CONTRACT_VERSION = 1;
+export const CONTRACT_VERSION = 2;
 
-/** Element types a follow-up may draw: the validator's types without `clip` (follow-ups have no recordings yet). */
+/** Element types a follow-up may draw: every type the validator knows (a clip only from recordings opened to follow-ups). */
 const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "diagram", "clip", "photo"] as const;
 
 export function contract() {

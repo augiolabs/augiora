@@ -24,7 +24,7 @@ export function dataBlock(label: string, value: unknown): string {
 
 const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
 
-/** The feed's follow-up recordings as validation reads a clip library (sizes, kind, legibility, marks, web credit). */
+/** The feed's follow-up recordings as validation reads a clip library (sizes, kind, marks, web credit). */
 function clipLibrary(clips: AgentInput["clips"] = {}): ClipLibrary {
   return Object.fromEntries(
     Object.entries(clips).map(([name, c]) => [
@@ -38,7 +38,6 @@ function clipLibrary(clips: AgentInput["clips"] = {}): ClipLibrary {
         fps: 30,
         mp4: c.mp4,
         poster: c.poster,
-        ...(c.fontPx !== undefined ? { fontPx: c.fontPx } : {}),
         ...(c.events ? { events: c.events } : {}),
         ...(c.url ? { web: { url: c.url, site: "", recorded: "", urlBar: 0, viewport: "" } } : {}),
       },

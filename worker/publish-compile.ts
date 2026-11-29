@@ -480,7 +480,6 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
   }
 
   if (errors.length) return { ok: false, errors };
-  // The recordings the creator opened to follow-ups (followups: "silent"), with what the agent needs to find a moment.
   const followupClips: Record<string, FollowupClip> = {};
   for (const [name, m] of Object.entries(clips)) {
     if (m.followups !== "silent") continue;
@@ -494,7 +493,6 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
       ...(m.web ? { url: m.web.url, credit: webCredit(m.web) } : {}),
       ...(m.events ? { events: m.events } : {}),
       kind: m.kind,
-      ...(m.fontPx !== undefined ? { fontPx: m.fontPx } : {}),
       ...(m.description ? { description: m.description } : {}),
       ...(m.timeline ? { timeline: m.timeline } : {}),
     };
