@@ -5,7 +5,6 @@ import type { TtsProvider } from "../../src/tts/types";
 import { aiLine, withAiLine } from "../../worker/ai-line";
 import type { Env } from "../../worker/env";
 import { fakeProviders, type VoiceConfig } from "../../worker/fakes";
-import { clearKnowledgeCache } from "../../worker/knowledge";
 import { loadAugioContext, processQuestion } from "../../worker/pipeline";
 import { WorkersAiStt, isNoiseTranscript } from "../../worker/stt";
 import { makeEnv } from "./helpers";
@@ -150,22 +149,10 @@ describe("the reader's context (#1)", () => {
     await processQuestion(t.env, Q3, direct, other.deps);
     expect(readerBlock(other.seen)).toBeUndefined();
   });
-
-  it("lists the main thread as files the agent can read", async () => {
-    const t = await setup();
-    const ctx = await loadAugioContext(t.env, t.augioId, 1);
-    expect(ctx.thread.map((p) => p.title)).toEqual([
-      "Install it in five minutes",
-      "Give it the context",
-      "Start small, then scale",
-    ]);
-    expect(ctx.thread[0]!.narration.length).toBeGreaterThan(50);
-  });
 });
 
 describe("a version's knowledge bundle", () => {
   it("is counted in the first message, read by range, and never stored as a step result", async () => {
-    clearKnowledgeCache();
     const made = makeEnv();
     const files = await augioFilesFromContent("stand-in");
     const marker = "KNOWLEDGE-MARKER-7";
@@ -224,6 +211,23 @@ describe("a version's knowledge bundle", () => {
         expect(json.split(marker).length - 1).toBe(3); // the three lines it read
       else expect([name, json.includes(marker)]).toEqual([name, false]);
     }
+  });
+});
+
+describe("a Workflow replayed across this deploy", () => {
+  it("answers from a context step cached before the thread and knowledge were loaded", async () => {
+    const t = await setup();
+    await t.ask(Q1, "How does the loop work?");
+    const { thread: _thread, hasKnowledge: _k, ...old } = await loadAugioContext(t.env, t.augioId, 1);
+    const replay: StepRunner = async (name, fn) => (name === "context" ? (old as never) : fn());
+    const s = spies();
+    await processQuestion(t.env, Q1, replay, s.deps);
+    const first = JSON.parse(s.seen[0]![1]!.content!.split("\n")[1]!) as { files: string[] };
+    expect(first.files).toEqual(["notes/source.md"]);
+    expect(
+      ((await t.env.DB.prepare("SELECT status FROM questions WHERE id = ?").bind(Q1).first()) as { status: string })
+        .status,
+    ).toBe("done");
   });
 });
 

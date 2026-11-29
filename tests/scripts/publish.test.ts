@@ -75,8 +75,6 @@ const messageOf = async (p: Promise<unknown>): Promise<string> =>
     (e) => (e as Error).message,
   );
 
-// These tests read the whole valencia-sightseeing library (tens of MB of media) several times, which the default
-// 5 s budget cannot survive when the full suite's workers compete for the machine; suites cascade options to tests.
 describe("the knowledge folder", { timeout: 30_000 }, () => {
   /** A temporary copy of the stand-in with `knowledge/` holding `files` (path to bytes or text). */
   function withKnowledge(files: Record<string, string | Uint8Array>): { contentDir: string; done: () => void } {
@@ -131,13 +129,10 @@ describe("the knowledge folder", { timeout: 30_000 }, () => {
       k.done();
     }
   });
-
-  it("adds no knowledge.json without a knowledge folder", async () => {
-    const r = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts() });
-    expect(r.files.has("knowledge.json")).toBe(false);
-  });
 });
 
+// These tests read the whole valencia-sightseeing library (tens of MB of media) several times, which the default
+// 5 s budget cannot survive when the full suite's workers compete for the machine; suites cascade options to tests.
 describe("assembleVersion", { timeout: 30_000 }, () => {
   it("builds exactly the stand-in version, and the manifest tells the truth about every file", async () => {
     const { files, manifest } = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts() });

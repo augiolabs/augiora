@@ -67,19 +67,14 @@ export class FileTree {
     this.sorted = [...this.files.keys()].sort();
   }
 
-  /** Every path, sorted. */
-  paths(): string[] {
-    return [...this.sorted];
-  }
-
   /** A file's whole text, or null; for the sandbox, which reads whole files outside the model's context. */
   text(path: string): string | null {
     return this.files.has(path) ? this.files.get(path)! : null;
   }
 
-  /** Paths matching `glob` (all when empty), sorted, at most MAX_LIST. */
+  /** Paths matching `glob` (all when empty), sorted. */
   matching(glob = ""): string[] {
-    if (!glob) return this.paths();
+    if (!glob) return [...this.sorted];
     const ok = globMatcher(glob);
     return this.sorted.filter(ok);
   }

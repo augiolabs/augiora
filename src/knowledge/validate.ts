@@ -51,7 +51,7 @@ export const TOKEN_KINDS = TOKENS.map((t) => t.what);
 export function knowledgePathError(path: string): string | null {
   if (path.length === 0 || path.length > KNOWLEDGE_LIMITS.pathChars)
     return `path must be 1 to ${KNOWLEDGE_LIMITS.pathChars} characters`;
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- control characters in a path are what this rejects
   if (/[\u0000-\u001f\u007f\\]/.test(path)) return "path has a control character or a backslash";
   if (path.startsWith("/")) return "path must be relative";
   for (const seg of path.split("/")) {

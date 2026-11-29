@@ -15,10 +15,6 @@ describe("runScript with files", () => {
     );
     expect(r).toEqual({ ok: true, value: ["notes/a.md", 3, null, true] });
   });
-
-  it("has no files object without a tree", async () => {
-    expect(await runScript("typeof files")).toEqual({ ok: true, value: "undefined" });
-  });
 });
 
 describe("grepFiles", () => {

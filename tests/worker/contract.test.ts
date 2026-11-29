@@ -34,7 +34,6 @@ describe("GET /api/contract", () => {
     for (const [ext, type] of Object.entries(c.upload.contentTypes)) expect(contentTypeFor(`a${ext}`)).toBe(type);
     expect(c.notes).toEqual({ folder: "curated/", totalBytes: MAX_CURATED_BYTES });
     expect(c.knowledge).toMatchObject({ file: KNOWLEDGE_PATH, bundleBytes: KNOWLEDGE_FILE_BYTES, ...KNOWLEDGE_LIMITS });
-    expect(c.knowledge.fileBytes).toBe(KNOWLEDGE_LIMITS.fileBytes);
     expect(c.theme).toEqual({ fonts: FONT_MENU, contrastFloors: CONTRAST_FLOORS });
     expect(c.followups).toMatchObject({
       maxModelCalls: MAX_MODEL_CALLS,

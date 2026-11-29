@@ -67,7 +67,8 @@ export function pipelineDeps(env: Env, cfg?: VoiceConfig): PipelineDeps {
 /** Everything one augio version gives a follow-up: its notes, its main thread, its photo library, its voice settings and where its main thread ends. */
 export type AugioContext = {
   curated: { id: string; text: string }[];
-  thread: ThreadPart[];
+  /** Absent in a context step cached before the thread was loaded (a Workflow replayed across this deploy). */
+  thread?: ThreadPart[];
   photos: Record<string, PhotoSource>;
   config: AugioConfig;
   handle: string;
@@ -201,11 +202,11 @@ export async function processQuestion(
     };
     const d = typeof deps === "function" ? deps(cfg) : deps;
     const photos = ctx ? ctx.photos : await step("photos", () => photoLibrary(env));
-    const files = ctx ? [...noteFiles(ctx.curated), ...threadFiles(ctx.thread)] : noteFiles(d.curated);
+    const files = ctx ? [...noteFiles(ctx.curated), ...threadFiles(ctx.thread ?? [])] : noteFiles(d.curated);
     // Only an augio question has a reading session; legacy questions all share an empty one, so they get no history.
     const reader =
       ctx && q.sessionId !== ""
-        ? await step("reader", () => readerContext(env, { ...q, id }, ctx!.thread, ctx!.mainLast))
+        ? await step("reader", () => readerContext(env, { ...q, id }, ctx!.thread ?? [], ctx!.mainLast))
         : undefined;
     // Only the count is a step result; the text loads inside the first tool step that reads the tree.
     const version = q.version ?? 0;

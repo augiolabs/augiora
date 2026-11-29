@@ -43,9 +43,3 @@ export async function loadKnowledge(env: Env, creatorId: string, slug: string, v
   }
   return files;
 }
-
-/** Forget every cached bundle (tests). */
-export function clearKnowledgeCache(): void {
-  cache.clear();
-  cachedBytes = 0;
-}

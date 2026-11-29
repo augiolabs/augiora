@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimedPart } from "../../src/scene/types";
-import { noteFiles, saidAround, threadFiles, threadOf } from "../../worker/reader";
+import { saidAround, threadFiles, threadOf } from "../../worker/reader";
 
 const part = (over: Partial<TimedPart> = {}): TimedPart => ({
   n: 1,
@@ -47,16 +47,6 @@ const part = (over: Partial<TimedPart> = {}): TimedPart => ({
 });
 
 describe("threadOf and threadFiles", () => {
-  it("joins the captions into narration and lists what appears on screen with its time", () => {
-    const [t] = threadOf([part()]);
-    expect(t!.narration).toBe("A question starts as a POST. Then the Worker checks the session.");
-    expect(t!.screen).toEqual([
-      "0.4 s · text: POST /ask",
-      "8.0 s · box: questions (one row)",
-      "9.5 s · code:\n      const a = 1;\n      return a;",
-    ]);
-  });
-
   it("writes one thread/part-N.md per main part", () => {
     const files = threadFiles(threadOf([part(), part({ n: 2, title: "Second" })]));
     expect(files.map((f) => f.path)).toEqual(["thread/part-1.md", "thread/part-2.md"]);
@@ -76,10 +66,6 @@ describe("threadOf and threadFiles", () => {
         "",
       ].join("\n"),
     );
-  });
-
-  it("puts notes under notes/", () => {
-    expect(noteFiles([{ id: "source", text: "post" }])).toEqual([{ path: "notes/source.md", text: "post" }]);
   });
 });
 

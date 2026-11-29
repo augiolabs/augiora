@@ -69,7 +69,7 @@ instead of a local augiora checkout.
 5. **Knowledge bundle (slice 2).** `knowledge.json` at the version root: `{ "format": 1, "files": [{ "path", "text" }] }`.
    - Caps: 10 MB of text, 5,000 files, 1 MB per file. Measured: augiora itself is 259 text files and 1.46 MB, and a
      regex search over all of it costs about 30 of the 10,000 sandbox ticks (60 ms). 10 MB rather than 20 MB keeps
-     a parsed bundle, its cache and a 64 MB QuickJS heap inside a Worker's 128 MB.
+     a parsed bundle, its cache and a 32 MB QuickJS heap (16 MB before, raised so a script can hold a 1 MB file) inside a Worker's 128 MB.
    - Path rule of its own: relative, `/`-separated, no `..` or empty segments, at most 300 characters. Upper case and
      dot files are allowed (`README.md`, `.github/workflows/main.yml`).
    - Refused names: `.env*`, `*.pem`, `*.key`, `id_rsa*`, `.dev.vars`. Refused text: private key blocks and the
