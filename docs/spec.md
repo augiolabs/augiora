@@ -92,7 +92,7 @@ The owner rates 10 test follow-ups, including searched ones, and they pass promp
 
 Decided 2026-10-31. Each provider is real when its key or binding is present and `USE_FAKES` is not `"true"`; otherwise it is the scripted fake.
 
-- Model: OpenRouter with zero-data-retention routing, `AGU_MODEL` (default `deepseek/deepseek-v4.1-flash`). A question is refused once reported spend passes `AGU_MAX_RUN_USD` (default $0.05).
+- Model: OpenRouter with zero-data-retention routing, `AGU_MODEL` (default `deepseek/deepseek-v4.1-flash`). A run stops once reported spend passes `AGU_MAX_RUN_USD` (default $0.05), with its last passing draft or a refusal.
 - Search: Tavily, basic depth, at most 5 results. Results stay untrusted data.
 - Speech-to-text: Cloudflare Workers AI `@cf/openai/whisper-large-v3-turbo` through the `AI` binding. Noise transcripts such as "Thank you." count as no question.
 - Curated material: every `.md` in `content/<AGU_SLUG>/` (default `stand-in`), listed at build time by `npm run content`.

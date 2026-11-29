@@ -15,7 +15,7 @@ import type { ClipLibrary } from "../scene/clip";
 import type { AgentDeps, AgentEvent, AgentInput, AgentResult, Message, RunUsage } from "./types";
 
 export { SYSTEM_PROMPT } from "./prompt";
-export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS, MAX_GREPS, MAX_PASSING_DRAFTS } from "./tools";
+export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS, MAX_GREPS } from "./tools";
 
 /** Wraps untrusted text in a delimiter it cannot close: angle brackets are JSON-escaped. */
 export function dataBlock(label: string, value: unknown): string {
@@ -131,14 +131,16 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     usage.promptTokens += res.usage.promptTokens;
     usage.completionTokens += res.usage.completionTokens;
     usage.cost = usage.cost !== undefined && res.usage.cost !== undefined ? usage.cost + res.usage.cost : undefined;
-    if (deps.maxCostUsd !== undefined && (usage.cost === undefined || usage.cost > deps.maxCostUsd)) return lastDraft();
+    if (deps.maxCostUsd !== undefined && (usage.cost === undefined || usage.cost > deps.maxCostUsd)) {
+      return lastDraft();
+    }
 
     const calls = res.toolCalls ?? [];
     messages.push({ role: "assistant", content: res.text ?? null, ...(calls.length ? { toolCalls: calls } : {}) });
     if (calls.length === 0) {
       messages.push({
         role: "user",
-        content: "Use the tools. Submit a draft and call finish, or call refuse.",
+        content: "Use the tools. Submit a draft, review it and call finish, or call refuse.",
       });
       continue;
     }

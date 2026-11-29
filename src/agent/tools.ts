@@ -86,7 +86,6 @@ export type ToolState = {
   draft?: AuthoredPart;
   /** The last submit_draft passed, so `draft` is what the model last asked for. */
   draftOk: boolean;
-  /** Drafts that passed so far. */
   passed: number;
   /** The single search was spent, whether or not it returned anything. */
   searchUsed: boolean;
@@ -277,7 +276,7 @@ export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: S
         const ungrounded = ungroundedCode(v.part, s.tree);
         if (ungrounded.length) return rejected({ ok: false, error: "draft is invalid", errors: ungrounded });
         return {
-          output: { ok: true, next: "call finish now; submit again only to fix a mistake in it" },
+          output: { ok: true, next: "call finish, or submit a better draft" },
           effect: { kind: "draft", part: v.part },
         };
       }

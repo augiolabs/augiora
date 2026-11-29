@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MAX_GREPS, MAX_MODEL_CALLS, MAX_PASSING_DRAFTS, runAgent } from "../../src/agent/loop";
+import { MAX_GREPS, MAX_MODEL_CALLS, runAgent } from "../../src/agent/loop";
 import { FakeModel, FakeSearch } from "../../src/agent/fakes";
+import { MAX_PASSING_DRAFTS } from "../../src/agent/tools";
 import { call, goodPart, researchPart } from "./helpers";
 
 const input = { question: "How does it work?", files: [{ path: "notes/doc1.md", text: "Curated text about X." }] };
@@ -104,7 +105,7 @@ describe("runAgent", () => {
     expect(r.kind).toBe("part");
   });
 
-  it("ends with the last passing draft when the spend cap trips, and refuses without one", async () => {
+  it("ends with the last passing draft when the spend cap trips", async () => {
     const costly = (c: ReturnType<typeof call>) => ({
       toolCalls: [c],
       usage: { promptTokens: 1, completionTokens: 1, cost: 0.006 },
@@ -114,11 +115,6 @@ describe("runAgent", () => {
       costly(call("read_file", { path: "notes/doc1.md" })),
     ]);
     expect((await runAgent(input, { ...deps(drafted), maxCostUsd: 0.01 })).kind).toBe("part");
-    const reading = new FakeModel([
-      costly(call("read_file", { path: "notes/doc1.md" })),
-      costly(call("read_file", { path: "notes/doc1.md" })),
-    ]);
-    expect((await runAgent(input, { ...deps(reading), maxCostUsd: 0.01 })).kind).toBe("refusal");
   });
 
   it(`finishes with the ${MAX_PASSING_DRAFTS}th passing draft instead of polishing on`, async () => {

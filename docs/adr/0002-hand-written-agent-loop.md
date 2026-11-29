@@ -23,5 +23,5 @@ every code line on screen appears in a file.
 Later that day the PR preview showed two more ways a run ended with nothing. One run drew no element at all: its
 drafts passed 11 times, it never called `finish`, and the cap discarded the last valid draft. Another read files for
 all 20 turns and never drafted. So `submit_draft` rejects a scene that shows nothing, the third passing draft ends the
-run, and a model that has not drafted is told when 5 turns are left. A run that hits the call cap or the spend cap
+run, and a model with no passing draft is told when 5 turns are left. A run that hits the call cap or the spend cap
 ends with its last passing draft. Without one it is refused.
