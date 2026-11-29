@@ -13,6 +13,8 @@ export const MAX_SEARCHES = 1;
 export const MAX_SCRIPTS = 5;
 export const MAX_GREPS = 20;
 export const MAX_FOLLOWUP_CLIPS = 1;
+/** A passing draft returns nothing new, so the run ends with this many instead of being polished on. */
+export const MAX_PASSING_DRAFTS = 3;
 const MAX_PATTERN = 200;
 export const MAX_CALLS_PER_TURN = 8;
 export const MAX_SCRIPT_OUTPUT = 20_000;
@@ -84,6 +86,8 @@ export type ToolState = {
   draft?: AuthoredPart;
   /** The last submit_draft passed, so `draft` is what the model last asked for. */
   draftOk: boolean;
+  /** Drafts that passed so far. */
+  passed: number;
   /** The single search was spent, whether or not it returned anything. */
   searchUsed: boolean;
   /** Search returned results, so the draft must cite them. */
@@ -109,6 +113,7 @@ export function applyEffect(s: ToolState, e: Effect | undefined): void {
   if (e.kind === "draft") {
     s.draft = e.part;
     s.draftOk = true;
+    s.passed++;
   } else if (e.kind === "rejected") s.draftOk = false;
   else if (e.kind === "searched") {
     s.searchUsed = true;
@@ -256,6 +261,11 @@ export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: S
           ...(Object.keys(s.clips).length ? { clips: s.clips } : {}),
         });
         if (!v.ok) return rejected({ ok: false, error: "draft is invalid", errors: v.errors });
+        // A scene without elements is a blank board under the narration; creator threads may have one, answers may not.
+        const blank = v.part.scenes.flatMap((sc, i) =>
+          sc.elements.length ? [] : [`scenes[${i}] (at ${sc.at}) shows nothing; draw at least one element in it`],
+        );
+        if (blank.length) return rejected({ ok: false, error: "draft is invalid", errors: blank });
         const shown = v.part.scenes.flatMap((sc) => sc.elements.filter((e) => e.type === "clip")).length;
         if (shown > MAX_FOLLOWUP_CLIPS)
           return rejected({
@@ -267,7 +277,7 @@ export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: S
         const ungrounded = ungroundedCode(v.part, s.tree);
         if (ungrounded.length) return rejected({ ok: false, error: "draft is invalid", errors: ungrounded });
         return {
-          output: { ok: true, next: "call finish, or submit a better draft" },
+          output: { ok: true, next: "call finish now; submit again only to fix a mistake in it" },
           effect: { kind: "draft", part: v.part },
         };
       }

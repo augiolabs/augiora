@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_GREPS, MAX_MODEL_CALLS, runAgent } from "../../src/agent/loop";
+import { MAX_GREPS, MAX_MODEL_CALLS, MAX_PASSING_DRAFTS, runAgent } from "../../src/agent/loop";
 import { FakeModel, FakeSearch } from "../../src/agent/fakes";
 import { call, goodPart, researchPart } from "./helpers";
 
@@ -72,6 +72,63 @@ describe("runAgent", () => {
     expect(tools[4]!.content).toContain('"ok":true');
     expect(tools[5]!.content).toMatch(/error/i);
     expect(tools[5]!.content).toMatch(/script/i);
+  });
+
+  it("rejects a draft with a scene that shows nothing, naming the scene", async () => {
+    const blank = goodPart({
+      narration: "Here is [a]one idea. [b]And a second.",
+      scenes: [...goodPart().scenes, { at: "b", elements: [] }],
+    });
+    const model = new FakeModel([turn(call("submit_draft", { part: blank })), turn(call("refuse", { message: "no" }))]);
+    await runAgent(input, deps(model));
+    expect(model.calls[1]!.messages.at(-1)!.content).toMatch(/scenes\[1\].*shows nothing/);
+  });
+
+  it("tells a model that has not drafted yet when five turns are left, once", async () => {
+    const model = new FakeModel(Array.from({ length: 30 }, () => turn(call("read_file", { path: "notes/doc1.md" }))));
+    await runAgent(input, deps(model));
+    const warned = (i: number) =>
+      model.calls[i]!.messages.some((m) => m.role === "user" && /5 turns left/.test(String(m.content)));
+    expect(warned(MAX_MODEL_CALLS - 6)).toBe(false);
+    expect(warned(MAX_MODEL_CALLS - 5)).toBe(true);
+    expect(model.calls.at(-1)!.messages.filter((m) => /turns left/.test(String(m.content))).length).toBe(1);
+  });
+
+  it("ends with the last passing draft when the model turns run out", async () => {
+    const model = new FakeModel([
+      turn(call("submit_draft", { part: goodPart() })),
+      ...Array.from({ length: 30 }, () => turn(call("read_file", { path: "notes/doc1.md" }))),
+    ]);
+    const r = await runAgent(input, deps(model));
+    expect(model.calls.length).toBe(MAX_MODEL_CALLS);
+    expect(r.kind).toBe("part");
+  });
+
+  it("ends with the last passing draft when the spend cap trips, and refuses without one", async () => {
+    const costly = (c: ReturnType<typeof call>) => ({
+      toolCalls: [c],
+      usage: { promptTokens: 1, completionTokens: 1, cost: 0.006 },
+    });
+    const drafted = new FakeModel([
+      costly(call("submit_draft", { part: goodPart() })),
+      costly(call("read_file", { path: "notes/doc1.md" })),
+    ]);
+    expect((await runAgent(input, { ...deps(drafted), maxCostUsd: 0.01 })).kind).toBe("part");
+    const reading = new FakeModel([
+      costly(call("read_file", { path: "notes/doc1.md" })),
+      costly(call("read_file", { path: "notes/doc1.md" })),
+    ]);
+    expect((await runAgent(input, { ...deps(reading), maxCostUsd: 0.01 })).kind).toBe("refusal");
+  });
+
+  it(`finishes with the ${MAX_PASSING_DRAFTS}th passing draft instead of polishing on`, async () => {
+    const model = new FakeModel(
+      Array.from({ length: 10 }, (_, i) => turn(call("submit_draft", { part: goodPart({ title: `Draft ${i + 1}` }) }))),
+    );
+    const r = await runAgent(input, deps(model));
+    expect(model.calls.length).toBe(MAX_PASSING_DRAFTS);
+    if (r.kind !== "part") throw new Error(`expected a part, got ${r.kind}`);
+    expect(r.part.title).toBe(`Draft ${MAX_PASSING_DRAFTS}`);
   });
 
   it("rejects finish before any valid draft", async () => {
