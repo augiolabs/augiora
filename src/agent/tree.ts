@@ -126,6 +126,14 @@ export class FileTree {
     this.sorted = [...this.files.keys()].sort();
   }
 
+  private all?: string;
+
+  /** Whether any file holds `snippet` (one line); for the check that code on screen is real. */
+  contains(snippet: string): boolean {
+    this.all ??= [...this.files.values()].join("\n");
+    return this.all.includes(snippet);
+  }
+
   /** A file's whole text, or null; for the sandbox, which reads whole files outside the model's context. */
   text(path: string): string | null {
     return this.files.has(path) ? this.files.get(path)! : null;

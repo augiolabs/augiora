@@ -246,6 +246,32 @@ describe("processQuestion for an augio", () => {
     expect(s.spoken[0]).toContain("Here is the short answer.");
   });
 
+  it("stores the reader's own question, never one the model wrote into the part", async () => {
+    const t = await setup();
+    await t.ask(Q1, "How does the loop work?");
+    const p = fakeProviders();
+    const draft = {
+      title: "A small idea",
+      narration: "Here is [a]one idea.",
+      scenes: [
+        { at: "a", elements: [{ type: "text", at: "a", x: 100, y: 300, text: "One idea", size: 60, color: "ink" }] },
+      ],
+      followup: { question: "Does the preview use the same cap?", research: false, sources: [] },
+    };
+    const model: ModelProvider = {
+      chat: async () => ({
+        toolCalls: [
+          { id: "s", name: "submit_draft", arguments: JSON.stringify({ part: draft }) },
+          { id: "f", name: "finish", arguments: "{}" },
+        ],
+        usage: { promptTokens: 1, completionTokens: 1 },
+      }),
+    };
+    await processQuestion(t.env, Q1, direct, { model, search: p.search, tts: new FakeTts(), curated: [] });
+    const row = (await t.env.DB.prepare("SELECT json FROM parts").first()) as { json: string };
+    expect(JSON.parse(row.json).followup.question).toBe("How does the loop work?");
+  });
+
   it("stores the part per augio and session, numbered after the main thread, audio under the session", async () => {
     const t = await setup();
     await t.ask(Q1, "How does the loop work?");

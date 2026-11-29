@@ -57,15 +57,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "submit_draft",
-    description: "Validate and store the draft part.",
+    description: "Check and store the draft part. Every code line must be copied from a file.",
     parameters: obj({ part: partSchema }, ["part"]),
   },
   {
-    name: "review_draft",
-    description: "Final check of the exact submitted draft.",
-    parameters: obj({ part: partSchema }, ["part"]),
+    name: "finish",
+    description: "End the run with the last draft; the last submit_draft must have passed.",
+    parameters: obj({}, []),
   },
-  { name: "finish", description: "End the run with the reviewed draft.", parameters: obj({}, []) },
   {
     name: "refuse",
     description: "End the run without an answer. Plain text under 500 characters.",
@@ -79,13 +78,12 @@ export type ToolState = {
   /** Library photos a draft may place by name. */
   photos: PhotoLibrary;
   draft?: AuthoredPart;
-  reviewed: boolean;
+  /** The last submit_draft passed, so `draft` is what the model last asked for. */
+  draftOk: boolean;
   /** The single search was spent, whether or not it returned anything. */
   searchUsed: boolean;
   /** Search returned results, so the draft must cite them. */
   searched: boolean;
-  /** Model call number in which the current draft was reviewed. */
-  reviewedAt?: number;
   searchUrls: string[];
   scripts: number;
   greps: number;
@@ -93,7 +91,7 @@ export type ToolState = {
 
 export type Effect =
   | { kind: "draft"; part: AuthoredPart }
-  | { kind: "reviewed" }
+  | { kind: "rejected" }
   | { kind: "searched"; urls: string[] }
   | { kind: "script" }
   | { kind: "grep" }
@@ -106,8 +104,8 @@ export function applyEffect(s: ToolState, e: Effect | undefined): void {
   if (!e) return;
   if (e.kind === "draft") {
     s.draft = e.part;
-    s.reviewed = false;
-  } else if (e.kind === "reviewed") s.reviewed = true;
+    s.draftOk = true;
+  } else if (e.kind === "rejected") s.draftOk = false;
   else if (e.kind === "searched") {
     s.searchUsed = true;
     s.searched = e.urls.length > 0;
@@ -116,19 +114,33 @@ export function applyEffect(s: ToolState, e: Effect | undefined): void {
   else if (e.kind === "grep") s.greps++;
 }
 
-export function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(v) ?? "null";
-}
-
 const err = (message: string): ToolOutcome => ({ output: { error: message } });
+
+/** A line that only marks left-out code ("…", "...", "// …"). */
+const ELISION = /^(?:\/\/\s*)?(?:…|\.\.\.)$/;
+
+/**
+ * Code on screen must be real: every line of a code element, trimmed and without a leading or trailing "…" (a line
+ * cut to fit), must appear in a file of the tree. The same rule the main thread's drafting follows.
+ */
+function ungroundedCode(part: AuthoredPart, tree: FileTree): string[] {
+  const errors: string[] = [];
+  part.scenes.forEach((scene, i) =>
+    scene.elements.forEach((e, j) => {
+      if (e.type !== "code") return;
+      e.lines.forEach((raw, k) => {
+        const trimmed = raw.trim();
+        if (trimmed === "" || ELISION.test(trimmed)) return;
+        const line = trimmed.replace(/^(?:…|\.\.\.)\s*/, "").replace(/\s*(?:…|\.\.\.)$/, "");
+        if (line !== "" && !tree.contains(line))
+          errors.push(
+            `scenes[${i}].elements[${j}].lines[${k}]: ${JSON.stringify(raw)} is not in any file; copy code lines exactly from the files (a long line may be cut and end in …)`,
+          );
+      });
+    }),
+  );
+  return errors;
+}
 
 export function plainRefusal(message: unknown): string {
   if (typeof message !== "string") return FIXED_REFUSAL;
@@ -173,12 +185,7 @@ function checkSearchRules(s: ToolState, part: AuthoredPart): string | undefined 
   return undefined;
 }
 
-export async function executeTool(
-  c: ToolCall,
-  s: Readonly<ToolState>,
-  search: SearchProvider,
-  callNo = 0,
-): Promise<ToolOutcome> {
+export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: SearchProvider): Promise<ToolOutcome> {
   if (!TOOLS.some((t) => t.name === c.name))
     return err(`unknown tool ${JSON.stringify(c.name)}; use one of ${TOOLS.map((t) => t.name).join(", ")}`);
   const p = parseArgs(c);
@@ -239,38 +246,21 @@ export async function executeTool(
         return { output: out, effect: { kind: "script" } };
       }
       case "submit_draft": {
+        const rejected = (output: Record<string, unknown>): ToolOutcome => ({ output, effect: { kind: "rejected" } });
         const v = validatePart(a.part, { photos: s.photos });
-        if (!v.ok) return { output: { ok: false, error: "draft is invalid", errors: v.errors } };
+        if (!v.ok) return rejected({ ok: false, error: "draft is invalid", errors: v.errors });
         const rule = checkSearchRules(s as ToolState, v.part);
-        if (rule) return { output: { ok: false, error: rule } };
+        if (rule) return rejected({ ok: false, error: rule });
+        const ungrounded = ungroundedCode(v.part, s.tree);
+        if (ungrounded.length) return rejected({ ok: false, error: "draft is invalid", errors: ungrounded });
         return {
-          output: { ok: true, next: "call review_draft with this exact draft, then finish" },
+          output: { ok: true, next: "call finish, or submit a better draft" },
           effect: { kind: "draft", part: v.part },
-        };
-      }
-      case "review_draft": {
-        if (!s.draft) return err("no valid draft yet; call submit_draft first");
-        if (stable(a.part) !== stable(s.draft))
-          return err(
-            "the part does not match the submitted draft; pass the exact draft, or submit the changed one first",
-          );
-        const rule = checkSearchRules(s as ToolState, s.draft);
-        if (rule) return err(rule);
-        return {
-          output: {
-            ok: true,
-            draft: s.draft,
-            sources: s.draft.followup?.sources ?? [],
-            next: "if it is correct, call finish",
-          },
-          effect: { kind: "reviewed" },
         };
       }
       case "finish": {
         if (!s.draft) return err("no valid draft yet; call submit_draft first");
-        if (!s.reviewed) return err("the current draft has not been reviewed; call review_draft with it first");
-        if (s.reviewedAt === undefined || s.reviewedAt >= callNo)
-          return err("review_draft and finish must be in separate turns; read the review result, then call finish");
+        if (!s.draftOk) return err("your last draft had errors; fix them and submit it again before finish");
         return { output: { ok: true }, effect: { kind: "done" } };
       }
       case "refuse":

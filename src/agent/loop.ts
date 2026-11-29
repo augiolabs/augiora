@@ -22,14 +22,14 @@ export function dataBlock(label: string, value: unknown): string {
 }
 
 const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
-const READS_TREE = new Set(["list_files", "read_file", "grep", "run_script"]);
+const READS_TREE = new Set(["list_files", "read_file", "grep", "run_script", "submit_draft"]);
 
 export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentResult> {
   const step = deps.stepRunner ?? runDirect;
   const state: ToolState = {
     tree: new FileTree(input.files),
     photos: input.photos ?? {},
-    reviewed: false,
+    draftOk: false,
     searchUsed: false,
     searched: false,
     searchUrls: [],
@@ -107,10 +107,9 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
       }
       const out = await step(`tool-${n}-${i}`, async () => {
         await ensureTree(c.name);
-        return executeTool(c, state, deps.search, n);
+        return executeTool(c, state, deps.search);
       });
       applyEffect(state, out.effect);
-      if (out.effect?.kind === "reviewed") state.reviewedAt = n;
       messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, out.output) });
       if (out.effect?.kind === "done" && state.draft) return done({ kind: "part", part: state.draft });
       if (out.effect?.kind === "refuse") return done({ kind: "refusal", message: out.effect.message });

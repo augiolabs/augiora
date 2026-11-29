@@ -56,6 +56,9 @@ instead of a local augiora checkout.
      characters. It runs inside QuickJS, so a runaway pattern stops at the tick budget; matches found before the stop
      are kept and the result says it stopped.
    - `run_script(code)` gets `files.list(glob)` and `files.read(path)`. Still no network and no writes.
+   - `review_draft` is removed (owner's decision after the live run, 2026-11-29). `submit_draft` checks the scene and
+     that every code line on screen appears in a file (trimmed; a line may be cut with "…"); `finish` takes the last
+     draft and needs the last submit to have passed, and may come in the same turn.
 3. **Caps.** Model calls 12 → 20, not yet measured on a live run; `AGU_MAX_RUN_USD` ($0.05) stays the real limit.
    At most 20 greps per run. Scripts (5), searches (1) and tool calls per turn (8) are unchanged.
 4. **Reader context.** A second DATA block, `reader`, in the first message, built in its own Workflow step so a replay

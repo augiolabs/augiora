@@ -52,8 +52,8 @@ describe("runAgent spend cap", () => {
   it("refuses once reported spend passes maxCostUsd, without another model call", async () => {
     const part = goodPart();
     const model = new FakeModel([
+      { toolCalls: [call("read_file", { path: "notes/doc1.md" })], usage: priced(0.03) },
       { toolCalls: [call("submit_draft", { part })], usage: priced(0.03) },
-      { toolCalls: [call("review_draft", { part })], usage: priced(0.03) },
       { toolCalls: [call("finish", {})], usage: priced(0.001) },
     ]);
     const r = await runAgent(input, { model, search, maxCostUsd: 0.05 });
@@ -72,7 +72,6 @@ describe("runAgent spend cap", () => {
     const part = goodPart();
     const model = new FakeModel([
       { toolCalls: [call("submit_draft", { part })], usage: priced(0.001) },
-      { toolCalls: [call("review_draft", { part })], usage: priced(0.001) },
       { toolCalls: [call("finish", {})], usage: priced(0.001) },
     ]);
     expect((await runAgent(input, { model, search, maxCostUsd: 0.05 })).kind).toBe("part");

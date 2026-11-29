@@ -238,10 +238,12 @@ export async function processQuestion(
       });
       return;
     }
-    // Every generated part is a follow-up, so the player labels it, even when the model omitted the metadata.
-    const part: AuthoredPart = result.part.followup
-      ? result.part
-      : { ...result.part, followup: { question: text, research: false, sources: [] } };
+    // Every generated part is a follow-up, so the player labels it, even when the model omitted the metadata. The player
+    // shows `followup.question` as what the reader asked, so it is always their own words, never the model's.
+    const part: AuthoredPart = {
+      ...result.part,
+      followup: { research: false, sources: [], ...result.part.followup, question: text },
+    };
     if (ctx)
       await step("publish", () =>
         publishAugio(env, id, part, steps, d.tts, ctx, q.augioId, q.sessionId, modelUsd, result.usage.calls),

@@ -110,8 +110,7 @@ export class ScriptedModel implements ModelProvider {
     }
     const part = draft(messages, research, question);
     if (turn === 1) return done([call("submit_draft", { part }, "d1")]);
-    if (turn === 2) return done([call("review_draft", { part }, "d2")]);
-    return done([call("finish", {}, "d3")]);
+    return done([call("finish", {}, "d2")]);
   }
 }
 

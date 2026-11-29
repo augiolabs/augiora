@@ -14,3 +14,8 @@ $0.001 a turn.
 The cap went from 12 to 20 on 2026-11-29, when the agent started reading files by range (0007): finding and reading a
 range takes more turns than reading one note whole. It is not yet measured on a live run; the spend cap stays the real
 limit.
+
+`review_draft` was removed the same day. In a live run on code questions the model found the answer within 11 tool
+calls, then submitted 14 drafts, 9 of them valid, without ever reviewing, and hit the cap; in the other runs the
+review never changed a draft. `finish` now takes the last draft that passed `submit_draft`, whose checks include that
+every code line on screen appears in a file.

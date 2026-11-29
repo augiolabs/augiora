@@ -125,8 +125,7 @@ describe("processQuestion", () => {
         "model-2",
         "tool-2-0",
         "model-3",
-        "model-4",
-        "tool-4-0",
+        "tool-3-0",
         "publish",
       ]),
     );
@@ -247,7 +246,6 @@ describe("follow-ups and the photo library", () => {
     const model = new FakeModel([
       turn(call("submit_draft", { part: part("nope") })),
       turn(call("submit_draft", { part: part("arts") })),
-      turn(call("review_draft", { part: part("arts") })),
       turn(call("finish", {})),
     ]);
     await processQuestion(env, "p1", direct, { ...deps(), model });

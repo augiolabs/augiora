@@ -14,19 +14,26 @@ function deps(
 }
 
 describe("runAgent", () => {
-  it("reads, drafts, reviews and finishes into a part", async () => {
+  it("reads, drafts and finishes into a part", async () => {
     const part = goodPart();
     const model = new FakeModel([
       turn(call("read_file", { path: "notes/doc1.md" })),
       turn(call("submit_draft", { part })),
-      turn(call("review_draft", { part })),
       turn(call("finish", {})),
     ]);
     const r = await runAgent(input, deps(model));
     expect(r.kind).toBe("part");
     if (r.kind === "part") expect(r.part).toEqual(part);
-    expect(r.usage.calls).toBe(4);
-    expect(r.events.map((e) => e.tool)).toEqual(["read_file", "submit_draft", "review_draft", "finish"]);
+    expect(r.usage.calls).toBe(3);
+    expect(r.events.map((e) => e.tool)).toEqual(["read_file", "submit_draft", "finish"]);
+  });
+
+  it("finishes in the same response as a draft that passes", async () => {
+    const part = goodPart();
+    const model = new FakeModel([turn(call("submit_draft", { part }), call("finish", {}))]);
+    const r = await runAgent(input, deps(model));
+    expect(r.kind).toBe("part");
+    expect(r.usage.calls).toBe(1);
   });
 
   it("returns errors for an invalid draft and accepts the repair", async () => {
@@ -35,7 +42,6 @@ describe("runAgent", () => {
     const model = new FakeModel([
       turn(call("submit_draft", { part: bad })),
       turn(call("submit_draft", { part })),
-      turn(call("review_draft", { part })),
       turn(call("finish", {})),
     ]);
     const r = await runAgent(input, deps(model));
@@ -83,36 +89,39 @@ describe("runAgent", () => {
     expect(r.kind).toBe("refusal");
   });
 
-  it("rejects finish before review_draft", async () => {
-    const part = goodPart();
-    const model = new FakeModel([
-      turn(call("submit_draft", { part })),
-      turn(call("finish", {})),
-      turn(call("review_draft", { part })),
-      turn(call("finish", {})),
-    ]);
-    const r = await runAgent(input, deps(model));
-    expect(model.calls[2]!.messages.at(-1)!.content).toMatch(/review/i);
-    expect(r.kind).toBe("part");
-  });
-
-  it("requires review again after the draft changes", async () => {
+  it("will not finish with an older draft after the last one was rejected", async () => {
     const a = goodPart();
     const b = goodPart({ title: "Changed" });
     const model = new FakeModel([
       turn(call("submit_draft", { part: a })),
-      turn(call("review_draft", { part: a })),
-      turn(call("submit_draft", { part: b })),
-      turn(call("finish", {})),
-      turn(call("review_draft", { part: a })),
-      turn(call("review_draft", { part: b })),
-      turn(call("finish", {})),
+      turn(call("submit_draft", { part: { ...b, title: "" } }), call("finish", {})),
+      turn(call("submit_draft", { part: b }), call("finish", {})),
     ]);
     const r = await runAgent(input, deps(model));
-    expect(model.calls[3]!.messages.at(-1)!.content).toMatch(/review/i);
-    expect(model.calls[4]!.messages.at(-1)!.content).toMatch(/error/i);
+    expect(model.calls[2]!.messages.at(-1)!.content).toMatch(/last draft had errors/);
     expect(r.kind).toBe("part");
     if (r.kind === "part") expect(r.part.title).toBe("Changed");
+  });
+
+  it("accepts code lines copied from the files and refuses invented ones, naming the line", async () => {
+    const files = [
+      { path: "knowledge/src/a.ts", text: "export function add(a: number, b: number) {\n  return a + b;\n}\n" },
+    ];
+    const code = (lines: string[]) =>
+      goodPart({
+        scenes: [{ at: "a", elements: [{ type: "code", at: "a", x: 60, y: 300, w: 900, lines }] }],
+      });
+    const copied = code(["export function add(a: number, …", "…", "return a + b;"]);
+    const invented = code(["return a + b;", "return a * b;"]);
+    const model = new FakeModel([
+      turn(call("submit_draft", { part: invented })),
+      turn(call("submit_draft", { part: copied }), call("finish", {})),
+    ]);
+    const r = await runAgent({ question: "q", files }, deps(model));
+    expect(model.calls[1]!.messages.at(-1)!.content).toContain(
+      'scenes[0].elements[0].lines[1]: \\"return a * b;\\" is not in any file',
+    );
+    expect(r.kind).toBe("part");
   });
 
   it("requires research true and sources after a search", async () => {
@@ -122,7 +131,6 @@ describe("runAgent", () => {
       turn(call("search", { q: "x" })),
       turn(call("submit_draft", { part: plain })),
       turn(call("submit_draft", { part: good })),
-      turn(call("review_draft", { part: good })),
       turn(call("finish", {})),
     ]);
     const r = await runAgent(input, deps(model));
@@ -166,7 +174,6 @@ describe("runAgent", () => {
     const model = new FakeModel([
       turn(call("read_file", { path: "notes/doc1.md" }), call("run_script", { code: "1+1" })),
       turn(call("submit_draft", { part })),
-      turn(call("review_draft", { part })),
       turn(call("finish", {})),
     ]);
     await runAgent(input, {
@@ -176,17 +183,7 @@ describe("runAgent", () => {
         return JSON.parse(JSON.stringify(await fn()));
       },
     });
-    expect(names).toEqual([
-      "model-1",
-      "tool-1-0",
-      "tool-1-1",
-      "model-2",
-      "tool-2-0",
-      "model-3",
-      "tool-3-0",
-      "model-4",
-      "tool-4-0",
-    ]);
+    expect(names).toEqual(["model-1", "tool-1-0", "tool-1-1", "model-2", "tool-2-0", "model-3", "tool-3-0"]);
   });
 
   it("resumes from cached steps without repeating them", async () => {
@@ -194,7 +191,6 @@ describe("runAgent", () => {
     const script = () => [
       turn(call("search", { q: "x" })),
       turn(call("submit_draft", { part: researchPart() })),
-      turn(call("review_draft", { part: researchPart() })),
       turn(call("finish", {})),
     ];
     const cache = new Map<string, string>();
@@ -227,26 +223,12 @@ describe("runAgent", () => {
         turn(call("search", { q: "x" })),
         turn(call("search", { q: "y" })),
         turn(call("submit_draft", { part })),
-        turn(call("review_draft", { part })),
         turn(call("finish", {})),
       ]);
       const r = await runAgent(input, { model, search });
       expect(r.kind).toBe("part");
       expect(model.calls[2]!.messages.at(-1)!.content).toMatch(/limited/);
     }
-  });
-
-  it("rejects finish in the same response as review_draft", async () => {
-    const part = goodPart();
-    const model = new FakeModel([
-      turn(call("submit_draft", { part })),
-      turn(call("review_draft", { part }), call("finish", {})),
-      turn(call("finish", {})),
-    ]);
-    const r = await runAgent(input, deps(model));
-    expect(model.calls[2]!.messages.at(-1)!.content).toMatch(/separate turns/);
-    expect(r.kind).toBe("part");
-    expect(r.usage.calls).toBe(3);
   });
 
   it("lists notes and thread paths and counts knowledge files in the question block", async () => {
