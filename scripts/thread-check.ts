@@ -158,6 +158,16 @@ function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item
   const sentences = captionSentences(part.narration).map((text) => ({ where: `${p} narration`, text }));
   const labels: Item[] = [];
   const code: Item[] = [];
+  const codeLines = (where: string, lines: string[]) => {
+    for (const l of lines) {
+      // A line cut to fit ends (or starts) in "…"; a line of only "…" marks left-out lines. Same rule as follow-ups.
+      const cut = l
+        .trim()
+        .replace(/^(?:…|\.\.\.)\s*/, "")
+        .replace(/\s*(?:…|\.\.\.)$/, "");
+      if (cut && !/^(?:\/\/\s*)?$/.test(cut)) code.push({ where, text: cut });
+    }
+  };
   part.scenes.forEach((s, si) =>
     s.elements.forEach((e, ei) => {
       const where = `${p} scenes[${si}].elements[${ei}]`;
@@ -173,15 +183,12 @@ function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item
           if (n.sub) labels.push({ where, text: n.sub });
         }
         for (const x of e.edges) if (x.label) labels.push({ where, text: x.label });
-      } else if (e.type === "code")
-        for (const l of e.lines) {
-          // A line cut to fit ends (or starts) in "…"; a line of only "…" marks left-out lines. Same rule as follow-ups.
-          const cut = l
-            .trim()
-            .replace(/^(?:…|\.\.\.)\s*/, "")
-            .replace(/\s*(?:…|\.\.\.)$/, "");
-          if (cut && !/^(?:\/\/\s*)?$/.test(cut)) code.push({ where, text: cut });
-        }
+      } else if (e.type === "code") codeLines(where, e.lines);
+      else if (e.type === "stack")
+        e.items.forEach((it, k) => {
+          if (it.kind === "code") codeLines(`${where}.items[${k}]`, it.lines);
+          else labels.push({ where: `${where}.items[${k}]`, text: it.text });
+        });
     }),
   );
   return { sentences, labels, code };

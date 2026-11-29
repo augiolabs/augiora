@@ -133,18 +133,24 @@ const ELISION = /^(?:\/\/\s*)?(?:…|\.\.\.)$/;
  */
 function ungroundedCode(part: AuthoredPart, tree: FileTree): string[] {
   const errors: string[] = [];
+  const check = (path: string, lines: string[]) =>
+    lines.forEach((raw, k) => {
+      const trimmed = raw.trim();
+      if (trimmed === "" || ELISION.test(trimmed)) return;
+      const line = trimmed.replace(/^(?:…|\.\.\.)\s*/, "").replace(/\s*(?:…|\.\.\.)$/, "");
+      if (line !== "" && !tree.contains(line))
+        errors.push(
+          `${path}.lines[${k}]: ${JSON.stringify(raw)} is not in any file; copy code lines exactly from the files (a long line may be cut and end in …)`,
+        );
+    });
   part.scenes.forEach((scene, i) =>
     scene.elements.forEach((e, j) => {
-      if (e.type !== "code") return;
-      e.lines.forEach((raw, k) => {
-        const trimmed = raw.trim();
-        if (trimmed === "" || ELISION.test(trimmed)) return;
-        const line = trimmed.replace(/^(?:…|\.\.\.)\s*/, "").replace(/\s*(?:…|\.\.\.)$/, "");
-        if (line !== "" && !tree.contains(line))
-          errors.push(
-            `scenes[${i}].elements[${j}].lines[${k}]: ${JSON.stringify(raw)} is not in any file; copy code lines exactly from the files (a long line may be cut and end in …)`,
-          );
-      });
+      const path = `scenes[${i}].elements[${j}]`;
+      if (e.type === "code") check(path, e.lines);
+      else if (e.type === "stack")
+        e.items.forEach((it, k) => {
+          if (it.kind === "code") check(`${path}.items[${k}]`, it.lines);
+        });
     }),
   );
   return errors;

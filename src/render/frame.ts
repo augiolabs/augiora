@@ -1,6 +1,6 @@
 import { cameraAt, clipBox, clipTime, displayUrl, ellipsize, paneRects, viewRects } from "../scene/clip";
 import { CREDIT_LINE, CREDIT_SIZE, CREDIT_SPACING, CREDIT_TOP, wrapWords } from "../scene/photo";
-import { CODE_LINE_HEIGHT, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
+import { CODE_LINE_HEIGHT, CODE_PAD, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
 import { captionOps } from "./captions";
 import { presence } from "./monogram";
 import { NODE_LABEL_SIZE, labelSizeFor } from "../scene/diagram";
@@ -198,9 +198,8 @@ function arrowOps(
 }
 
 const CODE_SIZE = 36;
-/** Where a code panel's file header sits above its first line, and the panel's padding around the lines. */
+/** Where a code panel's file header sits above its first line. */
 const CODE_HEADER_GAP = 18;
-const CODE_PAD = 14;
 /** A hair of letter spacing: canvas then drops the mono's optional ligatures, so `!==` is never drawn as one glyph. */
 const CODE_SPACING = 0.01;
 

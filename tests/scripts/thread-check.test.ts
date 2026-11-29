@@ -40,6 +40,29 @@ const text = (t: string) => ({
 });
 
 describe("groundingProblems", () => {
+  it("grounds a stack's words and code lines, naming the item", () => {
+    const p = part("[a]You need Node.", [
+      {
+        at: "a",
+        elements: [
+          {
+            type: "stack",
+            at: "s",
+            items: [
+              { kind: "title", text: "Install BookStack" },
+              { kind: "code", lines: ["npm install -g @anthropic-ai/claude-code", "npm install -g docker"] },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(groundingProblems([p], SOURCE)).toEqual([
+      expect.stringMatching(
+        /scenes\[0\]\.elements\[0\]\.items\[1\]: code line "npm install -g docker" is not in the source/,
+      ),
+    ]);
+  });
+
   it("grounds diagram labels too, and checks a code line cut with … without its cut", () => {
     const p = part("[a]You need Node.", [
       {

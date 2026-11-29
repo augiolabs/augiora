@@ -24,7 +24,10 @@ import {
 } from "./photo";
 import { lintNarration } from "./style";
 import { DIAGRAM_BOX, MAX_EDGES, MAX_NODES, NODE_PAD, labelSizeFor, labelWidth, layoutDiagram } from "./diagram";
-import { CODE_LINE_HEIGHT, type AuthoredPart, type ValidationResult } from "./types";
+import { CHAR_WIDTH, MAX_STACK_ITEMS, STACK_BOX, STACK_KINDS, STACK_TEXT, layoutStack } from "./stack";
+import { CODE_HEADER, CODE_LINE_HEIGHT, type AuthoredPart, type StackElement, type ValidationResult } from "./types";
+
+export { CODE_HEADER };
 
 export const SAFE = { x0: 60, x1: 1020, y0: 60, y1: 1560 } as const;
 export const MAX_CODE_LINE = 40;
@@ -34,7 +37,6 @@ export const MAX_NARRATION = 1200;
 export const MAX_ELEMENTS = 40;
 /** Characters of a code panel's file header, and the room it takes above the panel. */
 export const MAX_CODE_FILE = 60;
-export const CODE_HEADER = 56;
 export const CODE_LANGS = ["ts", "js", "json", "sh", "sql", "yaml", "md", "text"] as const;
 /** A diagram node's second line, in px. */
 const SUB_SIZE = 34;
@@ -330,7 +332,7 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       if (text !== undefined && size !== undefined && x !== undefined) {
         const limit = maxWidth ?? SAFE.x1 - x;
         // Bold serif runs wider than the regular weight.
-        const est = (v.weight === "bold" ? 0.56 : 0.5) * size * text.length;
+        const est = (v.weight === "bold" ? CHAR_WIDTH.bold : CHAR_WIDTH.regular) * size * text.length;
         if (est > limit)
           c.err(
             `${path}.text`,
@@ -432,6 +434,11 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       timing(c, m, v, path, scene);
       return diagram(c, m, v, path, scene);
     }
+    case "stack": {
+      c.known(v, path, [...base, "items"]);
+      timing(c, m, v, path, scene);
+      return stack(c, m, v, path, opts, scene);
+    }
     case "clip": {
       c.known(v, path, [...base, "layout", "panes", "x", "y", "w", "h"]);
       timing(c, m, v, path, scene);
@@ -445,8 +452,71 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
     default:
       c.err(
         `${path}.type`,
-        `unknown element type ${JSON.stringify(t)}; use text, box, pill, arrow, code, diagram, clip or photo`,
+        `unknown element type ${JSON.stringify(t)}; use text, box, pill, arrow, code, diagram, stack, clip or photo`,
       );
+  }
+}
+
+/**
+ * A stack's items, then its layout: each laid-out text, pill and code element gets the element checks under its item's
+ * path, and the column must hold the whole stack.
+ */
+function stack(c: Ctx, m: Markers, v: Obj, path: string, opts: ValidateOptions, scene: SceneTimes) {
+  const items = v.items;
+  if (!Array.isArray(items) || items.length === 0) return c.err(`${path}.items`, "needs at least 1 item");
+  if (items.length > MAX_STACK_ITEMS)
+    return c.err(`${path}.items`, `${items.length} items, at most ${MAX_STACK_ITEMS}`);
+  const start = v.at === "s" ? scene.start : typeof v.at === "string" ? m.offsets[v.at] : undefined;
+  const fit: number[] = [];
+  items.forEach((it, i) => {
+    const ip = `${path}.items[${i}]`;
+    if (!isObj(it)) return c.err(ip, "must be an object");
+    if (!(STACK_KINDS as readonly unknown[]).includes(it.kind))
+      return c.err(`${ip}.kind`, `must be one of ${STACK_KINDS.join(", ")}`);
+    const before = c.errors.length;
+    if (it.kind === "code") {
+      c.known(it, ip, ["kind", "at", "lines", "highlight", "file", "start", "lang"]);
+      if (!Array.isArray(it.lines) || it.lines.length === 0) c.err(`${ip}.lines`, "needs at least 1 line");
+    } else {
+      c.known(it, ip, ["kind", "at", "text", "color"]);
+      c.str(it, "text", ip);
+      if (it.color !== undefined) c.color(it, ip);
+    }
+    // The marker itself is checked with the laid-out element; here, its order: never before the stack nor after the scene.
+    const off = typeof it.at === "string" ? m.offsets[it.at] : undefined;
+    if (off !== undefined && start !== undefined && off < start)
+      c.err(`${ip}.at`, `marker [${it.at}] comes before its stack's [${v.at}]; an item shows with its stack or later`);
+    if (off !== undefined && scene.end !== undefined && off >= scene.end)
+      c.err(
+        `${ip}.at`,
+        `marker [${it.at}] comes after this scene ends, so it would never show; move it to a later scene`,
+      );
+    if (c.errors.length === before) fit.push(i);
+  });
+  const layout = layoutStack({ ...(v as StackElement), items: fit.map((i) => items[i]) });
+  for (const { item, element: e } of layout.elements) element(c, m, e, `${path}.items[${fit[item]}]`, opts, scene);
+  layout.lines.forEach((n, k) => {
+    const it = items[fit[k]!] as { kind: keyof typeof STACK_TEXT };
+    const style = STACK_TEXT[it.kind];
+    if (style && n > style.maxLines)
+      c.err(
+        `${path}.items[${fit[k]}].text`,
+        `${n} lines at ${style.size} px, at most ${style.maxLines}; shorten it or split it into two items`,
+      );
+  });
+  if (fit.length === items.length && layout.height > STACK_BOX.h)
+    c.err(
+      `${path}.items`,
+      `${Math.round(layout.height)} px tall, the column holds ${STACK_BOX.h}; drop an item, shorten the text or show fewer code lines`,
+    );
+}
+
+/** What a stack expands into counts against MAX_ELEMENTS; a stack too broken to lay out counts its items. */
+function stackCount(e: Obj): number {
+  try {
+    return layoutStack(e as StackElement).elements.length;
+  } catch {
+    return Array.isArray(e.items) ? e.items.length : 1;
   }
 }
 
@@ -621,21 +691,29 @@ export function validatePart(input: unknown, opts: ValidateOptions = {}): Valida
       const end =
         next === undefined ? Infinity : isObj(next) && typeof next.at === "string" ? markers[next.at] : undefined;
       if (!Array.isArray(s.elements)) return c.err(`${sp}.elements`, "must be an array");
-      // A diagram's nodes and arrows count as elements: they are what the player draws.
+      // A diagram's nodes and arrows, and what a stack lays out, count as elements: they are what the player draws.
       total += s.elements.reduce(
         (n: number, e) =>
           n +
           (isObj(e) && e.type === "diagram" && Array.isArray(e.nodes)
             ? e.nodes.length + (Array.isArray(e.edges) ? e.edges.length : 0)
-            : 1),
+            : isObj(e) && e.type === "stack"
+              ? stackCount(e)
+              : 1),
         0,
       );
-      s.elements.forEach((e, j) => element(c, m, e, `${sp}.elements[${j}]`, opts, { start, end }));
+      const alone = s.elements.length === 1;
+      s.elements.forEach((e, j) => {
+        if (isObj(e) && e.type === "stack" && !alone)
+          c.err(`${sp}.elements[${j}]`, "a stack fills its scene's board; put other elements in another scene");
+        element(c, m, e, `${sp}.elements[${j}]`, opts, { start, end });
+      });
     });
   }
   if (total > MAX_ELEMENTS) c.err("scenes", `${total} elements in the part, at most ${MAX_ELEMENTS}`);
   if (input.followup !== undefined) followup(c, input.followup);
-  return c.errors.length ? { ok: false, errors: c.errors } : { ok: true, part: input as AuthoredPart };
+  // A wrapped stack item checks each of its lines, so the same error can come more than once.
+  return c.errors.length ? { ok: false, errors: [...new Set(c.errors)] } : { ok: true, part: input as AuthoredPart };
 }
 
 export type PaneLegibility = { path: string; src: string; minPx: number; maxRectWidth: number };

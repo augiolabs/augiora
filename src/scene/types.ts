@@ -2,6 +2,9 @@ export type Color = "ink" | "muted" | "emphasis" | "link";
 
 /** Line height in px that the renderer must use for code elements. */
 export const CODE_LINE_HEIGHT = 44;
+/** A code panel's padding around its lines, and the room its file header takes above the panel. */
+export const CODE_PAD = 14;
+export const CODE_HEADER = 56;
 
 /** `at`/`until` are marker names from the narration, or the reserved `s` and `end`. */
 type Timing = { at: string; until?: string };
@@ -121,6 +124,25 @@ export type ClipElement = Timing & {
   h?: number;
 };
 
+/** One block of a stack; it appears on `at` (default: the stack's own). */
+export type StackItem =
+  | { kind: "big" | "title" | "line" | "note" | "pill"; text: string; color?: Color; at?: string }
+  | {
+      kind: "code";
+      lines: string[];
+      highlight?: { at: string; from: number; to: number }[];
+      file?: string;
+      start?: number;
+      lang?: CodeLang;
+      at?: string;
+    };
+
+/**
+ * Words and code the platform lays out down the board (src/scene/stack.ts) at fixed sizes, so an author lists what to
+ * show and never sets a coordinate. Compile expands it into text, pill and code elements; the player never sees it.
+ */
+export type StackElement = Timing & { type: "stack"; items: StackItem[] };
+
 /** A photo camera keyframe; `dur` (seconds) stretches the eased move into a slow Ken Burns drift. */
 export type PhotoCameraKey = { at: string; rect: [number, number, number, number]; zoom?: number; dur?: number };
 
@@ -145,6 +167,7 @@ export type Element =
   | ArrowElement
   | CodeElement
   | DiagramElement
+  | StackElement
   | ClipElement
   | PhotoElement;
 
@@ -224,34 +247,36 @@ export type TimedDiagramEdge = DiagramEdge & { points: [number, number][]; t0: n
 
 /** An element with its visible window in seconds; code highlights also carry a start time. */
 export type TimedElement = Element extends infer E
-  ? E extends CodeElement
-    ? Omit<E, "highlight"> & Times & { highlight?: TimedHighlight[] }
-    : E extends ClipElement
-      ? Omit<E, "panes"> &
-          Times & {
-            panes: TimedClipPane[];
-            /** Credit lines of the web recordings in it, drawn under the frame (the frame is shortened to make room). */
-            credit?: string;
-          }
-      : E extends PhotoElement
-        ? Omit<E, "camera" | "x" | "y" | "w" | "h"> &
+  ? E extends StackElement
+    ? never
+    : E extends CodeElement
+      ? Omit<E, "highlight"> & Times & { highlight?: TimedHighlight[] }
+      : E extends ClipElement
+        ? Omit<E, "panes"> &
             Times & {
-              /** The resolved frame on the canvas. */
-              x: number;
-              y: number;
-              w: number;
-              h: number;
-              width: number;
-              height: number;
-              webp: string;
-              jpg: string;
-              /** The credit line drawn under the photo. */
-              credit: string;
-              camera: (TimedCameraKey & { dur?: number })[];
+              panes: TimedClipPane[];
+              /** Credit lines of the web recordings in it, drawn under the frame (the frame is shortened to make room). */
+              credit?: string;
             }
-        : E extends DiagramElement
-          ? Omit<E, "nodes" | "edges"> & Times & { nodes: TimedDiagramNode[]; edges: TimedDiagramEdge[] }
-          : E & Times
+        : E extends PhotoElement
+          ? Omit<E, "camera" | "x" | "y" | "w" | "h"> &
+              Times & {
+                /** The resolved frame on the canvas. */
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+                width: number;
+                height: number;
+                webp: string;
+                jpg: string;
+                /** The credit line drawn under the photo. */
+                credit: string;
+                camera: (TimedCameraKey & { dur?: number })[];
+              }
+          : E extends DiagramElement
+            ? Omit<E, "nodes" | "edges"> & Times & { nodes: TimedDiagramNode[]; edges: TimedDiagramEdge[] }
+            : E & Times
   : never;
 
 export type TimedPart = {
