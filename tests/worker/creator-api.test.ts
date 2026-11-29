@@ -3,6 +3,8 @@ import { createToken } from "../../worker/auth";
 import { handleCreator } from "../../worker/creator-api";
 import { LIMITS } from "../../worker/augio";
 import type { Env } from "../../worker/env";
+import { KNOWLEDGE_FILE_BYTES } from "../../src/knowledge/validate";
+import { routeRequest } from "../../worker/router";
 import { makeEnv } from "./helpers";
 import { augioFilesFromContent, manifestOf, publishReq, putFileReq, seedAugio, sha256Hex } from "./seed";
 
@@ -490,5 +492,72 @@ describe("larger versions and Commons checks", () => {
     for (const [p, b] of files)
       expect([p, (await call(env, await putFileReq(token, "intro", 1, p, b))).status]).toEqual([p, 204]);
     expect((await call(env, publishReq(token, "intro", 1, await manifestOf(files)))).status).toBe(200);
+  });
+});
+
+describe("knowledge bundle", () => {
+  const bundleBytes = (files: { path: string; text: string }[]) => enc(JSON.stringify({ format: 1, files }));
+
+  test("publishes past the 2 MB text cap and is never served to browsers", async () => {
+    const { env, r2 } = makeEnv();
+    const files = await standIn();
+    const big = "const line = 1;\n".repeat(200_000); // about 3.2 MB of code
+    files.set(
+      "knowledge.json",
+      bundleBytes([
+        { path: "src/big.ts", text: big.slice(0, 900_000) },
+        { path: "README.md", text: big.slice(0, 900_000) },
+        { path: "a/b.ts", text: big.slice(0, 900_000) },
+        { path: "c.ts", text: big.slice(0, 900_000) },
+      ]),
+    );
+    expect(files.get("knowledge.json")!.length).toBeGreaterThan(2 * 1024 * 1024);
+    const { creatorId } = await seedAugio(env, { handle: "fuszti", slug: "intro", files, deps: deps() });
+    expect(r2.store.has(`augios/${creatorId}/intro/1/knowledge.json`)).toBe(true);
+    const res = await routeRequest(new Request("https://x.test/m/fuszti/intro/1/knowledge.json"), env);
+    expect(res.status).toBe(404);
+  });
+
+  test("a bundle holding a token is refused at publish, naming the file and line", async () => {
+    const { env } = makeEnv();
+    const token = await newCreator(env, "c1", "fuszti");
+    const files = await standIn();
+    files.set("knowledge.json", bundleBytes([{ path: "x.ts", text: `ok\nkey = AKIA${"IOSFODNN7EXAMPLE"}` }]));
+    for (const [p, b] of files) expect((await call(env, await putFileReq(token, "intro", 1, p, b))).status).toBe(204);
+    const res = await call(env, publishReq(token, "intro", 1, await manifestOf(files)));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: "invalid",
+      errors: ["knowledge.json: x.ts:2: looks like an AWS access key; remove it before uploading"],
+    });
+  });
+
+  test("a bundle that is not JSON, or names an .env file, is refused at publish", async () => {
+    const { env } = makeEnv();
+    const token = await newCreator(env, "c1", "fuszti");
+    for (const [bytes, error] of [
+      [enc("{nope"), "knowledge.json: is not valid JSON"],
+      [
+        bundleBytes([{ path: "app/.env", text: "A=1" }]),
+        "knowledge.json: app/.env: looks like an environment file, which usually holds secrets; leave it out",
+      ],
+    ] as const) {
+      const files = await standIn();
+      files.set("knowledge.json", bytes);
+      for (const [p, b] of files) await call(env, await putFileReq(token, "intro", 1, p, b));
+      const res = await call(env, publishReq(token, "intro", 1, await manifestOf(files)));
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { errors: string[] }).errors).toEqual([error]);
+    }
+  });
+
+  test("a bundle over its own cap is refused at upload", async () => {
+    const { env } = makeEnv();
+    const token = await newCreator(env, "c1", "fuszti");
+    const res = await call(
+      env,
+      await putFileReq(token, "intro", 1, "knowledge.json", new Uint8Array(KNOWLEDGE_FILE_BYTES + 1)),
+    );
+    expect(res.status).toBe(413);
   });
 });

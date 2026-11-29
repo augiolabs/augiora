@@ -8,6 +8,7 @@ Agu is a narrated explainer thread. A viewer stops it, asks a question aloud or 
 - Nothing is published before launch. The first public agu is embedded in a blog post on fuszti.com.
 - The topic comes from a future blog post, and its raw contents become the thread's source and the curated material. Until then, development and tests use the "Claude Code setup guide" post as a stand-in.
 - Each agu has a content folder: the post plus extra background material the owner adds (notes, drafts, references). Every file in it is curated material the follow-up agent can read, and anything in it may be quoted publicly. Decided 2026-10-31.
+- A `knowledge/` folder in it (for example a codebase) ships with each version as one text bundle, `knowledge.json`: at most 10 MB of text, 5,000 files and 1 MB per file. Files that usually hold secrets (`.env`, key files, SSH keys) and the shapes of well-known tokens are refused, by the creator CLI and again at publish. It is never served to browsers. Decided 2026-11-29 (docs/adr/0007-followups-read-a-file-tree.md).
 - A local skill with a strong model drafts the main thread's narration and scenes. The owner reviews before publishing.
 - Vertical everywhere, including desktop. Mobile web only, with no native app yet.
 - Questions can be spoken or typed. Answers appear in the feed within 1-3 minutes while the viewer keeps watching.

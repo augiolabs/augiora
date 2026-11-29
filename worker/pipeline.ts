@@ -12,6 +12,8 @@ import { providersFor, type VoiceConfig } from "./fakes";
 import { mainPartsStrict, photoLibrary } from "./feed";
 import type { AugioConfig } from "./publish-compile";
 import { noteFiles, readerContext, threadFiles, threadOf, type ThreadPart } from "./reader";
+import { KNOWLEDGE_PATH } from "../src/knowledge/validate";
+import { loadKnowledge } from "./knowledge";
 
 /** Cloudflare Workflows persists at most 1 MiB (2^20 bytes) per step result; stay clearly under it. */
 export const MAX_STEP_BYTES = 900_000;
@@ -73,6 +75,8 @@ export type AugioContext = {
   creatorId: string;
   creatorName: string;
   mainLast: number;
+  /** The version holds a knowledge bundle (`knowledge.json`); absent in a context cached before bundles existed. */
+  hasKnowledge?: boolean;
 };
 
 const contexts = new Map<string, AugioContext>();
@@ -116,6 +120,7 @@ export async function loadAugioContext(env: Env, augioId: string, version: numbe
     creatorId: row.creator_id,
     creatorName: row.name,
     mainLast: feed.parts.reduce((m, p) => Math.max(m, p.n), 0),
+    hasKnowledge: (await env.AUDIO.head(`${prefix}${KNOWLEDGE_PATH}`)) !== null,
   };
   if (contexts.size >= MAX_CACHED_CONTEXTS) contexts.delete(contexts.keys().next().value!);
   contexts.set(key, ctx);
@@ -202,8 +207,14 @@ export async function processQuestion(
       ctx && q.sessionId !== ""
         ? await step("reader", () => readerContext(env, { ...q, id }, ctx!.thread, ctx!.mainLast))
         : undefined;
+    // Only the count is a step result; the text loads inside the first tool step that reads the tree.
+    const version = q.version ?? 0;
+    const load = () => loadKnowledge(env, ctx!.creatorId, ctx!.slug, version);
+    const knowledge = ctx?.hasKnowledge
+      ? { count: (await step("knowledge", async () => ({ files: (await load()).length }))).files, load }
+      : undefined;
     const result = await runAgent(
-      { question: text, files, photos, ...(reader ? { reader } : {}) },
+      { question: text, files, photos, ...(reader ? { reader } : {}), ...(knowledge ? { knowledge } : {}) },
       {
         model: d.model,
         search: d.search,

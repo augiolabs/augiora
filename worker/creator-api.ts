@@ -24,6 +24,7 @@ import {
 } from "./augio";
 import { checkPhotoLicenses } from "./commons";
 import type { Env } from "./env";
+import { KNOWLEDGE_FILE_BYTES, KNOWLEDGE_PATH, validateKnowledge } from "../src/knowledge/validate";
 import { compileVersion } from "./publish-compile";
 import { sessionLabel } from "./session";
 import { randomHex } from "./token";
@@ -267,7 +268,8 @@ async function putFile(
   const lengthHeader = req.headers.get("content-length") ?? "";
   const size = /^\d{1,15}$/.test(lengthHeader) ? Number(lengthHeader) : NaN;
   if (Number.isNaN(size)) return fail(413, "length_required", { message: "send a Content-Length" });
-  if (size > (isText(path) ? TEXT_FILE_BYTES : LIMITS.fileBytes)) return fail(413, "file_too_large");
+  const cap = path === KNOWLEDGE_PATH ? KNOWLEDGE_FILE_BYTES : isText(path) ? TEXT_FILE_BYTES : LIMITS.fileBytes;
+  if (size > cap) return fail(413, "file_too_large");
 
   const opened = await openVersion(env, who, slug, version);
   if ("response" in opened) return opened.response;
@@ -346,10 +348,16 @@ async function publishVersion(
   const stray = stored.objects.map((o) => o.key).filter((k) => !listed.has(k));
   if (stray.length > 0) await env.AUDIO.delete(stray);
 
+  if (files.some((f) => f.path === KNOWLEDGE_PATH)) {
+    const errors = await checkKnowledge(env, prefix + KNOWLEDGE_PATH);
+    if (errors.length > 0) return fail(422, "invalid", { errors: errors.map((e) => `${KNOWLEDGE_PATH}: ${e}`) });
+  }
+
+  // The knowledge bundle is large and already checked; compile reads only the version's own JSON files.
   const texts = new Map<string, Uint8Array>();
   await Promise.all(
     files
-      .filter((f) => f.path.endsWith(".json"))
+      .filter((f) => f.path.endsWith(".json") && f.path !== KNOWLEDGE_PATH)
       .map(async (f) => {
         const obj = await env.AUDIO.get(prefix + f.path);
         if (obj) texts.set(f.path, new Uint8Array(await obj.arrayBuffer()));
@@ -382,6 +390,20 @@ async function publishVersion(
   ]);
   if ((first?.meta.changes ?? 0) === 0) return fail(409, "version_published");
   return json({ link: `/${who.handle}/${slug}`, version });
+}
+
+/** The stored knowledge bundle's errors, by the same validator the creator CLI runs before uploading. */
+async function checkKnowledge(env: Env, key: string): Promise<string[]> {
+  const obj = await env.AUDIO.get(key);
+  if (!obj) return ["not uploaded"];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await obj.text());
+  } catch {
+    return ["is not valid JSON"];
+  }
+  const v = validateKnowledge(parsed);
+  return v.ok ? [] : v.errors;
 }
 
 /** Each manifest file must be stored with the stated size and the hash R2 verified at upload. */

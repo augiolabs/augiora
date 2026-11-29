@@ -7,6 +7,7 @@ import type { PhotoLibrary } from "../src/scene/photo";
 import type { AuthoredPart } from "../src/scene/types";
 import { validatePart } from "../src/scene/validate";
 import { validateTheme } from "../src/theme/validate";
+import { KNOWLEDGE_PATH, validateKnowledge, type KnowledgeBundle } from "../src/knowledge/validate";
 import type { TtsProvider } from "../src/tts/types";
 import { contentTypeFor, parseManifest, type VersionFile } from "../worker/augio";
 import { textSha256 } from "../worker/replay-tts";
@@ -49,6 +50,46 @@ function readParts(threadPath: string, clips: ClipLibrary, photos: PhotoLibrary)
   });
 }
 
+/** Folders a copied repository brings along that never belong in knowledge. */
+const SKIPPED_DIRS = new Set([".git", "node_modules"]);
+
+/**
+ * `<dir>/knowledge/**` as one bundle, checked with the Worker's own validator. Only text goes in: a file that is not
+ * UTF-8 or holds a NUL byte is skipped and named. Symlinks are not followed. Null when there is no knowledge folder.
+ */
+export function packKnowledge(dir: string): { bundle: KnowledgeBundle | null; skipped: string[] } {
+  const base = join(dir, "knowledge");
+  if (!existsSync(base)) return { bundle: null, skipped: [] };
+  const files: KnowledgeBundle["files"] = [];
+  const skipped: string[] = [];
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const walk = (rel: string) => {
+    for (const e of readdirSync(join(base, rel), { withFileTypes: true })) {
+      const path = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (!SKIPPED_DIRS.has(e.name)) walk(path);
+      } else if (e.isFile()) {
+        let text: string;
+        try {
+          text = decoder.decode(readFileSync(join(base, path)));
+        } catch {
+          skipped.push(path);
+          continue;
+        }
+        if (text.includes("\u0000")) skipped.push(path);
+        else files.push({ path, text });
+      }
+    }
+  };
+  walk("");
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  skipped.sort();
+  const bundle: KnowledgeBundle = { format: 1, files };
+  const verdict = validateKnowledge(bundle);
+  if (!verdict.ok) throw new Error(verdict.errors.map((e) => `knowledge/: ${e}`).join("\n"));
+  return { bundle: files.length ? bundle : null, skipped };
+}
+
 /** Characters of spoken narration across all parts: what a publish would voice with the free fake voice. */
 function narrationChars(threadPath: string): number {
   const parts = JSON.parse(readFileSync(threadPath, "utf8")) as { narration: string }[];
@@ -67,7 +108,7 @@ export async function assembleVersion(o: {
   slug: string;
   tts: TtsProvider;
   contentDir?: string;
-}): Promise<{ files: Map<string, Uint8Array>; manifest: { files: VersionFile[] } }> {
+}): Promise<{ files: Map<string, Uint8Array>; manifest: { files: VersionFile[] }; skipped: string[] }> {
   const { dir, thread } = contentPaths(o.root, o.slug, o.contentDir);
   const augioPath = join(dir, "augio.json");
   if (!existsSync(augioPath)) throw new Error(`no augio.json at ${augioPath}`);
@@ -84,6 +125,8 @@ export async function assembleVersion(o: {
   const pics = loadPhotos(join(dir, "photos"));
   if (lib.errors.length || pics.errors.length) throw new Error([...lib.errors, ...pics.errors].join("\n"));
   const parts = readParts(thread, lib.clips, pics.photos);
+  // Before any voice call, like the theme: a secret or an oversized knowledge folder stops here.
+  const knowledge = packKnowledge(dir);
   const files = new Map<string, Uint8Array>();
   files.set("augio.json", enc(augioText));
   for (const rel of assets) files.set(rel, new Uint8Array(readFileSync(join(dir, rel))));
@@ -125,6 +168,7 @@ export async function assembleVersion(o: {
   }
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".md")))
     files.set(`curated/${f}`, new Uint8Array(readFileSync(join(dir, f))));
+  if (knowledge.bundle) files.set(KNOWLEDGE_PATH, enc(JSON.stringify(knowledge.bundle)));
   const manifest: { files: VersionFile[] } = { files: [] };
   for (const [path, bytes] of files) {
     const contentType = contentTypeFor(path);
@@ -133,7 +177,7 @@ export async function assembleVersion(o: {
   }
   const checked = parseManifest(manifest);
   if (!checked.ok) throw new Error(checked.error); // an unsafe name or a file over the limits stops before any upload
-  return { files, manifest };
+  return { files, manifest, skipped: knowledge.skipped };
 }
 
 /** Why a call failed, in the server's own words: its JSON `error` and `message`, or a 422's `errors` one per line. Never the token. */
@@ -249,7 +293,9 @@ async function run(root: string, argv: string[], fetchFn?: typeof fetch) {
       `${what} must be set (env or .env.augio in the repo root; the token is printed once by npm run admin -- creator add)`,
     );
   }
-  const { files, manifest } = await assembleVersion({ root, slug, tts: selected.tts, contentDir });
+  const { files, manifest, skipped } = await assembleVersion({ root, slug, tts: selected.tts, contentDir });
+  if (skipped.length)
+    console.log(`knowledge/: skipped ${skipped.length} file(s) that are not text: ${skipped.join(", ")}`);
   const parts = manifest.files.filter((f) => /^speech\/part-\d+\.json$/.test(f.path)).length;
   console.log(
     `content/${slug}: voiced ${parts} parts into ${manifest.files.length} files with the ${selected.label} voice`,

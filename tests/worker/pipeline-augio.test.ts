@@ -5,6 +5,7 @@ import type { TtsProvider } from "../../src/tts/types";
 import { aiLine, withAiLine } from "../../worker/ai-line";
 import type { Env } from "../../worker/env";
 import { fakeProviders, type VoiceConfig } from "../../worker/fakes";
+import { clearKnowledgeCache } from "../../worker/knowledge";
 import { loadAugioContext, processQuestion } from "../../worker/pipeline";
 import { WorkersAiStt, isNoiseTranscript } from "../../worker/stt";
 import { makeEnv } from "./helpers";
@@ -159,6 +160,70 @@ describe("the reader's context (#1)", () => {
       "Start small, then scale",
     ]);
     expect(ctx.thread[0]!.narration.length).toBeGreaterThan(50);
+  });
+});
+
+describe("a version's knowledge bundle", () => {
+  it("is counted in the first message, read by range, and never stored as a step result", async () => {
+    clearKnowledgeCache();
+    const made = makeEnv();
+    const files = await augioFilesFromContent("stand-in");
+    const marker = "KNOWLEDGE-MARKER-7";
+    const body = Array.from({ length: 3000 }, (_, i) => `line ${i + 1} ${marker} ${"x".repeat(200)}`).join("\n");
+    files.set(
+      "knowledge.json",
+      new TextEncoder().encode(
+        JSON.stringify({
+          format: 1,
+          files: [
+            { path: "src/big.ts", text: body },
+            { path: "README.md", text: "hi" },
+          ],
+        }),
+      ),
+    );
+    const seeded = await seedAugio(made.env, { handle: "fuszti", slug: "code", files });
+    await made.env.DB.prepare(
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, 'q', 1, 0, ?, ?, 1)",
+    )
+      .bind(Q1, seeded.augioId, "a".repeat(32))
+      .run();
+    const seen: Message[][] = [];
+    const turns = [
+      {
+        toolCalls: [
+          {
+            id: "r",
+            name: "read_file",
+            arguments: JSON.stringify({ path: "knowledge/src/big.ts", offset: 2, limit: 3 }),
+          },
+        ],
+      },
+      { toolCalls: [{ id: "x", name: "refuse", arguments: JSON.stringify({ message: "no" }) }] },
+    ];
+    const model: ModelProvider = {
+      chat: async (m) => (
+        seen.push(structuredClone(m)),
+        { ...turns[seen.length - 1]!, usage: { promptTokens: 1, completionTokens: 1, cost: 0 } }
+      ),
+    };
+    const results = new Map<string, string>();
+    const runner: StepRunner = async (name, fn) => {
+      const v = await fn();
+      results.set(name, JSON.stringify(v));
+      return v;
+    };
+    const p = fakeProviders();
+    await processQuestion(made.env, Q1, runner, { model, search: p.search, tts: p.tts, curated: [] });
+    const first = JSON.parse(seen[0]![1]!.content!.split("\n")[1]!) as { knowledge_files: number };
+    expect(first.knowledge_files).toBe(2);
+    expect(seen[1]!.at(-1)!.content).toContain(JSON.stringify(`    2\tline 2 ${marker}`).slice(1, -1));
+    expect(JSON.parse(results.get("knowledge")!)).toEqual({ files: 2 });
+    for (const [name, json] of results) {
+      if (name === "tool-1-0")
+        expect(json.split(marker).length - 1).toBe(3); // the three lines it read
+      else expect([name, json.includes(marker)]).toEqual([name, false]);
+    }
   });
 });
 

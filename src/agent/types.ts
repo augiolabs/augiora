@@ -43,6 +43,11 @@ export type AgentInput = {
   /** The agu's photo library (names to size, description, credit); a follow-up may place these photos, never new ones. */
   photos?: PhotoLibrary;
   reader?: ReaderContext;
+  /**
+   * The version's knowledge bundle as `knowledge/<path>` files: counted for the first message, loaded inside the first
+   * tool step that reads the tree, so its text never becomes a step result.
+   */
+  knowledge?: { count: number; load: () => Promise<TreeFile[]> };
 };
 
 export type AgentDeps = {

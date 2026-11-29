@@ -77,6 +77,67 @@ const messageOf = async (p: Promise<unknown>): Promise<string> =>
 
 // These tests read the whole valencia-sightseeing library (tens of MB of media) several times, which the default
 // 5 s budget cannot survive when the full suite's workers compete for the machine; suites cascade options to tests.
+describe("the knowledge folder", { timeout: 30_000 }, () => {
+  /** A temporary copy of the stand-in with `knowledge/` holding `files` (path to bytes or text). */
+  function withKnowledge(files: Record<string, string | Uint8Array>): { contentDir: string; done: () => void } {
+    const root = mkdtempSync(join(tmpdir(), "agu-knowledge-"));
+    const dir = join(root, "content", "stand-in");
+    cpSync(join(ROOT, "content", "stand-in"), dir, { recursive: true });
+    for (const [rel, body] of Object.entries(files)) {
+      const at = join(dir, "knowledge", rel);
+      mkdirSync(join(at, ".."), { recursive: true });
+      writeFileSync(at, body);
+    }
+    return { contentDir: join(root, "content"), done: () => rmSync(root, { recursive: true, force: true }) };
+  }
+
+  it("packs text files into knowledge.json, skips .git, node_modules and binary files, and names the skipped", async () => {
+    const k = withKnowledge({
+      "src/agent/loop.ts": "export {};\n",
+      "README.md": "# Repo",
+      ".github/workflows/main.yml": "on: push",
+      ".git/config": "[core]",
+      "node_modules/x/index.js": "module.exports = 1;",
+      "logo.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0xff]),
+    });
+    try {
+      const r = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts(), contentDir: k.contentDir });
+      const bundle = JSON.parse(new TextDecoder().decode(r.files.get("knowledge.json")!));
+      expect(bundle).toEqual({
+        format: 1,
+        files: [
+          { path: ".github/workflows/main.yml", text: "on: push" },
+          { path: "README.md", text: "# Repo" },
+          { path: "src/agent/loop.ts", text: "export {};\n" },
+        ],
+      });
+      expect(r.skipped).toEqual(["logo.png"]);
+      expect(r.manifest.files.find((f) => f.path === "knowledge.json")?.contentType).toBe("application/json");
+    } finally {
+      k.done();
+    }
+  });
+
+  it("refuses an .env file before any voice call", async () => {
+    const k = withKnowledge({ "app/.env": "TOKEN=1" });
+    let voiced = 0;
+    const tts = { synthesize: async (t: string) => (voiced++, new FakeTts().synthesize(t)) };
+    try {
+      await expect(assembleVersion({ root: ROOT, slug: "stand-in", tts, contentDir: k.contentDir })).rejects.toThrow(
+        "knowledge/: app/.env: looks like an environment file, which usually holds secrets; leave it out",
+      );
+      expect(voiced).toBe(0);
+    } finally {
+      k.done();
+    }
+  });
+
+  it("adds no knowledge.json without a knowledge folder", async () => {
+    const r = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts() });
+    expect(r.files.has("knowledge.json")).toBe(false);
+  });
+});
+
 describe("assembleVersion", { timeout: 30_000 }, () => {
   it("builds exactly the stand-in version, and the manifest tells the truth about every file", async () => {
     const { files, manifest } = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts() });

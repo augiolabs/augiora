@@ -22,12 +22,12 @@ export function dataBlock(label: string, value: unknown): string {
 }
 
 const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
+const READS_TREE = new Set(["list_files", "read_file", "grep", "run_script"]);
 
 export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentResult> {
   const step = deps.stepRunner ?? runDirect;
-  const tree = new FileTree(input.files);
   const state: ToolState = {
-    tree,
+    tree: new FileTree(input.files),
     photos: input.photos ?? {},
     reviewed: false,
     searchUsed: false,
@@ -44,9 +44,17 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     return { ...r, usage: u, events };
   };
 
+  // The knowledge bundle joins the tree inside the first tool step that reads it (never as a step result).
+  let knowledgeLoaded = !input.knowledge;
+  const ensureTree = async (tool: string) => {
+    if (knowledgeLoaded || !READS_TREE.has(tool)) return;
+    state.tree = new FileTree([...input.files, ...(await input.knowledge!.load())]);
+    knowledgeLoaded = true;
+  };
+
   // Notes and thread paths are listed; knowledge/ can hold thousands, so only its count is (list_files finds them).
-  const paths = tree.paths();
-  const knowledge = paths.filter((p) => p.startsWith("knowledge/")).length;
+  const paths = input.files.map((f) => f.path).sort();
+  const knowledge = (input.knowledge?.count ?? 0) + paths.filter((p) => p.startsWith("knowledge/")).length;
   const reader = input.reader && (input.reader.position || input.reader.earlier?.length) ? input.reader : undefined;
   const messages: Message[] = [
     { role: "system", content: SYSTEM_PROMPT },
@@ -97,7 +105,10 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
         messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, { error }) });
         continue;
       }
-      const out = await step(`tool-${n}-${i}`, () => executeTool(c, state, deps.search, n));
+      const out = await step(`tool-${n}-${i}`, async () => {
+        await ensureTree(c.name);
+        return executeTool(c, state, deps.search, n);
+      });
       applyEffect(state, out.effect);
       if (out.effect?.kind === "reviewed") state.reviewedAt = n;
       messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, out.output) });
