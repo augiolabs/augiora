@@ -43,6 +43,10 @@ const TOKENS: { re: RegExp; what: string }[] = [
   { re: /\b(?:sk|rk)_live_[0-9A-Za-z]{24,}\b/, what: "a Stripe secret key" },
 ];
 
+/** The refused file names and token kinds, as published in the contract (`worker/contract.ts`). */
+export const REFUSED_NAMES = SECRET_NAMES.map(({ re, what }) => ({ pattern: re.source, what }));
+export const TOKEN_KINDS = TOKENS.map((t) => t.what);
+
 /** Why a path cannot be a knowledge file, or null. Upper case and dot folders are fine; `..`, empty segments are not. */
 export function knowledgePathError(path: string): string | null {
   if (path.length === 0 || path.length > KNOWLEDGE_LIMITS.pathChars)

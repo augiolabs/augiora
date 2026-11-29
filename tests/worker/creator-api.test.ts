@@ -561,3 +561,116 @@ describe("knowledge bundle", () => {
     expect(res.status).toBe(413);
   });
 });
+
+describe("check and state, for the creator's skills", () => {
+  const BASE = "https://x.test/api/creator";
+  const checkReq = (token: string | null, path: string, body: string | Uint8Array) =>
+    new Request(`${BASE}/check?path=${encodeURIComponent(path)}`, {
+      method: "POST",
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      body,
+    });
+  const stateReq = (token: string, slug: string) =>
+    new Request(`${BASE}/augios/${slug}/state`, { headers: { authorization: `Bearer ${token}` } });
+
+  test("check runs publish's own validator on one file and answers in publish's words", async () => {
+    const { env } = makeEnv();
+    const token = await newCreator(env, "c1", "fuszti");
+    const good = JSON.stringify({ format: 1, files: [{ path: "src/a.ts", text: "export {};" }] });
+    expect(await (await call(env, checkReq(token, "knowledge.json", good))).json()).toEqual({
+      ok: true,
+      files: 1,
+      bytes: 10,
+    });
+    const bad = JSON.stringify({ format: 1, files: [{ path: "x.ts", text: `AKIA${"IOSFODNN7EXAMPLE"}` }] });
+    expect(await (await call(env, checkReq(token, "knowledge.json", bad))).json()).toEqual({
+      ok: false,
+      errors: ["knowledge.json: x.ts:1: looks like an AWS access key; remove it before uploading"],
+    });
+    const augio = JSON.stringify({
+      title: "Intro",
+      language: "en",
+      voice: { id: "Sulafat", style: "Calm.", model: "gemini-3.8-flash-tts" },
+      theme: {
+        colors: {
+          bg: "#101112",
+          ink: "#ECEAE3",
+          muted: "#8F8E88",
+          rule: "#2B2C2D",
+          emphasis: "#E8CB6A",
+          link: "#8EBBE3",
+        },
+        fonts: { serif: "Papyrus", mono: "IBM Plex Mono" },
+        presence: { kind: "avatar", image: "face.webp" },
+      },
+    });
+    const r = (await (await call(env, checkReq(token, "augio.json", augio))).json()) as {
+      ok: boolean;
+      errors: string[];
+    };
+    expect(r.ok).toBe(false);
+    expect(r.errors).toEqual([expect.stringMatching(/^augio\.json: fonts\.serif: off-menu "Papyrus"/)]);
+    expect(await (await call(env, checkReq(token, "knowledge.json", "{nope"))).json()).toEqual({
+      ok: false,
+      errors: ["knowledge.json: is not valid JSON"],
+    });
+  });
+
+  test("check needs a token, a supported path and a body under the file's cap", async () => {
+    const { env } = makeEnv();
+    const token = await newCreator(env, "c1", "fuszti");
+    expect((await call(env, checkReq(null, "knowledge.json", "{}"))).status).toBe(401);
+    const unsupported = await call(env, checkReq(token, "thread.json", "[]"));
+    expect(unsupported.status).toBe(400);
+    expect(((await unsupported.json()) as { error: string }).error).toBe("unsupported_path");
+    expect((await call(env, checkReq(token, "augio.json", "x".repeat(2 * 1024 * 1024 + 1)))).status).toBe(413);
+  });
+
+  test("state reports the live version's contents to its own creator only", async () => {
+    const { env } = makeEnv();
+    const files = await standIn();
+    files.set(
+      "knowledge.json",
+      enc(
+        JSON.stringify({
+          format: 1,
+          files: [
+            { path: "a.ts", text: "a" },
+            { path: "b.md", text: "bb" },
+          ],
+        }),
+      ),
+    );
+    const { token } = await seedAugio(env, { handle: "fuszti", slug: "intro", files, deps: deps() });
+    const res = await call(env, stateReq(token, "intro"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      slug: "intro",
+      status: "live",
+      uploading: null,
+      live: {
+        version: 1,
+        publishedAt: NOW.toISOString(),
+        parts: 3,
+        notes: { files: ["source.md"], bytes: files.get("curated/source.md")!.length },
+        knowledge: { files: 2, bytes: files.get("knowledge.json")!.length },
+        clips: [],
+        photos: [],
+      },
+    });
+    const other = await newCreator(env, "c2", "someone");
+    expect((await call(env, stateReq(other, "intro"))).status).toBe(404);
+  });
+
+  test("state shows a version that is still uploading", async () => {
+    const { env } = makeEnv();
+    const token = await newCreator(env, "c1", "fuszti");
+    expect((await call(env, await putFileReq(token, "draft", 1, "augio.json", enc("{}")))).status).toBe(204);
+    expect(await (await call(env, stateReq(token, "draft"))).json()).toEqual({
+      slug: "draft",
+      status: "unpublished",
+      uploading: 1,
+      live: null,
+    });
+  });
+});

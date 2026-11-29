@@ -1,0 +1,67 @@
+import { MAX_CALLS_PER_TURN, MAX_GREPS, MAX_MODEL_CALLS, MAX_SCRIPTS, MAX_SEARCHES, TOOLS } from "../src/agent/tools";
+import { MAX_LIST, MAX_READ_LINES } from "../src/agent/tree";
+import {
+  KNOWLEDGE_FILE_BYTES,
+  KNOWLEDGE_LIMITS,
+  KNOWLEDGE_PATH,
+  REFUSED_NAMES,
+  TOKEN_KINDS,
+} from "../src/knowledge/validate";
+import { FONT_MENU } from "../src/render/theme";
+import { MAX_ELEMENTS, MAX_NARRATION } from "../src/scene/validate";
+import { CONTRAST_FLOORS } from "../src/theme/validate";
+import { CONTENT_TYPES, LIMITS } from "./augio";
+import { MAX_CURATED_BYTES, TEXT_FILE_BYTES } from "./creator-api";
+import { LANGUAGES } from "./publish-compile";
+
+/**
+ * The platform's rules as data, for the creator's local skills (augio-skills): what a version may hold and what a
+ * follow-up can do, built from the constants the Worker enforces, so a skill never works from a stale copy. Only rules
+ * enforced today belong here. Bump CONTRACT_VERSION whenever a value or a field changes meaning.
+ */
+export const CONTRACT_VERSION = 1;
+
+/** Element types a follow-up may draw: the validator's types without `clip` (follow-ups have no recordings yet). */
+const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "photo"] as const;
+
+export function contract() {
+  return {
+    contract: CONTRACT_VERSION,
+    languages: LANGUAGES,
+    upload: {
+      fileBytes: LIMITS.fileBytes,
+      versionBytes: LIMITS.versionBytes,
+      files: LIMITS.files,
+      textFileBytes: TEXT_FILE_BYTES,
+      contentTypes: CONTENT_TYPES,
+      required: ["augio.json", "thread.json"],
+    },
+    notes: { folder: "curated/", totalBytes: MAX_CURATED_BYTES },
+    knowledge: {
+      file: KNOWLEDGE_PATH,
+      format: 1,
+      ...KNOWLEDGE_LIMITS,
+      bundleBytes: KNOWLEDGE_FILE_BYTES,
+      refusedNames: REFUSED_NAMES,
+      refusedTokens: TOKEN_KINDS,
+      servedToBrowsers: false,
+    },
+    theme: { fonts: FONT_MENU, contrastFloors: CONTRAST_FLOORS },
+    followups: {
+      tools: TOOLS.map((t) => t.name),
+      elements: FOLLOWUP_ELEMENTS,
+      maxElements: MAX_ELEMENTS,
+      maxNarrationChars: MAX_NARRATION,
+      maxModelCalls: MAX_MODEL_CALLS,
+      maxToolCallsPerTurn: MAX_CALLS_PER_TURN,
+      maxSearches: MAX_SEARCHES,
+      maxScripts: MAX_SCRIPTS,
+      maxGreps: MAX_GREPS,
+      readLines: MAX_READ_LINES,
+      listPaths: MAX_LIST,
+      reads: ["notes/", "thread/", "knowledge/"],
+    },
+  };
+}
+
+export const handleContract = (): Response => Response.json(contract(), { headers: { "cache-control": "no-store" } });
