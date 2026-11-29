@@ -1,2 +1,4 @@
 # A fake token in a test (publish.test.ts), not a secret.
 5fa8db669d19ab52528bf6e68c476fee4e3d3996:tests/scripts/publish.test.ts:generic-api-key:17
+# A fake token in a test (platform-tts.test.ts, since built at runtime), not a secret.
+c688275aba3818c13a2a08128595b5614ed643c1:tests/scripts/platform-tts.test.ts:generic-api-key:5
