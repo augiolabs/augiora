@@ -27,8 +27,6 @@ import { DIAGRAM_BOX, MAX_EDGES, MAX_NODES, NODE_PAD, labelSizeFor, labelWidth, 
 import { CHAR_WIDTH, MAX_STACK_ITEMS, STACK_BOX, STACK_KINDS, STACK_TEXT, layoutStack } from "./stack";
 import { CODE_HEADER, CODE_LINE_HEIGHT, type AuthoredPart, type StackElement, type ValidationResult } from "./types";
 
-export { CODE_HEADER };
-
 export const SAFE = { x0: 60, x1: 1020, y0: 60, y1: 1560 } as const;
 export const MAX_CODE_LINE = 40;
 /** Smallest text in px that stays readable on a phone. */

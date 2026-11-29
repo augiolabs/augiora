@@ -56,7 +56,7 @@ function wrap(text: string, size: number, bold: boolean): string[] {
   return greedy(words, fit);
 }
 
-export type StackLayout = {
+type StackLayout = {
   /** The laid-out elements in order, each with the index of the item it came from. */
   elements: { item: number; element: Element }[];
   /** Lines each item wrapped to (code: its lines; pill: 1). */

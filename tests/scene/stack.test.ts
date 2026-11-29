@@ -10,9 +10,9 @@ const stack = (items: StackElement["items"], extra: Partial<StackElement> = {}):
   ...extra,
 });
 
-const part = (elements: unknown[], narration = "[a] One [b] two [c] three.") => ({
+const part = (elements: unknown[]) => ({
   title: "t",
-  narration,
+  narration: "[a] One [b] two [c] three.",
   scenes: [{ at: "a", elements }],
 });
 
@@ -48,6 +48,9 @@ describe("layoutStack", () => {
     expect(lines.map((l) => l.text).join(" ")).toBe(text);
     expect(lines[1]!.y - lines[0]!.y).toBeCloseTo(1.3 * lines[0]!.size);
     for (const l of lines) expect(0.5 * l.size * l.text.length).toBeLessThanOrEqual(STACK_BOX.w);
+    // Even lines, not a full line and an orphan.
+    const title = layoutStack(stack([{ kind: "title", text: "When the count runs out" }])).elements;
+    expect(title.map((e) => (e.element as { text: string }).text)).toEqual(["When the count", "runs out"]);
   });
 
   it("sits a short stack above the middle of the column, not against its top", () => {

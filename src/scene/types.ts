@@ -125,7 +125,7 @@ export type ClipElement = Timing & {
 };
 
 /** One block of a stack; it appears on `at` (default: the stack's own). */
-export type StackItem =
+type StackItem =
   | { kind: "big" | "title" | "line" | "note" | "pill"; text: string; color?: Color; at?: string }
   | {
       kind: "code";

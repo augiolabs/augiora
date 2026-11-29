@@ -64,7 +64,6 @@ export async function compilePart(
     const sceneStart = starts[i] as number;
     const sceneEnd = i + 1 < starts.length ? (starts[i + 1] as number) : dur;
     const resolve = (name: string) => (name === "s" ? sceneStart : name === "end" ? sceneEnd : markerTime(name));
-    // A stack becomes the text, pill and code elements it lays out; nothing after this point knows stacks.
     for (const el of scene.elements.flatMap((e) =>
       e.type === "stack" ? layoutStack(e).elements.map((x) => x.element) : [e],
     )) {
