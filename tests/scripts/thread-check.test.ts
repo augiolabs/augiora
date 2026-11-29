@@ -138,6 +138,123 @@ describe("groundingProblems", () => {
   it("does not treat an accent as the end of an English number word", () => {
     expect(groundingProblems([part("[a]Then fiveó remains.")], "no digits here")).toEqual([]);
   });
+
+  it("does not read the word one as the digit 1", () => {
+    expect(groundingProblems([part("[a]The one thing that catches people.")], "Permissions catch people.")).toEqual([]);
+  });
+
+  // One map, both ways: a digit on screen matches the spelled number, and a spelled number matches the digit.
+  it.each([
+    ["0", "zero"],
+    ["13", "thirteen"],
+    ["14", "fourteen"],
+    ["16", "sixteen"],
+    ["17", "seventeen"],
+    ["18", "eighteen"],
+    ["19", "nineteen"],
+    ["40", "forty"],
+    ["60", "sixty"],
+    ["70", "seventy"],
+    ["80", "eighty"],
+    ["90", "ninety"],
+    ["81", "eighty-one"],
+    ["81", "eighty one"],
+    ["45", "forty-five"],
+    ["100", "hundred"],
+    ["1000", "thousand"],
+  ])("accepts %s when the source says %s, and the reverse", (digit, word) => {
+    expect(groundingProblems([part(`[a]It takes ${digit} minutes.`)], `It takes ${word} minutes.`)).toEqual([]);
+    expect(groundingProblems([part(`[a]It takes ${word} minutes.`)], `It takes ${digit} minutes.`)).toEqual([]);
+  });
+
+  it("accepts a label or caption whose digits the source spells", () => {
+    const label = (t: string) => part("[a]The tour.", [{ at: "a", elements: [text(t)] }]);
+    expect(groundingProblems([label("81")], "The tour takes eighty-one minutes.")).toEqual([]);
+    expect(groundingProblems([label("81")], "The tour takes eighty one minutes.")).toEqual([]);
+    expect(
+      groundingProblems([part("[a]It takes {81|eighty-one} minutes.")], "The tour takes eighty-one minutes."),
+    ).toEqual([]);
+    expect(groundingProblems([label("About Forty")], "Pack 40 photos.")).toEqual([]);
+    expect(groundingProblems([label("About Eighty-one")], "It takes 81 minutes.")).toEqual([]);
+    // An en dash is the same hyphen.
+    expect(groundingProblems([part("[a]It takes 81 minutes.")], "It takes eighty\u2013one minutes.")).toEqual([]);
+    expect(groundingProblems([part("[a]It takes 5 minutes.")], "A five-minute tour.")).toEqual([]);
+  });
+
+  it("rejects spelled tens and compounds the source does not have", () => {
+    const errors = groundingProblems([part("[a]Pack forty photos, leave sixty, about eighty-one.")], "Pack the bag.");
+    expect(errors).toEqual([
+      expect.stringContaining('"forty" (40)'),
+      expect.stringContaining('"sixty" (60)'),
+      expect.stringContaining('"eighty-one" (81)'),
+    ]);
+  });
+
+  it("does not ground a compound as its parts, or neighbours that only sit together", () => {
+    expect(groundingProblems([part("[a]It takes 80 minutes.")], "It takes eighty-one minutes.")).toEqual([
+      expect.stringContaining("number 80 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 80 minutes.")], "It takes eighty one minutes.")).toEqual([
+      expect.stringContaining("number 80 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 40 minutes.")], "It takes forty-five minutes.")).toEqual([
+      expect.stringContaining("number 40 "),
+    ]);
+    // A unit at the end of a compound is not that unit: "ninety-nine" is not "nine".
+    expect(groundingProblems([part("[a]It takes nine minutes.")], "It takes ninety-nine minutes.")).toEqual([
+      expect.stringContaining('"nine" (9)'),
+    ]);
+    expect(groundingProblems([part("[a]It takes 9 minutes.")], "It takes ninety-nine minutes.")).toEqual([
+      expect.stringContaining("number 9 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes five minutes.")], "It takes forty-five minutes.")).toEqual([
+      expect.stringContaining('"five" (5)'),
+    ]);
+    expect(groundingProblems([part("[a]It takes 45 minutes.")], "Pack forty, five of them spare.")).toEqual([
+      expect.stringContaining("number 45 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 21 minutes.")], "It takes twenty one-off scripts.")).toEqual([
+      expect.stringContaining("number 21 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 2 minutes.")], "It takes twenty minutes.")).toEqual([
+      expect.stringContaining("number 2 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 8 minutes.")], "It takes eighteen minutes.")).toEqual([
+      expect.stringContaining("number 8 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 200 minutes.")], "It takes two hundred minutes.")).toEqual([
+      expect.stringContaining("number 200 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 100 minutes.")], "It takes two hundred minutes.")).toEqual([]);
+    expect(groundingProblems([part("[a]It takes 2 minutes.")], "It takes two hundred minutes.")).toEqual([]);
+    expect(groundingProblems([part("[a]It takes 81 minutes.")], "It takes eighty. One minute remains.")).toEqual([
+      expect.stringContaining("number 81 "),
+    ]);
+    expect(groundingProblems([part("[a]It takes 81 minutes.")], "It takes eighty\none minutes.")).toEqual([]);
+  });
+
+  it("does not join a spelled number across grounding files", () => {
+    const sources = [
+      { file: "brief.md", text: "Bring eighty" },
+      { file: "changed-since.md", text: "one extra map." },
+    ];
+    expect(groundingProblems([part("[a]Bring 81 maps.")], sources)).toEqual([expect.stringContaining("number 81 ")]);
+    expect(groundingProblems([part("[a]Bring 80 maps.")], sources)).toEqual([]);
+  });
+
+  it("keeps a code line literal, so a spelled number does not stand in for its digits", () => {
+    const code = {
+      type: "code" as const,
+      at: "s",
+      x: 60,
+      y: 600,
+      w: 960,
+      lines: ["echo 81"],
+    };
+    const withCode = part("[a]Run it.", [{ at: "a", elements: [code] }]);
+    expect(groundingProblems([withCode], "echo eighty-one")).toEqual([expect.stringContaining('code line "echo 81"')]);
+    expect(groundingProblems([withCode], "echo 81")).toEqual([]);
+  });
 });
 
 describe("grounding sources", () => {
@@ -348,6 +465,22 @@ describe("npm run thread:check", () => {
 
   // The first source line is a short accented sentence. The second is unaccented padding so the part still
   // lasts 30-60 s; the only problem the command should report is the invented name.
+  it("accepts a digit on screen when the source spells that number", () => {
+    const { status, output } = run("number-grounding");
+    expect(status).toBe(0);
+    expect(output).toContain("OK: valid, 30-60 s per part, every number, term and code line is in the sources");
+    expect(output).not.toContain("number 81");
+    expect(output).not.toContain('"forty"');
+    expect(output).not.toContain('"sixty"');
+  });
+
+  it("flags a spelled compound the source does not have", () => {
+    const { status, output } = run("number-miss");
+    expect(status).toBe(1);
+    expect(output).toContain('part 1 narration: "ninety-nine" (99) is not in the source');
+    expect(output).toMatch(/\n1 problems:\n/);
+  });
+
   it.each([
     ["hu-grounding", "Kovács"],
     ["es-grounding", "José"],
