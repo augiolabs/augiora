@@ -163,10 +163,25 @@ function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item
       const where = `${p} scenes[${si}].elements[${ei}]`;
       if (e.type === "text" || e.type === "pill") labels.push({ where, text: e.text });
       else if (e.type === "box") {
-        labels.push({ where, text: e.title });
+        if (e.title) labels.push({ where, text: e.title });
         if (e.sub) labels.push({ where, text: e.sub });
       } else if (e.type === "arrow" && e.label) labels.push({ where, text: e.label });
-      else if (e.type === "code") for (const l of e.lines) if (l.trim()) code.push({ where, text: l.trim() });
+      else if (e.type === "diagram") {
+        for (const n of e.nodes) {
+          // A leading step number ("4 Agent") orders the stops; it is not a fact to ground.
+          labels.push({ where, text: n.label.replace(/^\d{1,2}[.)]?\s+/, "") });
+          if (n.sub) labels.push({ where, text: n.sub });
+        }
+        for (const x of e.edges) if (x.label) labels.push({ where, text: x.label });
+      } else if (e.type === "code")
+        for (const l of e.lines) {
+          // A line cut to fit ends (or starts) in "…"; a line of only "…" marks left-out lines. Same rule as follow-ups.
+          const cut = l
+            .trim()
+            .replace(/^(?:…|\.\.\.)\s*/, "")
+            .replace(/\s*(?:…|\.\.\.)$/, "");
+          if (cut && !/^(?:\/\/\s*)?$/.test(cut)) code.push({ where, text: cut });
+        }
     }),
   );
   return { sentences, labels, code };

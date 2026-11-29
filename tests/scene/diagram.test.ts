@@ -172,3 +172,61 @@ describe("code panel fields", () => {
     expect(bad.errors.join("\n")).toMatch(/lang: must be one of ts, js, json/);
   });
 });
+
+describe("board polish", () => {
+  it("keeps a short diagram compact and in the middle of its region", async () => {
+    const { layoutDiagram, DIAGRAM_BOX } = await import("../../src/scene/diagram");
+    const l = layoutDiagram({
+      nodes: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+      ],
+      edges: [{ from: "a", to: "b" }],
+    });
+    const [a, b] = l.nodes;
+    expect(b!.y - (a!.y + a!.h)).toBeLessThanOrEqual(150);
+    const mid = (a!.y + b!.y + b!.h) / 2;
+    expect(Math.abs(mid - (DIAGRAM_BOX.y + DIAGRAM_BOX.h / 2))).toBeLessThan(2);
+  });
+
+  it("puts a lone node under its parent and routes an edge back up in a gutter beside the nodes", async () => {
+    const { layoutDiagram } = await import("../../src/scene/diagram");
+    const l = layoutDiagram({
+      nodes: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+        { id: "c", label: "C" },
+      ],
+      edges: [
+        { from: "a", to: "c" },
+        { from: "c", to: "a" },
+      ],
+    });
+    const by = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
+    expect(by.c!.x + by.c!.w / 2).toBe(by.a!.x + by.a!.w / 2);
+    const back = l.edges.find((e) => e.from === "c")!;
+    const right = Math.max(...l.nodes.map((n) => n.x + n.w));
+    expect(back.points[1]![0]).toBeGreaterThan(right);
+  });
+
+  it("sizes a label to its node, down to 40 px, and only refuses one that does not fit even then", async () => {
+    const { labelSizeFor } = await import("../../src/scene/diagram");
+    expect(labelSizeFor("Worker", { w: 620, h: 170 })).toBe(54);
+    expect(labelSizeFor("A rather long label", { w: 300, h: 170 })).toBeNull();
+    expect(labelSizeFor("Medium label", { w: 460, h: 90 })).toBe(40);
+  });
+
+  it("refuses a node whose marker comes after its scene, and accepts a box without a title", async () => {
+    const { validatePart } = await import("../../src/scene/validate");
+    const v = validatePart({
+      title: "t",
+      narration: "[a] One [b] two.",
+      scenes: [
+        { at: "a", elements: [{ type: "diagram", at: "a", nodes: [{ id: "x", label: "X", at: "b" }], edges: [] }] },
+        { at: "b", elements: [{ type: "box", at: "b", x: 60, y: 300, w: 200, h: 200, color: "ink" }] },
+      ],
+    });
+    if (v.ok) throw new Error("should fail");
+    expect(v.errors).toEqual([expect.stringMatching(/nodes\[0\]\.at: marker \[b\] comes after this scene ends/)]);
+  });
+});

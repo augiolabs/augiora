@@ -323,3 +323,35 @@ describe("paint", () => {
     expect(calls).toContain("fillStyle=#E8CB6A");
   });
 });
+
+describe("board polish", () => {
+  it("holds an element that lasts to the end of the part at full strength (a closing pause stays readable)", () => {
+    const p = {
+      ...part([{ type: "text", at: "a", x: 60, y: 300, text: "Why?", size: 60, color: "ink", t0: 1, t1: 10 } as never]),
+      durationSec: 10,
+    };
+    const at = (t: number) => texts(frameAt(p, t, 0)).find((o) => o.text === "Why?");
+    expect(at(9.95)!.opacity).toBe(1);
+    expect(at(10)!.opacity).toBe(1);
+  });
+
+  it("sets an arrow's label beside a vertical line, not on it", () => {
+    const p = part([
+      {
+        type: "arrow",
+        at: "a",
+        points: [
+          [300, 300],
+          [300, 700],
+        ],
+        color: "ink",
+        label: "sends",
+        t0: 0,
+        t1: 9,
+      } as never,
+    ]);
+    const label = texts(frameAt(p, 5, 0)).find((o) => o.text === "sends")!;
+    expect(label.x).toBeGreaterThan(300);
+    expect(label.align).toBe("left");
+  });
+});

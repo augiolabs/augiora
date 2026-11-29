@@ -25,7 +25,8 @@ export type BoxElement = Timing & {
   y: number;
   w: number;
   h: number;
-  title: string;
+  /** Without a title the box is a plain frame. */
+  title?: string;
   sub?: string;
   color: Color;
 };
@@ -66,7 +67,7 @@ export type CodeElement = Timing & {
 /** A box of a diagram; it appears on `at` (default: the diagram's own). */
 export type DiagramNode = { id: string; label: string; sub?: string; at?: string; color?: Color };
 /** An arrow of a diagram; it grows on `at` (default: when both its nodes are shown). */
-export type DiagramEdge = { from: string; to: string; label?: string; at?: string; dashed?: boolean };
+export type DiagramEdge = { from: string; to: string; label?: string; at?: string; dashed?: boolean; color?: Color };
 
 /**
  * Boxes and arrows the platform lays out in layers (src/scene/diagram.ts), top to bottom, filling the region (default
