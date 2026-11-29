@@ -245,38 +245,39 @@ export type PhotoSource = {
 export type TimedDiagramNode = DiagramNode & { x: number; y: number; w: number; h: number; t0: number };
 export type TimedDiagramEdge = DiagramEdge & { points: [number, number][]; t0: number };
 
+/** What the player draws: every element but a stack, which compile expands. */
+type Drawn = Exclude<Element, StackElement>;
+
 /** An element with its visible window in seconds; code highlights also carry a start time. */
-export type TimedElement = Element extends infer E
-  ? E extends StackElement
-    ? never
-    : E extends CodeElement
-      ? Omit<E, "highlight"> & Times & { highlight?: TimedHighlight[] }
-      : E extends ClipElement
-        ? Omit<E, "panes"> &
+export type TimedElement = Drawn extends infer E
+  ? E extends CodeElement
+    ? Omit<E, "highlight"> & Times & { highlight?: TimedHighlight[] }
+    : E extends ClipElement
+      ? Omit<E, "panes"> &
+          Times & {
+            panes: TimedClipPane[];
+            /** Credit lines of the web recordings in it, drawn under the frame (the frame is shortened to make room). */
+            credit?: string;
+          }
+      : E extends PhotoElement
+        ? Omit<E, "camera" | "x" | "y" | "w" | "h"> &
             Times & {
-              panes: TimedClipPane[];
-              /** Credit lines of the web recordings in it, drawn under the frame (the frame is shortened to make room). */
-              credit?: string;
+              /** The resolved frame on the canvas. */
+              x: number;
+              y: number;
+              w: number;
+              h: number;
+              width: number;
+              height: number;
+              webp: string;
+              jpg: string;
+              /** The credit line drawn under the photo. */
+              credit: string;
+              camera: (TimedCameraKey & { dur?: number })[];
             }
-        : E extends PhotoElement
-          ? Omit<E, "camera" | "x" | "y" | "w" | "h"> &
-              Times & {
-                /** The resolved frame on the canvas. */
-                x: number;
-                y: number;
-                w: number;
-                h: number;
-                width: number;
-                height: number;
-                webp: string;
-                jpg: string;
-                /** The credit line drawn under the photo. */
-                credit: string;
-                camera: (TimedCameraKey & { dur?: number })[];
-              }
-          : E extends DiagramElement
-            ? Omit<E, "nodes" | "edges"> & Times & { nodes: TimedDiagramNode[]; edges: TimedDiagramEdge[] }
-            : E & Times
+        : E extends DiagramElement
+          ? Omit<E, "nodes" | "edges"> & Times & { nodes: TimedDiagramNode[]; edges: TimedDiagramEdge[] }
+          : E & Times
   : never;
 
 export type TimedPart = {
