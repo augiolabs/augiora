@@ -133,18 +133,24 @@ const ELISION = /^(?:\/\/\s*)?(?:…|\.\.\.)$/;
  */
 function ungroundedCode(part: AuthoredPart, tree: FileTree): string[] {
   const errors: string[] = [];
+  const check = (path: string, lines: string[]) =>
+    lines.forEach((raw, k) => {
+      const trimmed = raw.trim();
+      if (trimmed === "" || ELISION.test(trimmed)) return;
+      const line = trimmed.replace(/^(?:…|\.\.\.)\s*/, "").replace(/\s*(?:…|\.\.\.)$/, "");
+      if (line !== "" && !tree.contains(line))
+        errors.push(
+          `${path}.lines[${k}]: ${JSON.stringify(raw)} is not in any file; copy code lines exactly from the files (a long line may be cut and end in …)`,
+        );
+    });
   part.scenes.forEach((scene, i) =>
     scene.elements.forEach((e, j) => {
-      if (e.type !== "code") return;
-      e.lines.forEach((raw, k) => {
-        const trimmed = raw.trim();
-        if (trimmed === "" || ELISION.test(trimmed)) return;
-        const line = trimmed.replace(/^(?:…|\.\.\.)\s*/, "").replace(/\s*(?:…|\.\.\.)$/, "");
-        if (line !== "" && !tree.contains(line))
-          errors.push(
-            `scenes[${i}].elements[${j}].lines[${k}]: ${JSON.stringify(raw)} is not in any file; copy code lines exactly from the files (a long line may be cut and end in …)`,
-          );
-      });
+      const path = `scenes[${i}].elements[${j}]`;
+      if (e.type === "code") check(path, e.lines);
+      else if (e.type === "stack")
+        e.items.forEach((it, k) => {
+          if (it.kind === "code") check(`${path}.items[${k}]`, it.lines);
+        });
     }),
   );
   return errors;
@@ -265,6 +271,17 @@ export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: S
           sc.elements.length ? [] : [`scenes[${i}] (at ${sc.at}) shows nothing; draw at least one element in it`],
         );
         if (blank.length) return rejected({ ok: false, error: "draft is invalid", errors: blank });
+        // Placed by hand, a code panel lands in small type at the top of the board; a stack lays it out with the words.
+        const loose = v.part.scenes.flatMap((sc, i) =>
+          sc.elements.flatMap((e, j) =>
+            e.type === "code"
+              ? [
+                  `scenes[${i}].elements[${j}]: a code element on its own; put it in a stack as {"kind":"code","lines":[...]}`,
+                ]
+              : [],
+          ),
+        );
+        if (loose.length) return rejected({ ok: false, error: "draft is invalid", errors: loose });
         const shown = v.part.scenes.flatMap((sc) => sc.elements.filter((e) => e.type === "clip")).length;
         if (shown > MAX_FOLLOWUP_CLIPS)
           return rejected({

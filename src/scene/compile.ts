@@ -4,6 +4,7 @@ import { TtsTimingError } from "../tts/types";
 import { CLIP_BOX, resolveCameraRect, type ClipEvent } from "./clip";
 import { CREDIT_BAND, creditLine, photoBox } from "./photo";
 import { layoutDiagram } from "./diagram";
+import { layoutStack } from "./stack";
 import type { AuthoredPart, ClipSource, Element, PhotoSource, TimedElement, TimedPart } from "./types";
 
 /**
@@ -63,7 +64,9 @@ export async function compilePart(
     const sceneStart = starts[i] as number;
     const sceneEnd = i + 1 < starts.length ? (starts[i + 1] as number) : dur;
     const resolve = (name: string) => (name === "s" ? sceneStart : name === "end" ? sceneEnd : markerTime(name));
-    for (const el of scene.elements) {
+    for (const el of scene.elements.flatMap((e) =>
+      e.type === "stack" ? layoutStack(e).elements.map((x) => x.element) : [e],
+    )) {
       const t0 = Math.min(resolve(el.at), dur);
       const until = el.until === undefined ? sceneEnd : resolve(el.until);
       if (until < resolve(el.at)) {

@@ -32,7 +32,7 @@ import { DEFAULT_SPEAK_DAILY_LIMIT, MAX_SPEAK_CHARS } from "./speak";
 export const CONTRACT_VERSION = 2;
 
 /** Element types a follow-up may draw: every type the validator knows (a clip only from recordings opened to follow-ups). */
-const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "diagram", "clip", "photo"] as const;
+const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "diagram", "stack", "clip", "photo"] as const;
 
 export function contract() {
   return {
