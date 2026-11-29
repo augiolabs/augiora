@@ -1,5 +1,14 @@
-import { MAX_CALLS_PER_TURN, MAX_GREPS, MAX_MODEL_CALLS, MAX_SCRIPTS, MAX_SEARCHES, TOOLS } from "../src/agent/tools";
+import {
+  MAX_CALLS_PER_TURN,
+  MAX_FOLLOWUP_CLIPS,
+  MAX_GREPS,
+  MAX_MODEL_CALLS,
+  MAX_SCRIPTS,
+  MAX_SEARCHES,
+  TOOLS,
+} from "../src/agent/tools";
 import { MAX_LIST, MAX_READ_LINES } from "../src/agent/tree";
+import { MAX_MOMENTS } from "../src/scene/clip";
 import {
   KNOWLEDGE_FILE_BYTES,
   KNOWLEDGE_LIMITS,
@@ -23,7 +32,7 @@ import { DEFAULT_SPEAK_DAILY_LIMIT, MAX_SPEAK_CHARS } from "./speak";
 export const CONTRACT_VERSION = 1;
 
 /** Element types a follow-up may draw: the validator's types without `clip` (follow-ups have no recordings yet). */
-const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "diagram", "photo"] as const;
+const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "diagram", "clip", "photo"] as const;
 
 export function contract() {
   return {
@@ -48,6 +57,12 @@ export function contract() {
       servedToBrowsers: false,
     },
     theme: { fonts: FONT_MENU, contrastFloors: CONTRAST_FLOORS },
+    clips: {
+      followups: ["silent"],
+      perFollowup: MAX_FOLLOWUP_CLIPS,
+      maxMoments: MAX_MOMENTS,
+      moment: '{ from: seconds, to: seconds, what: text, file?: path, lines?: "40" or "40-52" }',
+    },
     speak: { scope: "voice", maxChars: MAX_SPEAK_CHARS, dailyCallsDefault: DEFAULT_SPEAK_DAILY_LIMIT },
     followups: {
       tools: TOOLS.map((t) => t.name),

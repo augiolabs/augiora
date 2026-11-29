@@ -1,5 +1,6 @@
 import type { TreeFile } from "../src/agent/tree";
 import type { ReaderContext } from "../src/agent/types";
+import type { FollowupClip } from "../src/scene/clip";
 import type { TimedElement, TimedPart } from "../src/scene/types";
 import type { Env } from "./env";
 
@@ -71,6 +72,34 @@ export function threadFiles(thread: ThreadPart[]): TreeFile[] {
       "## On screen (seconds from the start of the part)",
       "",
       ...p.screen.map((l) => `- ${l}`),
+      "",
+    ].join("\n"),
+  }));
+}
+
+/** `clips/<name>.md`: what a recording opened to follow-ups shows and when, so `grep` finds the moment to cut to. */
+export function clipFiles(clips: Record<string, FollowupClip> = {}): TreeFile[] {
+  return Object.entries(clips).map(([name, c]) => ({
+    path: `clips/${name}.md`,
+    text: [
+      `# Recording ${name}`,
+      "",
+      `${c.kind ?? "other"}, ${c.duration.toFixed(1)} s, ${c.width}x${c.height} pixels`,
+      ...(c.description ? ["", c.description] : []),
+      "",
+      "## Timeline (seconds into the recording)",
+      "",
+      ...(c.timeline ?? []).map(
+        (m) => `- ${m.from}-${m.to} s: ${m.what}${m.file ? ` (${m.file}${m.lines ? `, lines ${m.lines}` : ""})` : ""}`,
+      ),
+      ...(c.events?.length
+        ? [
+            "",
+            "## Marks (a camera rect may be event:<label>)",
+            "",
+            ...c.events.map((e) => `- ${e.label} at ${e.t.toFixed(1)} s`),
+          ]
+        : []),
       "",
     ].join("\n"),
   }));

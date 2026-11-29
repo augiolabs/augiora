@@ -158,12 +158,14 @@ export async function assembleVersion(o: {
     );
     files.set(`audio/part-${n}.${ext}`, r.audio);
   }
-  // Like buildThread's copyClips/copyPhotos: only the clips the thread plays, but the whole photo library.
-  const used = new Set(
-    parts.flatMap((p) =>
+  // Like buildThread's copyClips/copyPhotos: the clips the thread plays and those opened to follow-ups, and the whole
+  // photo library.
+  const used = new Set([
+    ...parts.flatMap((p) =>
       p.scenes.flatMap((s) => s.elements.flatMap((e) => (e.type === "clip" ? e.panes.map((x) => x.src) : []))),
     ),
-  );
+    ...Object.entries(lib.clips).flatMap(([name, m]) => (m.followups === "silent" ? [name] : [])),
+  ]);
   for (const name of used) {
     const m = lib.clips[name]!;
     for (const f of [`${name}.json`, m.mp4, ...(m.webm ? [m.webm] : []), m.poster])

@@ -231,6 +231,63 @@ describe("a Workflow replayed across this deploy", () => {
   });
 });
 
+describe("a recording opened to follow-ups", () => {
+  it("is in the agent's tree as a timeline and plays from its real URL in the stored follow-up", async () => {
+    const made = makeEnv();
+    const files = await augioFilesFromContent("valencia-sightseeing");
+    const path = "clips/serranos-gate.json";
+    const meta = JSON.parse(new TextDecoder().decode(files.get(path)!)) as Record<string, unknown>;
+    files.set(
+      path,
+      new TextEncoder().encode(
+        JSON.stringify({ ...meta, followups: "silent", timeline: [{ from: 1, to: 4, what: "the two towers" }] }),
+      ),
+    );
+    const seeded = await seedAugio(made.env, { handle: "fuszti", slug: "valencia", files });
+    await made.env.DB.prepare(
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, 'What does the gate look like?', 1, 0, ?, ?, 1)",
+    )
+      .bind(Q1, seeded.augioId, "a".repeat(32))
+      .run();
+    const draft = {
+      title: "The gate",
+      narration: "[a] Two towers guard the old road.",
+      scenes: [
+        {
+          at: "a",
+          elements: [{ type: "clip", at: "a", layout: "single", panes: [{ src: "serranos-gate", from: 1, to: 4 }] }],
+        },
+      ],
+    };
+    const seen: Message[][] = [];
+    const turns = [
+      { toolCalls: [{ id: "r", name: "read_file", arguments: JSON.stringify({ path: "clips/serranos-gate.md" }) }] },
+      {
+        toolCalls: [
+          { id: "s", name: "submit_draft", arguments: JSON.stringify({ part: draft }) },
+          { id: "f", name: "finish", arguments: "{}" },
+        ],
+      },
+    ];
+    const model: ModelProvider = {
+      chat: async (m) => (
+        seen.push(structuredClone(m)), { ...turns[seen.length - 1]!, usage: { promptTokens: 1, completionTokens: 1 } }
+      ),
+    };
+    const p = fakeProviders();
+    await processQuestion(made.env, Q1, direct, { model, search: p.search, tts: new FakeTts(), curated: [] });
+    expect(seen[1]!.at(-1)!.content).toContain("1-4 s: the two towers");
+    const row = (await made.env.DB.prepare("SELECT json FROM parts").first()) as { json: string };
+    const pane = JSON.parse(row.json).elements[0].panes[0];
+    expect(pane).toMatchObject({
+      src: "serranos-gate",
+      mp4: "/m/fuszti/valencia/1/clips/serranos-gate.mp4",
+      from: 1,
+      to: 4,
+    });
+  });
+});
+
 describe("processQuestion for an augio", () => {
   it("shows the agent the version's curated notes and voices the AI line first, in the augio's language", async () => {
     const t = await setup();

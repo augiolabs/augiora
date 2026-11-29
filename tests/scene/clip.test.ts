@@ -181,7 +181,13 @@ describe("validatePart: clip", () => {
   });
 
   it("rejects clips without the agu's recordings (follow-ups)", () => {
-    expect(errorsOf(clipPart()).join()).toContain("follow-ups cannot use them");
+    expect(errorsOf(clipPart()).join()).toContain("the recordings the creator opened to follow-ups (none here)");
+  });
+
+  it("needs a pane's to after its from and inside the recording", () => {
+    const p = clipPart();
+    p.scenes[0].elements[0].panes[0] = { ...p.scenes[0].elements[0].panes[0], from: 5, to: 3 } as never;
+    expect(errorsOf(p, CLIPS).join("\n")).toMatch(/panes\[0\]\.to: must be after from \(5 s\)/);
   });
 
   it("names unknown recordings, markers and rects outside the recording", () => {
@@ -635,5 +641,15 @@ describe("web recordings", () => {
     expect(displayUrl("https://www.mercadocentralvalencia.es/?utm=x#top")).toBe("www.mercadocentralvalencia.es");
     expect(ellipsize("abcdefghij", 5, (s) => s.length)).toBe("abcd…");
     expect(ellipsize("abc", 5, (s) => s.length)).toBe("abc");
+  });
+});
+
+describe("a pane's end point", () => {
+  it("holds the recording at `to`, so a cut ends where its moment does", async () => {
+    const { clipTime } = await import("../../src/scene/clip");
+    const pane = { from: 10, to: 14, speed: 1, duration: 60 };
+    expect(clipTime(pane, 0, 2)).toBe(12);
+    expect(clipTime(pane, 0, 30)).toBe(14);
+    expect(clipTime({ ...pane, to: undefined }, 0, 30)).toBe(40);
   });
 });

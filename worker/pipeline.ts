@@ -11,7 +11,8 @@ import { curatedFor } from "./content";
 import { providersFor, type VoiceConfig } from "./fakes";
 import { mainPartsStrict, photoLibrary } from "./feed";
 import type { AugioConfig } from "./publish-compile";
-import { noteFiles, readerContext, threadFiles, threadOf, type ThreadPart } from "./reader";
+import { clipFiles, noteFiles, readerContext, threadFiles, threadOf, type ThreadPart } from "./reader";
+import type { FollowupClip } from "../src/scene/clip";
 import { KNOWLEDGE_PATH } from "../src/knowledge/validate";
 import { loadKnowledge } from "./knowledge";
 
@@ -69,6 +70,8 @@ export type AugioContext = {
   curated: { id: string; text: string }[];
   /** Absent in a context step cached before the thread was loaded (a Workflow replayed across this deploy). */
   thread?: ThreadPart[];
+  /** The recordings the creator opened to follow-ups (feed.json `clips`), with media URLs and timelines. */
+  clips?: Record<string, FollowupClip>;
   photos: Record<string, PhotoSource>;
   config: AugioConfig;
   handle: string;
@@ -110,10 +113,15 @@ export async function loadAugioContext(env: Env, augioId: string, version: numbe
   );
   const feedObj = await env.AUDIO.get(`${prefix}feed.json`);
   if (!feedObj) throw new Error(`version ${version} of augio ${augioId} has no feed.json`);
-  const feed = (await feedObj.json()) as { parts: TimedPart[]; photos?: Record<string, PhotoSource> };
+  const feed = (await feedObj.json()) as {
+    parts: TimedPart[];
+    photos?: Record<string, PhotoSource>;
+    clips?: Record<string, FollowupClip>;
+  };
   const ctx: AugioContext = {
     curated,
     thread: threadOf(feed.parts),
+    ...(feed.clips ? { clips: feed.clips } : {}),
     photos: feed.photos ?? {},
     config: JSON.parse(row.config) as AugioConfig,
     handle: row.handle,
@@ -202,7 +210,9 @@ export async function processQuestion(
     };
     const d = typeof deps === "function" ? deps(cfg) : deps;
     const photos = ctx ? ctx.photos : await step("photos", () => photoLibrary(env));
-    const files = ctx ? [...noteFiles(ctx.curated), ...threadFiles(ctx.thread ?? [])] : noteFiles(d.curated);
+    const files = ctx
+      ? [...noteFiles(ctx.curated), ...threadFiles(ctx.thread ?? []), ...clipFiles(ctx.clips)]
+      : noteFiles(d.curated);
     // Only an augio question has a reading session; legacy questions all share an empty one, so they get no history.
     const reader =
       ctx && q.sessionId !== ""
@@ -215,7 +225,14 @@ export async function processQuestion(
       ? { count: (await step("knowledge", async () => ({ files: (await load()).length }))).files, load }
       : undefined;
     const result = await runAgent(
-      { question: text, files, photos, ...(reader ? { reader } : {}), ...(knowledge ? { knowledge } : {}) },
+      {
+        question: text,
+        files,
+        photos,
+        ...(reader ? { reader } : {}),
+        ...(knowledge ? { knowledge } : {}),
+        ...(ctx?.clips ? { clips: ctx.clips } : {}),
+      },
       {
         model: d.model,
         search: d.search,
@@ -293,7 +310,7 @@ async function publishAugio(
   const existing = await env.DB.prepare("SELECT n FROM parts WHERE question_id = ?").bind(id).first<{ n: number }>();
   if (!existing) {
     const spoken = { ...part, narration: withAiLine(part.narration, aiLine(ctx.config.language, ctx.creatorName)) };
-    const { timed, audio } = await compilePart(spoken, tts, 0, "", {}, ctx.photos);
+    const { timed, audio } = await compilePart(spoken, tts, 0, "", ctx.clips ?? {}, ctx.photos);
     const kind = audioKind(audio);
     await env.AUDIO.put(`augios/${ctx.creatorId}/${ctx.slug}/followups/${sessionId}/${id}.${kind.ext}`, audio, {
       httpMetadata: { contentType: kind.mime },

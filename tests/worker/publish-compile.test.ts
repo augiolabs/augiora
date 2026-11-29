@@ -498,3 +498,41 @@ describe("what a creator's upload may show a reader", () => {
     }
   });
 });
+
+describe("recordings opened to follow-ups", () => {
+  const optIn = (u: Awaited<ReturnType<typeof uploadOf>>, name: string, extra: Record<string, unknown>) => {
+    const path = `clips/${name}.json`;
+    const meta = JSON.parse(new TextDecoder().decode(u.files.get(path)!)) as Record<string, unknown>;
+    u.files.set(path, enc(JSON.stringify({ ...meta, ...extra })));
+  };
+
+  it("lists only the opted-in recordings in the feed, with their URLs, description and timeline", async () => {
+    const slug = "valencia-sightseeing";
+    const u = await uploadOf(slug);
+    const timeline = [{ from: 1, to: 4, what: "the two towers of the gate", file: "x.md", lines: "3-5" }];
+    optIn(u, "serranos-gate", { followups: "silent", description: "The Serranos gate from the bridge.", timeline });
+    const r = await compile(slug, u);
+    expect(r.ok, r.ok ? "" : r.errors.join("\n")).toBe(true);
+    if (!r.ok) return;
+    expect(Object.keys(r.feed.clips ?? {})).toEqual(["serranos-gate"]);
+    expect(r.feed.clips!["serranos-gate"]).toMatchObject({
+      mp4: mediaUrl(HANDLE, slug, VERSION, "clips/serranos-gate.mp4"),
+      description: "The Serranos gate from the bridge.",
+      timeline,
+      kind: "browser",
+    });
+  });
+
+  it("refuses follow-up metadata it cannot use, naming the field", async () => {
+    const slug = "valencia-sightseeing";
+    for (const [extra, re] of [
+      [{ followups: "loud" }, /followups must be "silent"/],
+      [{ timeline: [{ from: 1, to: 99, what: "x" }] }, /timeline\[0\]: from and to must lie inside the recording/],
+      [{ timeline: [{ from: 1, to: 2, what: "x", lines: "here" }] }, /lines must look like "40" or "40-52"/],
+    ] as const) {
+      const u = await uploadOf(slug);
+      optIn(u, "serranos-gate", extra);
+      await expectRefused(slug, u, re);
+    }
+  });
+});

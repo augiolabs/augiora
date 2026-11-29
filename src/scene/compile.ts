@@ -139,7 +139,14 @@ function timedElement(
           return { at: k.at, rect: r.rect, ...(k.zoom !== undefined ? { zoom: k.zoom } : {}), t0: resolve(k.at) };
         })
         .sort((a, b) => a.t0 - b.t0);
-      return { ...src, src: p.src, from: p.from ?? 0, speed: p.speed ?? 1, camera };
+      return {
+        ...src,
+        src: p.src,
+        from: p.from ?? 0,
+        ...(p.to !== undefined ? { to: p.to } : {}),
+        speed: p.speed ?? 1,
+        camera,
+      };
     });
     const credits = [...new Set(panes.flatMap((p) => (p.credit ? [p.credit] : [])))];
     // The credit line sits under the frame, so a web recording's default frame ends one credit band higher. The

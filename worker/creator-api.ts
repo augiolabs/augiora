@@ -29,7 +29,7 @@ import type { TtsProvider } from "../src/tts/types";
 import { readCapped } from "./ask-shared";
 import { speak } from "./speak";
 import { loadKnowledge } from "./knowledge";
-import { compileVersion, parseAugioConfig } from "./publish-compile";
+import { clipShapeError, compileVersion, parseAugioConfig } from "./publish-compile";
 import { sessionLabel } from "./session";
 import { randomHex } from "./token";
 
@@ -433,7 +433,8 @@ function knowledgeErrors(text: string): string[] {
   return v.ok ? [] : v.errors;
 }
 
-const CHECKED = [KNOWLEDGE_PATH, "augio.json"] as const;
+const CHECKED = [KNOWLEDGE_PATH, "augio.json", "clips/<name>.json"] as const;
+const CLIP_JSON = /^clips\/([a-z0-9][a-z0-9-]{0,63})\.json$/;
 
 /**
  * `POST /api/creator/check?path=<file>` with the file as the body: publish's own verdict on one file, in publish's
@@ -441,8 +442,9 @@ const CHECKED = [KNOWLEDGE_PATH, "augio.json"] as const;
  */
 async function checkFile(req: Request): Promise<Response> {
   const path = new URL(req.url).searchParams.get("path") ?? "";
-  if (!(CHECKED as readonly string[]).includes(path))
-    return fail(400, "unsupported_path", { message: `check takes ${CHECKED.join(" or ")}` });
+  const clip = CLIP_JSON.exec(path);
+  if (!(CHECKED as readonly string[]).includes(path) && !clip)
+    return fail(400, "unsupported_path", { message: `check takes ${CHECKED.join(", ")}` });
   const bytes = await readCapped(req, path === KNOWLEDGE_PATH ? KNOWLEDGE_FILE_BYTES : TEXT_FILE_BYTES);
   if (bytes === null) return fail(413, "file_too_large");
   const text = new TextDecoder().decode(bytes);
@@ -457,8 +459,34 @@ async function checkFile(req: Request): Promise<Response> {
   } catch {
     return json({ ok: false, errors: [`${path}: is not valid JSON`] });
   }
+  if (clip) {
+    // The recording's media are checked at publish, against the version's files.
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+      return json({ ok: false, errors: [`${path} must be an object`] });
+    const meta = parsed as Record<string, unknown>;
+    const shape = clipShapeError(meta, path);
+    if (shape) return json({ ok: false, errors: [shape] });
+    if (meta.name !== clip[1])
+      return json({ ok: false, errors: [`${path}: name ${JSON.stringify(meta.name)} does not match the file name`] });
+    return json({ ok: true });
+  }
   const c = parseAugioConfig(parsed);
   return json(c.ok ? { ok: true } : { ok: false, errors: c.errors.map((e) => `${path}: ${e}`) });
+}
+
+/** Each recording of the live version, and whether follow-ups may show it (opted in, with how many timeline moments). */
+async function clipState(
+  env: Env,
+  prefix: string,
+  names: string[],
+): Promise<{ name: string; followups: "silent" | null; moments: number }[]> {
+  const obj = names.length ? await env.AUDIO.get(`${prefix}feed.json`) : null;
+  const open = obj ? (((await obj.json()) as { clips?: Record<string, { timeline?: unknown[] }> }).clips ?? {}) : {};
+  return names.map((name) => ({
+    name,
+    followups: open[name] ? "silent" : null,
+    moments: open[name]?.timeline?.length ?? 0,
+  }));
 }
 
 /** What a creator's augio holds right now: the live version's files by kind, and a version still uploading. */
@@ -503,7 +531,7 @@ async function readState(env: Env, who: Principal, slug: string): Promise<Respon
         knowledge: k
           ? { files: (await loadKnowledge(env, who.creatorId, slug, augio.version)).length, bytes: k.size }
           : null,
-        clips: library("clips/"),
+        clips: await clipState(env, versionPrefix(who.creatorId, slug, augio.version), library("clips/")),
         photos: library("photos/"),
       };
     }

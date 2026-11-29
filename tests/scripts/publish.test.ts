@@ -255,6 +255,39 @@ describe("assembleVersion", { timeout: 30_000 }, () => {
     expect(r.ok, r.ok ? "" : r.errors.join("\n")).toBe(true);
   });
 
+  it("ships a recording the thread never plays when the creator opened it to follow-ups", async () => {
+    const slug = "valencia-sightseeing";
+    const root = mkdtempSync(join(tmpdir(), "agu-publish-"));
+    const dir = join(root, "content", slug);
+    mkdirSync(join(root, "content"), { recursive: true });
+    cpSync(join(FIXTURES, slug), dir, { recursive: true });
+    try {
+      const meta = JSON.parse(readFileSync(join(dir, "clips", "serranos-gate.json"), "utf8")) as Record<
+        string,
+        unknown
+      >;
+      writeFileSync(
+        join(dir, "clips", "spare.json"),
+        JSON.stringify({
+          ...meta,
+          name: "spare",
+          mp4: "spare.mp4",
+          webm: "spare.webm",
+          poster: "spare.jpg",
+          followups: "silent",
+        }),
+      );
+      for (const ext of ["mp4", "webm", "jpg"])
+        cpSync(join(dir, "clips", `serranos-gate.${ext}`), join(dir, "clips", `spare.${ext}`));
+      const { files } = await assembleVersion({ root, slug, tts: new FakeTts(), contentDir: join(root, "content") });
+      expect(
+        ["clips/spare.json", "clips/spare.mp4", "clips/spare.webm", "clips/spare.jpg"].every((p) => files.has(p)),
+      ).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("skips a clip the thread never plays but ships every photo, and refuses a media JSON naming a path", async () => {
     const slug = "valencia-sightseeing";
     const root = mkdtempSync(join(tmpdir(), "agu-publish-"));

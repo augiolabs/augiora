@@ -1,3 +1,4 @@
+import type { ClipLibrary } from "../scene/clip";
 import type { PhotoLibrary } from "../scene/photo";
 import { validatePart } from "../scene/validate";
 import type { AuthoredPart } from "../scene/types";
@@ -11,6 +12,7 @@ export const MAX_MODEL_CALLS = 20;
 export const MAX_SEARCHES = 1;
 export const MAX_SCRIPTS = 5;
 export const MAX_GREPS = 20;
+export const MAX_FOLLOWUP_CLIPS = 1;
 const MAX_PATTERN = 200;
 export const MAX_CALLS_PER_TURN = 8;
 export const MAX_SCRIPT_OUTPUT = 20_000;
@@ -77,6 +79,8 @@ export type ToolState = {
   tree: FileTree;
   /** Library photos a draft may place by name. */
   photos: PhotoLibrary;
+  /** Recordings opened to follow-ups, as validation reads them; empty when there are none. */
+  clips: ClipLibrary;
   draft?: AuthoredPart;
   /** The last submit_draft passed, so `draft` is what the model last asked for. */
   draftOk: boolean;
@@ -247,8 +251,17 @@ export async function executeTool(c: ToolCall, s: Readonly<ToolState>, search: S
       }
       case "submit_draft": {
         const rejected = (output: Record<string, unknown>): ToolOutcome => ({ output, effect: { kind: "rejected" } });
-        const v = validatePart(a.part, { photos: s.photos });
+        const v = validatePart(a.part, {
+          photos: s.photos,
+          ...(Object.keys(s.clips).length ? { clips: s.clips } : {}),
+        });
         if (!v.ok) return rejected({ ok: false, error: "draft is invalid", errors: v.errors });
+        const shown = v.part.scenes.flatMap((sc) => sc.elements.filter((e) => e.type === "clip")).length;
+        if (shown > MAX_FOLLOWUP_CLIPS)
+          return rejected({
+            ok: false,
+            error: `a follow-up shows at most ${MAX_FOLLOWUP_CLIPS} recording; keep the one that answers the question`,
+          });
         const rule = checkSearchRules(s as ToolState, v.part);
         if (rule) return rejected({ ok: false, error: rule });
         const ungrounded = ungroundedCode(v.part, s.tree);

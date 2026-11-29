@@ -1,3 +1,4 @@
+import type { FollowupClip } from "../scene/clip";
 import type { PhotoLibrary } from "../scene/photo";
 import type { AuthoredPart } from "../scene/types";
 import type { TreeFile } from "./tree";
@@ -43,6 +44,8 @@ export type AgentInput = {
   /** The agu's photo library (names to size, description, credit); a follow-up may place these photos, never new ones. */
   photos?: PhotoLibrary;
   reader?: ReaderContext;
+  /** The recordings the creator opened to follow-ups; a draft may show one, muted under the narration. */
+  clips?: Record<string, FollowupClip>;
   /**
    * The version's knowledge bundle as `knowledge/<path>` files: counted for the first message, loaded inside the first
    * tool step that reads the tree, so its text never becomes a step result.
