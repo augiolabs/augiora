@@ -1,4 +1,11 @@
-import { webCredit, type ClipEvent, type ClipLibrary, type ClipMeta } from "../src/scene/clip";
+import {
+  MAX_MOMENTS,
+  webCredit,
+  type ClipEvent,
+  type ClipLibrary,
+  type ClipMeta,
+  type FollowupClip,
+} from "../src/scene/clip";
 import { compilePart } from "../src/scene/compile";
 import { parseNarration } from "../src/scene/narration";
 import { licenseVerdict, type PhotoMeta } from "../src/scene/photo";
@@ -47,7 +54,7 @@ const finitePositive = (v: unknown): boolean => typeof v === "number" && Number.
 const isHttpUrl = (v: unknown): boolean => typeof v === "string" && /^https?:\/\/[^\s]+$/i.test(v);
 
 /** Why a clip's JSON cannot be used (wrong types would crash compile or draw garbage), or null. The numbers drive layout and camera maths. */
-function clipShapeError(meta: Obj, path: string): string | null {
+export function clipShapeError(meta: Obj, path: string): string | null {
   if (!finitePositive(meta.width) || !finitePositive(meta.height))
     return `${path}: width and height must be numbers above 0`;
   if (!finitePositive(meta.duration)) return `${path}: duration must be a number above 0`;
@@ -64,6 +71,33 @@ function clipShapeError(meta: Obj, path: string): string | null {
             e.rect.every((n) => typeof n === "number" && Number.isFinite(n))));
       if (!isObj(e) || typeof e.label !== "string" || typeof e.t !== "number" || !Number.isFinite(e.t) || !rectOk)
         return `${path}: events[${i}] must be { label: text, t: seconds, rect: [x, y, w, h] or null }`;
+    }
+  }
+  if (meta.followups !== undefined && meta.followups !== "silent")
+    return `${path}: followups must be "silent" (a recording shown muted under the AI voice; quotes with sound are not available yet)`;
+  if (meta.description !== undefined && (typeof meta.description !== "string" || meta.description.length > 200))
+    return `${path}: description must be text of at most 200 characters`;
+  if (meta.timeline !== undefined) {
+    if (!Array.isArray(meta.timeline) || meta.timeline.length > MAX_MOMENTS)
+      return `${path}: timeline must be an array of at most ${MAX_MOMENTS} { from, to, what } moments`;
+    for (const [i, m] of meta.timeline.entries()) {
+      const at = `${path}: timeline[${i}]`;
+      if (
+        !isObj(m) ||
+        typeof m.from !== "number" ||
+        typeof m.to !== "number" ||
+        !Number.isFinite(m.from) ||
+        !Number.isFinite(m.to)
+      )
+        return `${at} must be { from: seconds, to: seconds, what: text, file?, lines? }`;
+      if (m.from < 0 || m.to <= m.from || m.to > (meta.duration as number) + 0.5)
+        return `${at}: from and to must lie inside the recording, from before to`;
+      if (typeof m.what !== "string" || m.what.length === 0 || m.what.length > 200)
+        return `${at}: what must be text of 1 to 200 characters`;
+      if (m.file !== undefined && (typeof m.file !== "string" || m.file.length > 200))
+        return `${at}: file must be a path of at most 200 characters`;
+      if (m.lines !== undefined && (typeof m.lines !== "string" || !/^\d{1,6}(-\d{1,6})?$/.test(m.lines)))
+        return `${at}: lines must look like "40" or "40-52"`;
     }
   }
   if (meta.web !== undefined) {
@@ -317,7 +351,12 @@ type CompileInput = {
 type CompileResult =
   | {
       ok: true;
-      feed: { version: number; parts: TimedPart[]; photos: Record<string, PhotoSource> };
+      feed: {
+        version: number;
+        parts: TimedPart[];
+        photos: Record<string, PhotoSource>;
+        clips?: Record<string, FollowupClip>;
+      };
       config: AugioConfig;
     }
   | { ok: false; errors: string[] };
@@ -441,5 +480,28 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
   }
 
   if (errors.length) return { ok: false, errors };
-  return { ok: true, feed: { version: i.version, parts: timed, photos: photoSources }, config: config.config };
+  const followupClips: Record<string, FollowupClip> = {};
+  for (const [name, m] of Object.entries(clips)) {
+    if (m.followups !== "silent") continue;
+    followupClips[name] = {
+      width: m.width,
+      height: m.height,
+      duration: m.duration,
+      mp4: url(`clips/${m.mp4}`),
+      ...(m.webm ? { webm: url(`clips/${m.webm}`) } : {}),
+      poster: url(`clips/${m.poster}`),
+      ...(m.web ? { url: m.web.url, credit: webCredit(m.web) } : {}),
+      ...(m.events ? { events: m.events } : {}),
+      kind: m.kind,
+      ...(m.description ? { description: m.description } : {}),
+      ...(m.timeline ? { timeline: m.timeline } : {}),
+    };
+  }
+  const feed = {
+    version: i.version,
+    parts: timed,
+    photos: photoSources,
+    ...(Object.keys(followupClips).length ? { clips: followupClips } : {}),
+  };
+  return { ok: true, feed, config: config.config };
 }

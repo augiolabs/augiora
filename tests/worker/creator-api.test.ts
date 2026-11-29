@@ -662,6 +662,38 @@ describe("check and state, for the creator's skills", () => {
     expect((await call(env, stateReq(other, "intro"))).status).toBe(404);
   });
 
+  test("check reads a recording's JSON the way publish does, and state says which recordings follow-ups may show", async () => {
+    const { env } = makeEnv();
+    const files = await augioFilesFromContent("valencia-sightseeing", {
+      title: "Valencia",
+      language: "en",
+      voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" },
+    });
+    const path = "clips/serranos-gate.json";
+    const meta = JSON.parse(new TextDecoder().decode(files.get(path)!)) as Record<string, unknown>;
+    const opened = { ...meta, followups: "silent", timeline: [{ from: 1, to: 4, what: "the towers" }] };
+    files.set(path, enc(JSON.stringify(opened)));
+    const { token } = await seedAugio(env, {
+      handle: "fuszti",
+      slug: "valencia",
+      files,
+      deps: deps(commonsStub((t) => licensesOf(files).get(t)!).fn),
+    });
+    expect(await (await call(env, checkReq(token, path, JSON.stringify(opened)))).json()).toEqual({ ok: true });
+    expect(
+      await (await call(env, checkReq(token, path, JSON.stringify({ ...opened, followups: "loud" })))).json(),
+    ).toEqual({
+      ok: false,
+      errors: [expect.stringMatching(/^clips\/serranos-gate\.json: followups must be "silent"/)],
+    });
+    const live = ((await (await call(env, stateReq(token, "valencia"))).json()) as { live: { clips: unknown[] } }).live;
+    expect(live.clips).toEqual([
+      { name: "cathedral-chalice", followups: null, moments: 0 },
+      { name: "mercado-hours", followups: null, moments: 0 },
+      { name: "serranos-gate", followups: "silent", moments: 1 },
+    ]);
+  });
+
   test("state shows a version that is still uploading", async () => {
     const { env } = makeEnv();
     const token = await newCreator(env, "c1", "fuszti");

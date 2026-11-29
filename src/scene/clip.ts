@@ -18,6 +18,12 @@ export type WebSource = {
   mobile?: boolean;
 };
 
+/** Moments a recording's timeline may list. */
+export const MAX_MOMENTS = 100;
+
+/** One stretch of a recording a follow-up may cut to: what happens, and for code the file and lines on screen. */
+export type ClipMoment = { from: number; to: number; what: string; file?: string; lines?: string };
+
 /** content/<slug>/clips/<name>.json, written by `npm run clip`. File names are relative to that folder. */
 export type ClipMeta = {
   name: string;
@@ -37,9 +43,26 @@ export type ClipMeta = {
   source?: string;
   /** Web recordings (record-web): the quoted page, its site and the day it was recorded. */
   web?: WebSource;
+  /** The creator lets follow-ups show this recording, muted under the AI voice. Absent: main thread only. */
+  followups?: "silent";
+  /** One line on what the recording shows, for the follow-up agent. */
+  description?: string;
+  /** What happens when, so the follow-up agent can find and cut the moment a reader asks about. */
+  timeline?: ClipMoment[];
 };
 
 export type ClipLibrary = Record<string, ClipMeta>;
+
+/**
+ * A recording a follow-up may show, as the version's feed.json lists it: its media URLs and size, plus what the
+ * follow-up agent reads to find a moment (kind, description, timeline) and what validation needs (events).
+ */
+export type FollowupClip = import("./types").ClipSource & {
+  kind?: ClipMeta["kind"];
+  events?: ClipEvent[];
+  description?: string;
+  timeline?: ClipMoment[];
+};
 export type Rect = { x: number; y: number; w: number; h: number };
 /** Centre of the view in clip pixels and `s`, canvas pixels per clip pixel. */
 export type Camera = { cx: number; cy: number; s: number };
@@ -146,10 +169,14 @@ export function viewRects(cam: Camera, src: Size, panel: Rect) {
   };
 }
 
-/** Seconds into the recording at part time `t` for an element that appeared at `t0`; holds the last frame at the end. */
-export function clipTime(pane: { from: number; speed: number; duration: number }, t0: number, t: number): number {
+/** Seconds into the recording at part time `t` for an element that appeared at `t0`; holds at `to`, else the last frame. */
+export function clipTime(
+  pane: { from: number; speed: number; duration: number; to?: number },
+  t0: number,
+  t: number,
+): number {
   const v = pane.from + Math.max(0, t - t0) * pane.speed;
-  return Math.min(Math.max(v, 0), Math.max(0, pane.duration - 0.05));
+  return Math.min(Math.max(v, 0), Math.max(0, Math.min(pane.to ?? Infinity, pane.duration - 0.05)));
 }
 
 /** Height in CSS px of terminal text of `fontPx` clip pixels under `cam`, on a 390 px wide phone. */

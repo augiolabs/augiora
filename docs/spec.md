@@ -48,7 +48,8 @@ Decided 2026-10-31. A `clip` element plays a screen recording inside the blackbo
 - Camera: keyframes frame a rect in recording pixels (or centre on it at a `zoom`), eased over 0.9 s.
 - Validation: recordings exist, rects lie inside the recording, markers exist. A terminal pane whose text is under 11 px tall on a 390 px phone is a warning, which decides stacked or alternating.
 - Assets: `content/<slug>/clips/<name>.mp4` (H.264 for iOS) and `.webm` (VP9) plus a poster frame and a JSON, made by `npm run clip` (docs/recording-a-clip.md). The build copies them to the feed; R2 upload comes with deploy and needs the same CORS header as audio, because the player draws video into its canvas.
-- Player: muted, inline `<video>` elements drawn into the canvas; narration is the only sound. The poster shows while a video loads or if it cannot play. Follow-ups cannot use clips.
+- Player: muted, inline `<video>` elements drawn into the canvas; narration is the only sound. The poster shows while a video loads or if it cannot play.
+- Follow-ups (decided 2026-11-29, #5): a recording whose JSON says `"followups": "silent"` ships with every version even when the thread does not play it, and a follow-up may show one such recording, muted under the AI voice, cut with `from` and `to` (a pane holds its frame at `to`). Its optional `description` and `timeline` (`[{ from, to, what, file?, lines? }]`, at most 100 moments) reach the agent as `clips/<name>.md`, so it can find the moment a reader asks about. Without `followups`, a recording stays main-thread only. Quotes with the recording's own sound are not available yet (#14).
 
 ## Photos
 

@@ -99,6 +99,8 @@ export type ClipPane = {
   src: string;
   /** Seconds into the recording where playback starts when the element appears. */
   from?: number;
+  /** Seconds into the recording where playback stops and holds its frame, so a cut ends where its moment does. */
+  to?: number;
   /** Playback speed relative to the narration clock. */
   speed?: number;
   camera?: ClipCameraKey[];
@@ -184,7 +186,13 @@ export type ClipSource = {
   /** Web recordings: the credit line drawn under the frame ("Source: <site>, page as of <date>"). */
   credit?: string;
 };
-export type TimedClipPane = ClipSource & { src: string; from: number; speed: number; camera: TimedCameraKey[] };
+export type TimedClipPane = ClipSource & {
+  src: string;
+  from: number;
+  to?: number;
+  speed: number;
+  camera: TimedCameraKey[];
+};
 
 /** Who made a photo and under which free licence; required on screen and in the feed (CC BY / BY-SA). */
 export type PhotoCredit = {

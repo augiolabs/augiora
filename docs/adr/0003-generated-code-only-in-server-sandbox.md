@@ -15,5 +15,5 @@ anti-goal for creator uploads in `docs/superpowers/specs/2026-11-20-multi-augio-
 ## Consequences
 
 - A new scene feature needs a validator rule before the agent or a creator may use it.
-- Today follow-ups cannot import photos or use clips; they can place photos already in the augio's library. Reusing
-  uploaded footage (q15 in the handoff) will need its own validation.
+- Follow-ups still cannot import photos or new footage. They can place photos already in the augio's library and, since
+  2026-11-29, show one recording the creator opened to follow-ups, cut by `from` and `to` and validated like any clip.

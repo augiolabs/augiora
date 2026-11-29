@@ -10,6 +10,7 @@ import {
   type ToolState,
 } from "./tools";
 import { FileTree } from "./tree";
+import type { ClipLibrary } from "../scene/clip";
 import type { AgentDeps, AgentEvent, AgentInput, AgentResult, Message, RunUsage } from "./types";
 
 export { SYSTEM_PROMPT } from "./prompt";
@@ -22,6 +23,27 @@ export function dataBlock(label: string, value: unknown): string {
 }
 
 const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
+
+/** The feed's follow-up recordings as validation reads a clip library (sizes, kind, marks, web credit). */
+function clipLibrary(clips: AgentInput["clips"] = {}): ClipLibrary {
+  return Object.fromEntries(
+    Object.entries(clips).map(([name, c]) => [
+      name,
+      {
+        name,
+        kind: c.kind ?? "other",
+        width: c.width,
+        height: c.height,
+        duration: c.duration,
+        fps: 30,
+        mp4: c.mp4,
+        poster: c.poster,
+        ...(c.events ? { events: c.events } : {}),
+        ...(c.url ? { web: { url: c.url, site: "", recorded: "", urlBar: 0, viewport: "" } } : {}),
+      },
+    ]),
+  );
+}
 const READS_TREE = new Set(["list_files", "read_file", "grep", "run_script", "submit_draft"]);
 
 export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentResult> {
@@ -29,6 +51,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
   const state: ToolState = {
     tree: new FileTree(input.files),
     photos: input.photos ?? {},
+    clips: clipLibrary(input.clips),
     draftOk: false,
     searchUsed: false,
     searched: false,
@@ -71,6 +94,17 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
                 description: p.description,
                 width: p.width,
                 height: p.height,
+              })),
+            }
+          : {}),
+        ...(input.clips && Object.keys(input.clips).length
+          ? {
+              clips: Object.entries(input.clips).map(([name, c]) => ({
+                name,
+                kind: c.kind ?? "other",
+                seconds: Math.round(c.duration * 10) / 10,
+                ...(c.description ? { description: c.description } : {}),
+                timeline: `clips/${name}.md`,
               })),
             }
           : {}),

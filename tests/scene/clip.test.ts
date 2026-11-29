@@ -113,6 +113,11 @@ describe("clip time follows the narration clock", () => {
   it("holds the last frame at the end", () => {
     expect(clipTime(pane, 4, 60)).toBeCloseTo(9.95);
   });
+  it("holds at `to`, so a cut ends where its moment does", () => {
+    const cut = { from: 10, to: 14, speed: 1, duration: 60 };
+    expect(clipTime(cut, 0, 2)).toBe(12);
+    expect(clipTime(cut, 0, 30)).toBe(14);
+  });
 });
 
 describe("legibility", () => {
@@ -181,7 +186,13 @@ describe("validatePart: clip", () => {
   });
 
   it("rejects clips without the agu's recordings (follow-ups)", () => {
-    expect(errorsOf(clipPart()).join()).toContain("follow-ups cannot use them");
+    expect(errorsOf(clipPart()).join()).toContain("the recordings the creator opened to follow-ups (none here)");
+  });
+
+  it("needs a pane's to after its from and inside the recording", () => {
+    const p = clipPart();
+    p.scenes[0].elements[0].panes[0] = { ...p.scenes[0].elements[0].panes[0], from: 5, to: 3 } as never;
+    expect(errorsOf(p, CLIPS).join("\n")).toMatch(/panes\[0\]\.to: must be after from \(5 s\)/);
   });
 
   it("names unknown recordings, markers and rects outside the recording", () => {

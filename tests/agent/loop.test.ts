@@ -287,4 +287,68 @@ describe("runAgent", () => {
     expect(tools[8]!.content).toMatch(/at most 8/);
     expect(r.events.length).toBe(11);
   });
+
+  describe("recordings opened to follow-ups", () => {
+    const clips = {
+      gate: {
+        width: 1170,
+        height: 2616,
+        duration: 7.87,
+        mp4: "/m/x/gate.mp4",
+        poster: "/m/x/gate.jpg",
+        kind: "browser" as const,
+        description: "The gate from the bridge.",
+        timeline: [{ from: 1, to: 4, what: "the towers" }],
+      },
+    };
+    const withClip = (n: number) =>
+      goodPart({
+        narration: "Here is [a]one idea and [b]another.",
+        scenes: [
+          {
+            at: "a",
+            elements: [{ type: "clip", at: "a", layout: "single", panes: [{ src: "gate", from: 1, to: 4 }] }],
+          },
+          ...(n > 1
+            ? [
+                {
+                  at: "b",
+                  elements: [{ type: "clip" as const, at: "b", layout: "single" as const, panes: [{ src: "gate" }] }],
+                },
+              ]
+            : []),
+        ],
+      });
+
+    it("lists them in the question message and accepts one in a draft", async () => {
+      const model = new FakeModel([turn(call("submit_draft", { part: withClip(1) }), call("finish", {}))]);
+      const r = await runAgent({ ...input, clips }, deps(model));
+      const block = JSON.parse(model.calls[0]!.messages[1]!.content!.split("\n")[1]!);
+      expect(block.clips).toEqual([
+        {
+          name: "gate",
+          kind: "browser",
+          seconds: 7.9,
+          description: "The gate from the bridge.",
+          timeline: "clips/gate.md",
+        },
+      ]);
+      expect(r.kind).toBe("part");
+    });
+
+    it("refuses a second recording in one follow-up, and any recording when none is open", async () => {
+      const two = new FakeModel([
+        turn(call("submit_draft", { part: withClip(2) })),
+        turn(call("refuse", { message: "x" })),
+      ]);
+      await runAgent({ ...input, clips }, deps(two));
+      expect(two.calls[1]!.messages.at(-1)!.content).toMatch(/at most 1 recording/);
+      const none = new FakeModel([
+        turn(call("submit_draft", { part: withClip(1) })),
+        turn(call("refuse", { message: "x" })),
+      ]);
+      await runAgent(input, deps(none));
+      expect(none.calls[1]!.messages.at(-1)!.content).toMatch(/opened to follow-ups \(none here\)/);
+    });
+  });
 });

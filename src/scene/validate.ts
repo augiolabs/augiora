@@ -167,7 +167,10 @@ function xy(c: Ctx, o: Obj, path: string) {
 
 function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | undefined) {
   if (!clips)
-    return c.err(path, "clip elements need the agu's recordings in content/<slug>/clips; follow-ups cannot use them");
+    return c.err(
+      path,
+      "clip elements need recordings: content/<slug>/clips for a main thread, or, in a follow-up, the recordings the creator opened to follow-ups (none here)",
+    );
   const layout = v.layout;
   if (layout !== "single" && layout !== "stacked") c.err(`${path}.layout`, 'must be "single" or "stacked"');
   const want = layout === "stacked" ? 2 : 1;
@@ -196,12 +199,14 @@ function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | und
   v.panes.forEach((p, i) => {
     const pp = `${path}.panes[${i}]`;
     if (!isObj(p)) return c.err(pp, "must be an object");
-    c.known(p, pp, ["src", "from", "speed", "camera"]);
+    c.known(p, pp, ["src", "from", "to", "speed", "camera"]);
     const src = c.str(p, "src", pp);
     const meta = src === undefined ? undefined : clips[src];
     if (src !== undefined && !meta)
       c.err(`${pp}.src`, `no recording ${JSON.stringify(src)} in content/<slug>/clips; known: ${known}`);
-    c.num(p, "from", pp, 0, meta ? meta.duration : Infinity, false);
+    const from = c.num(p, "from", pp, 0, meta ? meta.duration : Infinity, false);
+    const to = c.num(p, "to", pp, 0, meta ? meta.duration : Infinity, false);
+    if (to !== undefined && to <= (from ?? 0)) c.err(`${pp}.to`, `must be after from (${from ?? 0} s)`);
     c.num(p, "speed", pp, 0.25, 4, false);
     if (p.camera === undefined) return;
     if (!Array.isArray(p.camera)) return c.err(`${pp}.camera`, "must be an array");

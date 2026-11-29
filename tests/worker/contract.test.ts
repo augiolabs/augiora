@@ -61,6 +61,6 @@ describe("GET /api/contract", () => {
     if (r.ok) throw new Error("should fail");
     const listed = /use (.+)$/.exec(r.errors.find((e) => e.includes("unknown element type"))!)![1]!;
     const all = listed.replace(" or ", ", ").split(", ");
-    expect(contract().followups.elements).toEqual(all.filter((t) => t !== "clip"));
+    expect(contract().followups.elements).toEqual(all);
   });
 });
