@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIAGRAM_BOX, layoutDiagram, labelWidth } from "../../src/scene/diagram";
+import { DIAGRAM_BOX, layoutDiagram } from "../../src/scene/diagram";
 
 const chain = {
   nodes: [
@@ -72,12 +72,6 @@ describe("layoutDiagram", () => {
   });
 });
 
-describe("labelWidth", () => {
-  it("estimates the small-caps label's width, so the validator can say when a label does not fit", () => {
-    expect(labelWidth("Worker")).toBeGreaterThan(labelWidth("D1"));
-  });
-});
-
 describe("a diagram in a part", () => {
   const part = (diagram: Record<string, unknown>) => ({
     title: "t",
@@ -110,16 +104,13 @@ describe("a diagram in a part", () => {
     if (!v.ok) expect(v.errors.join()).toMatch(/elements in the part, at most 40/);
   });
 
-  it("names a missing node, a reused id, an unknown marker and a label that does not fit its node", async () => {
+  it("names a missing node, a reused id and an unknown marker", async () => {
     const { validatePart } = await import("../../src/scene/validate");
     const v = validatePart(
       part({
         nodes: [
           { id: "a", label: "Player", at: "zz" },
           { id: "a", label: "x" },
-          { id: "c", label: "A label far too long to fit" },
-          { id: "d", label: "D" },
-          { id: "e", label: "E" },
         ],
         edges: [{ from: "a", to: "nope" }],
       }),

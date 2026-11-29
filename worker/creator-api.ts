@@ -39,11 +39,7 @@ import { randomHex } from "./token";
  * only then makes the version current. Every query is scoped by the token's creator, so another creator's slugs, versions and
  * files answer exactly like missing ones.
  */
-export type CreatorDeps = {
-  fetch?: typeof fetch;
-  now?: () => Date /** Tests: the voice speak uses. */;
-  tts?: TtsProvider;
-};
+export type CreatorDeps = { fetch?: typeof fetch; now?: () => Date; tts?: TtsProvider };
 
 /** Text files (JSON, Markdown) are read into memory by publish, so they are capped far below media. */
 export const TEXT_FILE_BYTES = 2 * 1024 * 1024;

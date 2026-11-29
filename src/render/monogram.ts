@@ -93,6 +93,7 @@ export const MONOGRAM_LEFT = CX - 26 * SCALE;
  * and the strokes brighten with loudness; while not `speaking` the monogram rests.
  */
 export function monogram(level: number, part?: TimedPart, t = 0, speaking = true): DrawOp[] {
+  const theme = activeTheme();
   const l = Math.min(1, Math.max(0, level));
   const glow = part && speaking ? glowAt(part, t, l, FACETS.length) : new Array<number>(FACETS.length).fill(0);
   const loud =
@@ -132,19 +133,12 @@ export function monogram(level: number, part?: TimedPart, t = 0, speaking = true
       return { x1: p[0], y1: p[1], x2: q[0], y2: q[1] };
     });
     for (const [width, alpha] of HALO)
-      for (const e of edges)
-        halo.push({ type: "line", ...e, color: activeTheme().emphasis, opacity: alpha * v, width });
-    halo.push({ type: "poly", points: pts, color: activeTheme().emphasis, opacity: 0.5 * v });
+      for (const e of edges) halo.push({ type: "line", ...e, color: theme.emphasis, opacity: alpha * v, width });
+    halo.push({ type: "poly", points: pts, color: theme.emphasis, opacity: 0.5 * v });
     for (const e of edges)
-      core.push({ type: "line", ...e, color: activeTheme().emphasis, opacity: 0.95 * v, width: STROKE * 1.3 });
+      core.push({ type: "line", ...e, color: theme.emphasis, opacity: 0.95 * v, width: STROKE * 1.3 });
   });
-  const lines: DrawOp[] = segs.map((s) => ({
-    type: "line",
-    ...s,
-    color: activeTheme().ink,
-    opacity: ink,
-    width: STROKE,
-  }));
+  const lines: DrawOp[] = segs.map((s) => ({ type: "line", ...s, color: theme.ink, opacity: ink, width: STROKE }));
   return [...halo, ...lines, ...core];
 }
 

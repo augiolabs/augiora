@@ -336,13 +336,14 @@ function diagramOps(e: Extract<TimedElement, { type: "diagram" }>, t: number, o:
 
 function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) => string): DrawOp[] {
   const ops: DrawOp[] = [];
+  const theme = activeTheme();
   const text = (x: number, y: number, s: string, size: number, color: string, extra: Partial<DrawOp> = {}) =>
     ops.push({
       type: "text",
       x,
       y,
       text: s,
-      font: `${size}px ${activeTheme().serif}`,
+      font: `${size}px ${theme.serif}`,
       color,
       opacity: o,
       align: "left",
@@ -376,7 +377,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         break;
       }
       const align = e.align ?? "left";
-      const font = e.weight === "bold" ? `500 ${e.size}px ${activeTheme().serif}` : regular(e.size);
+      const font = e.weight === "bold" ? `500 ${e.size}px ${theme.serif}` : regular(e.size);
       wrap(e.text, font, e.maxWidth).forEach((l, i) =>
         text(e.x, e.y + i * e.size * 1.3, l, e.size, colorOf(e.color), { align, font }),
       );
@@ -384,8 +385,8 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
     }
     case "box": {
       ops.push(...outlineOps(e.x, e.y, e.w, e.h, colorOf(e.color), o, clamp01((t - e.t0) / GROW)));
-      text(e.x + 24, e.y + 60, e.title, 40, activeTheme().ink, { font: smallCaps(40), letterSpacing: 3 });
-      if (e.sub) text(e.x + 24, e.y + 114, e.sub, 36, activeTheme().muted);
+      text(e.x + 24, e.y + 60, e.title, 40, theme.ink, { font: smallCaps(40), letterSpacing: 3 });
+      if (e.sub) text(e.x + 24, e.y + 114, e.sub, 36, theme.muted);
       break;
     }
     case "pill": {
@@ -411,13 +412,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       e.panes.forEach((p, j) => {
         const r = rects[j];
         if (!r) return;
-        ops.push({
-          type: "video",
-          key: key(j),
-          color: activeTheme().rule,
-          opacity: o,
-          ...viewRects(cameraAt(p, r, t), p, r),
-        });
+        ops.push({ type: "video", key: key(j), color: theme.rule, opacity: o, ...viewRects(cameraAt(p, r, t), p, r) });
         // A web recording's address stays pinned to the pane's top while the camera zooms: the source is always named.
         if (p.url) {
           const { x, y, w } = r;
@@ -430,7 +425,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
               [x + w, y + h],
               [x, y + h],
             ],
-            color: activeTheme().bg,
+            color: theme.bg,
             opacity: o,
           });
           ops.push({
@@ -439,21 +434,21 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
             y1: y + h,
             x2: x + w,
             y2: y + h,
-            color: activeTheme().rule,
+            color: theme.rule,
             opacity: o,
             width: HAIR,
           });
-          const font = `${URL_BAR_SIZE}px ${activeTheme().mono}`;
+          const font = `${URL_BAR_SIZE}px ${theme.mono}`;
           text(
             x + 18,
             y + h / 2 + URL_BAR_SIZE * 0.36,
             ellipsize(displayUrl(p.url), w - 36, (s) => measure(s, font, 0)),
             URL_BAR_SIZE,
-            activeTheme().muted,
+            theme.muted,
             { font },
           );
         }
-        ops.push({ type: "rect", ...r, color: activeTheme().muted, opacity: o, width: HAIR });
+        ops.push({ type: "rect", ...r, color: theme.muted, opacity: o, width: HAIR });
       });
       if (e.credit) {
         const box = clipBox(e);
@@ -461,7 +456,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
         wrapWords(e.credit, box.w, (s) => measure(s, font, CREDIT_SPACING))
           .slice(0, 2)
           .forEach((l, i) =>
-            text(box.x, box.y + box.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, activeTheme().muted, {
+            text(box.x, box.y + box.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, theme.muted, {
               font,
               letterSpacing: CREDIT_SPACING,
             }),
@@ -474,15 +469,15 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       ops.push({
         type: "image",
         key: e.webp,
-        color: activeTheme().rule,
+        color: theme.rule,
         opacity: o,
         ...viewRects(cameraAt(e, r, t, true), e, r),
       });
-      ops.push({ type: "rect", ...r, color: activeTheme().muted, opacity: o, width: HAIR });
+      ops.push({ type: "rect", ...r, color: theme.muted, opacity: o, width: HAIR });
       // The credit is part of the photo: it shows whenever the photo does (CC BY / BY-SA).
       const font = smallCaps(CREDIT_SIZE);
       wrapWords(e.credit, e.w, (s) => measure(s, font, CREDIT_SPACING)).forEach((l, i) =>
-        text(e.x, e.y + e.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, activeTheme().muted, {
+        text(e.x, e.y + e.h + CREDIT_TOP + i * CREDIT_LINE, l, CREDIT_SIZE, theme.muted, {
           font,
           letterSpacing: CREDIT_SPACING,
         }),

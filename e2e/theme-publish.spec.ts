@@ -168,5 +168,6 @@ test("a published light theme paints the board and the page in the creator's col
   expect(corner).toEqual([0xfb, 0xf8, 0xf3]);
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(251, 248, 243)");
   expect(await page.evaluate(() => document.fonts.check('400 40px "Source Serif 4"'))).toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
   await page.screenshot({ path: join(".superpowers/shots", "theme-light.png") });
 });

@@ -158,7 +158,7 @@ function timedElement(
       ...el,
       t0,
       t1,
-      nodes: el.nodes.map((n) => ({ ...n, ...box.get(n.id)!, id: n.id, t0: shown.get(n.id)! })),
+      nodes: el.nodes.map((n) => ({ ...n, ...box.get(n.id)!, t0: shown.get(n.id)! })),
       edges: el.edges.flatMap((e) => {
         const path = edges.find((p) => p.from === e.from && p.to === e.to);
         if (!path) return [];

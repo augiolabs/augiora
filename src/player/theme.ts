@@ -1,4 +1,4 @@
-import { setTheme, type RenderTheme } from "../render/theme";
+import { setTheme } from "../render/theme";
 import { validateTheme } from "../theme/validate";
 
 /**
@@ -37,7 +37,7 @@ function luminance(hex: string): number {
  * default board. The theme was validated at publish; it is checked again because the page must never paint from
  * something that is not one.
  */
-export async function applyTheme(raw: unknown, creator = ""): Promise<RenderTheme> {
+export async function applyTheme(raw: unknown, creator = ""): Promise<void> {
   const v = raw === undefined ? undefined : validateTheme(raw);
   const t = setTheme(v?.ok ? v.theme : undefined, creator);
   const root = document.documentElement.style;
@@ -53,10 +53,11 @@ export async function applyTheme(raw: unknown, creator = ""): Promise<RenderThem
   };
   for (const [k, value] of Object.entries(vars)) root.setProperty(k, value);
   const scheme = luminance(t.bg) > 0.5 ? "light" : "dark";
+  // style.css sets color-scheme on :root, which wins over the meta tag, so the property is set too.
+  document.documentElement.style.colorScheme = scheme;
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", scheme);
   if (v?.ok) {
     const families = [v.theme.fonts.serif, v.theme.fonts.mono];
     await Promise.all(families.map((f) => FACES[f]?.() ?? Promise.resolve())).catch(() => undefined);
   }
-  return t;
 }

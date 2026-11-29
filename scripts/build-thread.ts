@@ -69,12 +69,7 @@ export async function buildThread({
   clipsDir,
   photosDir,
   urlBase = "/feed",
-}: BuildOptions): Promise<{
-  parts: TimedPart[];
-  version: number;
-  photos?: Record<string, PhotoSource>;
-  theme?: Theme;
-}> {
+}: BuildOptions): Promise<{ parts: TimedPart[]; version: number; photos?: Record<string, PhotoSource> }> {
   const theme = themeOf(threadPath);
   const dir = clipsDir ?? join(dirname(threadPath), "clips");
   const lib = loadClips(dir);

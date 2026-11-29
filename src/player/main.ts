@@ -231,7 +231,7 @@ function buildSection(part: TimedPart): Section {
 
   const foot = el("footer", "disclosure");
   if (part.n === 1)
-    foot.textContent = "Drawn and narrated by AI from a written post. Questions are answered by AI too.";
+    foot.textContent = "Narrated by an AI voice from the creator's script. Questions are answered by AI too.";
 
   sec.append(chrome, stage, foot);
   const ctx = canvas.getContext("2d");
