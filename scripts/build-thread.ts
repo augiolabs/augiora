@@ -16,7 +16,7 @@ import { loadClips } from "./clip";
 import { Mp3Tts } from "./mp3-tts";
 import { copyPhotos, loadPhotos } from "./photo";
 import type { PhotoLibrary } from "../src/scene/photo";
-import { DEFAULT_SLUG, contentPaths } from "./thread-check";
+import { DEFAULT_SLUG, contentPaths, exclamationLimitFrom } from "./thread-check";
 
 export type BuildOptions = {
   threadPath: string;
@@ -40,9 +40,11 @@ function readParts(
   clips: ClipLibrary = loadClips(join(dirname(threadPath), "clips")).clips,
   photos: PhotoLibrary = loadPhotos(join(dirname(threadPath), "photos")).photos,
 ): AuthoredPart[] {
+  const style = exclamationLimitFrom(join(dirname(threadPath), "augio.json"));
+  if (style.errors.length) throw new Error(style.errors.join("\n"));
   const authored = JSON.parse(readFileSync(threadPath, "utf8")) as unknown[];
   return authored.map((raw, i) => {
-    const v = validatePart(raw, { clips, photos });
+    const v = validatePart(raw, { clips, photos, maxExclamations: style.maxExclamations });
     if (!v.ok) throw new Error(`part ${i + 1} is invalid:\n${v.errors.join("\n")}`);
     return v.part;
   });

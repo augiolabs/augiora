@@ -9,6 +9,7 @@ import {
   checkThread,
   claimTable,
   contentPaths,
+  exclamationLimitFrom,
   groundingProblems,
   groundingSources,
   threadSlugs,
@@ -222,6 +223,16 @@ describe("checkThread", () => {
     expect(r.parts[0]!.seconds).toBeGreaterThan(30);
   });
 
+  it("lets an augio raise the exclamation limit", () => {
+    const narration = long(" It works! Really!");
+    const source = `${SOURCE}\nIt works! Really!`;
+    const blocked = checkThread([part(narration, scenes)], source, { parts: 1 });
+    expect(blocked.errors.join("\n")).toMatch(/2 exclamation marks; at most 1/);
+    const allowed = checkThread([part(narration, scenes)], source, { parts: 1, maxExclamations: 3 });
+    expect(allowed.errors.filter((e) => /exclamation/.test(e))).toEqual([]);
+    expect(allowed.errors).toEqual([]);
+  });
+
   it("reports the part count, length, scene count, style and schema problems", () => {
     const r = checkThread([part("[a]Short."), part("[a]Short and AMAZING!!"), { title: "x" }], SOURCE, { parts: 4 });
     const all = r.errors.join("\n");
@@ -308,6 +319,34 @@ describe("npm run thread --slug", () => {
   });
 });
 
+describe("buildThread exclamation limit", () => {
+  it("refuses two exclamation marks until augio.json raises the limit", async () => {
+    const { buildThread } = await import("../../scripts/build-thread");
+    const { FakeTts } = await import("../../src/tts/fake");
+    const root = mkdtempSync(join(tmpdir(), "agu-bang-build-"));
+    const dir = join(root, "loud");
+    mkdirSync(dir);
+    const narration = "[a]It works! Really!";
+    writeFileSync(
+      join(dir, "thread.json"),
+      JSON.stringify([{ title: "Go", narration, scenes: [{ at: "a", elements: [] }] }]),
+    );
+    const augio = {
+      title: "Loud",
+      language: "en",
+      voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" },
+    };
+    writeFileSync(join(dir, "augio.json"), JSON.stringify(augio));
+    const out = join(root, "out");
+    await expect(
+      buildThread({ threadPath: join(dir, "thread.json"), outDir: out, tts: new FakeTts() }),
+    ).rejects.toThrow(/2 exclamation marks/);
+    writeFileSync(join(dir, "augio.json"), JSON.stringify({ ...augio, style: { maxExclamations: 2 } }));
+    const feed = await buildThread({ threadPath: join(dir, "thread.json"), outDir: out, tts: new FakeTts() });
+    expect(feed.parts[0]!.captions.map((c) => c.text).join(" ")).toBe("It works! Really!");
+  });
+});
+
 describe("npm run thread --out", () => {
   it("writes the feed into the given folder, not public/feed", async () => {
     const { main } = await import("../../scripts/build-thread");
@@ -323,6 +362,27 @@ describe("npm run thread --out", () => {
     const feed = JSON.parse(readFileSync(join(out, "feed.json"), "utf8")) as { parts: { audioUrl: string }[] };
     expect(feed.parts[0]!.audioUrl).toBe("/feed/part-1.wav");
     expect(existsSync(join(out, "part-1.wav"))).toBe(true);
+  });
+});
+
+describe("exclamationLimitFrom", () => {
+  const augio = {
+    title: "Energetic",
+    language: "en",
+    voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" },
+  };
+
+  it("reads style.maxExclamations and reports a typo instead of keeping the house limit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agu-bang-"));
+    expect(exclamationLimitFrom(join(dir, "augio.json"))).toEqual({ errors: [] });
+    writeFileSync(join(dir, "augio.json"), JSON.stringify({ ...augio, style: { maxExclamations: 3 } }));
+    expect(exclamationLimitFrom(join(dir, "augio.json"))).toEqual({ maxExclamations: 3, errors: [] });
+    writeFileSync(join(dir, "augio.json"), JSON.stringify({ ...augio, style: { maxExclamations: 2.5 } }));
+    const bad = exclamationLimitFrom(join(dir, "augio.json"));
+    expect(bad.maxExclamations).toBeUndefined();
+    expect(bad.errors.join("\n")).toMatch(/augio\.json: style\.maxExclamations must be an integer from 0 to 32/);
+    writeFileSync(join(dir, "augio.json"), "{");
+    expect(exclamationLimitFrom(join(dir, "augio.json")).errors).toEqual(["augio.json is not valid JSON"]);
   });
 });
 
@@ -362,6 +422,56 @@ describe("npm run thread:check", () => {
     expect(output).toContain(`<- source.md: ${quote}`);
     expect(output).toMatch(/\n1 problems:\n/);
   });
+
+  it("accepts two exclamation marks when augio.json sets style.maxExclamations", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agu-bang-check-"));
+    const slug = "energetic";
+    const folder = join(dir, slug);
+    mkdirSync(folder);
+    const narration = `[a]You need Node.js 18 or newer and about 5 minutes. ${"Plan for 3-5 iterations. ".repeat(24)}[b]Then install it. It works! Really!`;
+    writeFileSync(join(folder, "source.md"), `${SOURCE}\nIt works! Really!\n`);
+    writeFileSync(
+      join(folder, "thread.json"),
+      JSON.stringify([
+        {
+          title: "Setup",
+          narration,
+          scenes: [
+            { at: "a", elements: [] },
+            { at: "b", elements: [] },
+          ],
+        },
+      ]),
+    );
+    const augio = {
+      title: "Energetic",
+      language: "en",
+      voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" },
+    };
+    writeFileSync(join(folder, "augio.json"), JSON.stringify(augio));
+    const env = { ...process.env, AUGIO_CONTENT_DIR: dir };
+    const runHere = (): { status: number; output: string } => {
+      try {
+        const output = execFileSync("npm", ["run", "thread:check", "--", "--slug", slug], {
+          cwd: root,
+          encoding: "utf8",
+          env,
+        });
+        return { status: 0, output };
+      } catch (e) {
+        const err = e as { status?: number; stdout?: string; stderr?: string };
+        return { status: err.status ?? 1, output: `${err.stderr ?? ""}${err.stdout ?? ""}` };
+      }
+    };
+    const blocked = runHere();
+    expect(blocked.status).not.toBe(0);
+    expect(blocked.output).toMatch(/2 exclamation marks; at most 1 per part/);
+    writeFileSync(join(folder, "augio.json"), JSON.stringify({ ...augio, style: { maxExclamations: 3 } }));
+    const allowed = runHere();
+    expect(allowed.status, allowed.output).toBe(0);
+    expect(allowed.output).toContain("OK: valid");
+    expect(allowed.output).not.toMatch(/exclamation/);
+  }, 60_000);
 });
 
 describe("keyframes", () => {

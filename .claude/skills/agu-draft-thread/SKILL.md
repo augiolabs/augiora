@@ -39,7 +39,7 @@ sentences it draws on.
 
 ### 2. Narration
 - 470-930 spoken characters per part (30-60 s at the build's 15.5 chars/s), at most 1200 raw characters.
-- The friend-to-one-person voice of the style guide: short sentences, no hype words, no CAPS, at most one `!`.
+- The friend-to-one-person voice of the style guide: short sentences, no hype words, no CAPS, and at most as many `!` as `style.maxExclamations` in `augio.json` (one when that field is absent).
 - 1-3 soft tags per part where the tone really changes: `<warmly>`, `<curious>`, `<thoughtful>`, `<lightly amused>`;
   `<excited>` at most once, at the real payoff.
 - Say it aloud in your head. Every term the voice would misread becomes `{written|spoken}`: acronyms outside the

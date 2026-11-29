@@ -450,6 +450,8 @@ export type ValidateOptions = {
   clips?: ClipLibrary;
   /** The agu's photo library (content/<slug>/photos, or the feed's library in follow-ups). Without it a photo element is an error. */
   photos?: PhotoLibrary;
+  /** Exclamation marks allowed in this augio's narration. Omitted means the house limit of one. */
+  maxExclamations?: number;
 };
 
 export function validatePart(input: unknown, opts: ValidateOptions = {}): ValidationResult {
@@ -461,7 +463,8 @@ export function validatePart(input: unknown, opts: ValidateOptions = {}): Valida
   if (narration !== undefined && narration.length > MAX_NARRATION) {
     c.err("narration", `${narration.length} characters, at most ${MAX_NARRATION}`);
   }
-  if (narration !== undefined) for (const e of lintNarration(narration)) c.err("narration", e);
+  if (narration !== undefined)
+    for (const e of lintNarration(narration, { maxExclamations: opts.maxExclamations })) c.err("narration", e);
   // Compile resolves only the markers parseNarration defines — a [name] inside a caption is caption text — with their
   // offsets in the spoken text; validate must judge drafts by that same set and order, before the paid voice call.
   const parsed = narration === undefined ? undefined : parseNarration(narration);

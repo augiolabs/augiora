@@ -3,6 +3,7 @@ import { compilePart } from "../src/scene/compile";
 import { parseNarration } from "../src/scene/narration";
 import { licenseVerdict, type PhotoMeta } from "../src/scene/photo";
 import type { AuthoredPart, ClipSource, PhotoSource, TimedPart } from "../src/scene/types";
+import { MAX_EXCLAMATIONS_CAP } from "../src/scene/style";
 import { validatePart } from "../src/scene/validate";
 import { validateTheme, type Theme } from "../src/theme/validate";
 import type { TtsWord } from "../src/tts/types";
@@ -19,6 +20,11 @@ export type AugioConfig = {
   language: "en" | "hu" | "es";
   voice: { id: string; style: string; model: string };
   theme?: Theme;
+  /**
+   * Present only when augio.json sets style.maxExclamations. Omitted means the house limit of one
+   * exclamation mark per part.
+   */
+  style?: { maxExclamations: number };
 };
 
 const LANGUAGES = ["en", "hu", "es"] as const;
@@ -240,10 +246,10 @@ function speechFile(n: number, x: unknown, allPaths: ReadonlySet<string>): { fil
   };
 }
 
-const AUGIO_FIELDS = ["title", "language", "voice", "theme"] as const;
+const AUGIO_FIELDS = ["title", "language", "voice", "theme", "style"] as const;
 
 /**
- * Parses augio.json; unknown fields at either level are errors so a typo cannot silently change the voice.
+ * Parses augio.json; unknown fields are errors so a typo cannot silently change the voice or the narration limit.
  * `files` is the version's paths, forwarded to `validateTheme` so an avatar must be among them. Omit it only
  * when there is no theme (the field is then ignored).
  */
@@ -279,6 +285,22 @@ export function parseAugioConfig(
     if (!verdict.ok) errors.push(...verdict.errors);
     else theme = verdict.theme;
   }
+  let narrationStyle: AugioConfig["style"];
+  if (x.style !== undefined) {
+    if (!isObj(x.style)) {
+      errors.push("style must be an object");
+    } else {
+      for (const k of Object.keys(x.style))
+        if (k !== "maxExclamations")
+          errors.push(`style: unknown field ${JSON.stringify(k)} (allowed: maxExclamations)`);
+      if (x.style.maxExclamations !== undefined) {
+        const n = x.style.maxExclamations;
+        if (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MAX_EXCLAMATIONS_CAP)
+          narrationStyle = { maxExclamations: n };
+        else errors.push(`style.maxExclamations must be an integer from 0 to ${MAX_EXCLAMATIONS_CAP}`);
+      }
+    }
+  }
   if (errors.length) return { ok: false, errors };
   const voice = x.voice as Obj;
   return {
@@ -288,6 +310,7 @@ export function parseAugioConfig(
       language: x.language as AugioConfig["language"],
       voice: { id: voice.id as string, style: voice.style as string, model: voice.model as string },
       ...(theme ? { theme } : {}),
+      ...(narrationStyle ? { style: narrationStyle } : {}),
     },
   };
 }
@@ -329,6 +352,7 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
   if (!augio.ok) return { ok: false, errors: [augio.error] };
   const config = parseAugioConfig(augio.value, [...allPaths]);
   if (!config.ok) return { ok: false, errors: config.errors.map((e) => `augio.json: ${e}`) };
+  const augioConfig = config.config;
 
   const errors: string[] = [];
   const thread = readJson(i.files, "thread.json");
@@ -346,7 +370,7 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
     const n = parts.length + 1;
     let v: ReturnType<typeof validatePart>;
     try {
-      v = validatePart(raw, { clips, photos });
+      v = validatePart(raw, { clips, photos, maxExclamations: augioConfig.style?.maxExclamations });
     } catch (e) {
       v = { ok: false, errors: [`could not be read: ${(e as Error).message}`] };
     }
@@ -441,5 +465,5 @@ async function compileInner(i: CompileInput): Promise<CompileResult> {
   }
 
   if (errors.length) return { ok: false, errors };
-  return { ok: true, feed: { version: i.version, parts: timed, photos: photoSources }, config: config.config };
+  return { ok: true, feed: { version: i.version, parts: timed, photos: photoSources }, config: augioConfig };
 }

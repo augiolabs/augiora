@@ -121,7 +121,7 @@ describe("parseAugioConfig", () => {
     const top = parseAugioConfig({ ...GOOD_AUGIO, extra: 1 });
     expect(top.ok).toBe(false);
     if (!top.ok) {
-      expect(top.errors.join("\n")).toMatch(/unknown field "extra" \(allowed: title, language, voice, theme\)/);
+      expect(top.errors.join("\n")).toMatch(/unknown field "extra" \(allowed: title, language, voice, theme, style\)/);
     }
     const voice = parseAugioConfig({ ...GOOD_AUGIO, voice: { ...GOOD_AUGIO.voice, extra: 1 } });
     expect(voice.ok).toBe(false);
@@ -143,6 +143,25 @@ describe("parseAugioConfig", () => {
       { title: "Intro", language: "en" },
     ];
     for (const x of bad) expect(parseAugioConfig(x).ok).toBe(false);
+  });
+
+  it("reads style.maxExclamations and refuses a value outside 0 to 32", () => {
+    expect(parseAugioConfig({ ...GOOD_AUGIO, style: {} })).toEqual({ ok: true, config: GOOD_AUGIO });
+    expect(parseAugioConfig({ ...GOOD_AUGIO, style: { maxExclamations: 3 } })).toEqual({
+      ok: true,
+      config: { ...GOOD_AUGIO, style: { maxExclamations: 3 } },
+    });
+    expect(parseAugioConfig({ ...GOOD_AUGIO, style: { maxExclamations: 0 } }).ok).toBe(true);
+    expect(parseAugioConfig({ ...GOOD_AUGIO, style: { maxExclamations: 32 } }).ok).toBe(true);
+    for (const maxExclamations of [-1, 33, 1.5, "3", true]) {
+      const r = parseAugioConfig({ ...GOOD_AUGIO, style: { maxExclamations } });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.join("\n")).toMatch(/style\.maxExclamations must be an integer from 0 to 32/);
+    }
+    const extra = parseAugioConfig({ ...GOOD_AUGIO, style: { maxExclamations: 2, loud: true } });
+    expect(extra.ok).toBe(false);
+    if (!extra.ok) expect(extra.errors.join("\n")).toMatch(/style: unknown field "loud" \(allowed: maxExclamations\)/);
+    expect(parseAugioConfig({ ...GOOD_AUGIO, style: 3 }).ok).toBe(false);
   });
 });
 
@@ -256,6 +275,35 @@ describe("compileVersion", () => {
       x.textSha256 = "f".repeat(64);
     });
     await expectRefused("stand-in", u, /part 2: speech\/part-2\.json was made for different text/);
+  });
+
+  it("allows two exclamation marks only when style.maxExclamations says so", async () => {
+    const narration = "[a]It works! Really!";
+    const spoken = parseNarration(narration).spoken;
+    const res = await new FakeTts().synthesize(spoken);
+    const speech: SpeechFile = {
+      textSha256: await textSha256(spoken),
+      mime: res.mime,
+      durationSec: res.durationSec,
+      words: res.words,
+      audio: "audio/part-1.wav",
+    };
+    const thread = [{ title: "Go", narration, scenes: [{ at: "a", elements: [] }] }];
+    const upload = (augio: unknown): Upload => {
+      const files = new Map<string, Uint8Array>([
+        ["augio.json", enc(JSON.stringify(augio))],
+        ["thread.json", enc(JSON.stringify(thread))],
+        ["speech/part-1.json", enc(JSON.stringify(speech))],
+      ]);
+      return { files, paths: new Set(["augio.json", "thread.json", "speech/part-1.json", "audio/part-1.wav"]) };
+    };
+    await expectRefused("loud", upload(GOOD_AUGIO), /part 1: narration: 2 exclamation marks; at most 1/);
+    const allowed = await compile("loud", upload({ ...GOOD_AUGIO, style: { maxExclamations: 2 } }));
+    expect(allowed.ok, allowed.ok ? "" : allowed.errors.join("\n")).toBe(true);
+    if (allowed.ok) expect(allowed.feed.parts[0]!.captions.map((c) => c.text).join(" ")).toBe("It works! Really!");
+    const over = await compile("loud", upload({ ...GOOD_AUGIO, style: { maxExclamations: 33 } }));
+    expect(over.ok).toBe(false);
+    if (!over.ok) expect(over.errors.join("\n")).toMatch(/style\.maxExclamations must be an integer from 0 to 32/);
   });
 
   it("refuses a part validatePart rejects, with the part number first", async () => {
