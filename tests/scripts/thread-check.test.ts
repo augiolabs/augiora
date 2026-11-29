@@ -40,6 +40,29 @@ const text = (t: string) => ({
 });
 
 describe("groundingProblems", () => {
+  it("grounds diagram labels too, and checks a code line cut with … without its cut", () => {
+    const p = part("[a]You need Node.", [
+      {
+        at: "a",
+        elements: [
+          {
+            type: "diagram",
+            at: "s",
+            nodes: [
+              { id: "n", label: "BookStack" },
+              { id: "d", label: "Runs on Docker" },
+            ],
+            edges: [{ from: "n", to: "d" }],
+          },
+          { type: "code", at: "s", x: 60, y: 600, w: 960, lines: ["npm install -g @anthropic-ai/…", "…"] },
+        ],
+      },
+    ]);
+    expect(groundingProblems([p], SOURCE)).toEqual([
+      expect.stringMatching(/scenes\[0\]\.elements\[0\]: "Docker" is not in the source/),
+    ]);
+  });
+
   it("accepts numbers, names, spoken numbers and code lines that the source has", () => {
     const p = part("[a]You need {Node 18|Node eighteen} and five minutes. Then three rounds, with BookStack.", [
       {

@@ -23,7 +23,7 @@ import {
   type PhotoLibrary,
 } from "./photo";
 import { lintNarration } from "./style";
-import { DIAGRAM_BOX, MAX_EDGES, MAX_NODES, NODE_PAD, labelWidth, layoutDiagram } from "./diagram";
+import { DIAGRAM_BOX, MAX_EDGES, MAX_NODES, NODE_PAD, labelSizeFor, labelWidth, layoutDiagram } from "./diagram";
 import { CODE_LINE_HEIGHT, type AuthoredPart, type ValidationResult } from "./types";
 
 export const SAFE = { x0: 60, x1: 1020, y0: 60, y1: 1560 } as const;
@@ -329,7 +329,8 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
         c.err(`${path}.align`, `must be one of ${ALIGNS.join(", ")}`);
       if (text !== undefined && size !== undefined && x !== undefined) {
         const limit = maxWidth ?? SAFE.x1 - x;
-        const est = 0.5 * size * text.length;
+        // Bold serif runs wider than the regular weight.
+        const est = (v.weight === "bold" ? 0.56 : 0.5) * size * text.length;
         if (est > limit)
           c.err(
             `${path}.text`,
@@ -344,7 +345,7 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       const { x, y } = xy(c, v, path);
       c.num(v, "w", path, 1, SAFE.x1 - SAFE.x0);
       c.num(v, "h", path, 1, SAFE.y1 - SAFE.y0);
-      c.str(v, "title", path);
+      c.str(v, "title", path, false);
       c.str(v, "sub", path, false);
       c.color(v, path);
       return elementExtent(c, v, path, x, y);
@@ -429,7 +430,7 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
     case "diagram": {
       c.known(v, path, [...base, "nodes", "edges", "x", "y", "w", "h"]);
       timing(c, m, v, path, scene);
-      return diagram(c, m, v, path);
+      return diagram(c, m, v, path, scene);
     }
     case "clip": {
       c.known(v, path, [...base, "layout", "panes", "x", "y", "w", "h"]);
@@ -452,7 +453,17 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
 const NODE_ID = /^[a-z0-9-]{1,24}$/;
 
 /** A diagram's nodes, edges and region, then the layout: every label must fit the node the layout gives it. */
-function diagram(c: Ctx, m: Markers, v: Obj, path: string) {
+function diagram(c: Ctx, m: Markers, v: Obj, path: string, scene: SceneTimes) {
+  // A node or arrow whose marker comes after its scene ends would never show.
+  const afterScene = (o: Obj, p: string) => {
+    if (typeof o.at !== "string" || scene.end === undefined) return;
+    const off = m.offsets[o.at];
+    if (off !== undefined && off >= scene.end)
+      c.err(
+        `${p}.at`,
+        `marker [${o.at}] comes after this scene ends, so it would never show; move it to a later scene`,
+      );
+  };
   const x = c.num(v, "x", path, SAFE.x0, SAFE.x1 - 300, false);
   const y = c.num(v, "y", path, SAFE.y0, SAFE.y1 - 300, false);
   const w = c.num(v, "w", path, 300, SAFE.x1 - SAFE.x0, false);
@@ -472,6 +483,7 @@ function diagram(c: Ctx, m: Markers, v: Obj, path: string) {
     const label = c.str(n, "label", np);
     const sub = c.str(n, "sub", np, false);
     m.check(c, n, "at", np, false, true);
+    afterScene(n, np);
     if (n.color !== undefined) c.color(n, np);
     if (id !== undefined && label !== undefined) {
       ids.add(id);
@@ -484,7 +496,8 @@ function diagram(c: Ctx, m: Markers, v: Obj, path: string) {
   v.edges.forEach((e, i) => {
     const ep = `${path}.edges[${i}]`;
     if (!isObj(e)) return c.err(ep, "must be an object");
-    c.known(e, ep, ["from", "to", "label", "at", "dashed"]);
+    c.known(e, ep, ["from", "to", "label", "at", "dashed", "color"]);
+    if (e.color !== undefined) c.color(e, ep);
     const from = c.str(e, "from", ep);
     const to = c.str(e, "to", ep);
     for (const [k, id] of [
@@ -495,6 +508,7 @@ function diagram(c: Ctx, m: Markers, v: Obj, path: string) {
         c.err(`${ep}.${k}`, `no node ${JSON.stringify(id)}; nodes: ${[...ids].join(", ")}`);
     c.str(e, "label", ep, false);
     m.check(c, e, "at", ep, false, true);
+    afterScene(e, ep);
     c.bool(e, "dashed", ep);
     if (from !== undefined && to !== undefined && ids.has(from) && ids.has(to)) edges.push({ from, to });
   });
@@ -510,7 +524,7 @@ function diagram(c: Ctx, m: Markers, v: Obj, path: string) {
   layout.nodes.forEach((box) => {
     const n = nodes.find((x) => x.id === box.id)!;
     const need = labelWidth(n.label) + 2 * NODE_PAD;
-    if (need > box.w)
+    if (labelSizeFor(n.label, box) === null)
       c.err(
         `${path}.nodes[${nodes.indexOf(n)}].label`,
         `about ${need} px wide, but its node is ${box.w} px; shorten it, or put fewer nodes in one layer`,

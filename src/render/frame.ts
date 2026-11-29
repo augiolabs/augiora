@@ -3,6 +3,7 @@ import { CREDIT_LINE, CREDIT_SIZE, CREDIT_SPACING, CREDIT_TOP, wrapWords } from 
 import { CODE_LINE_HEIGHT, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
 import { captionOps } from "./captions";
 import { presence } from "./monogram";
+import { NODE_LABEL_SIZE, labelSizeFor } from "../scene/diagram";
 import { tokenize, type Token } from "./syntax";
 import { activeTheme, colorOf, mixColor } from "./theme";
 
@@ -73,9 +74,11 @@ export function setTextMeasurer(m: TextMeasurer | null): void {
 }
 const regular = (size: number) => `${size}px ${activeTheme().serif}`;
 
-function opacityOf(e: { t0: number; t1: number }, t: number): number {
-  if (t < e.t0 || t >= e.t1) return 0;
-  return Math.round(Math.min(clamp01((t - e.t0) / FADE), clamp01((e.t1 - t) / FADE)) * 1e6) / 1e6;
+/** Fades in from t0 and out before t1; with `holdEnd` (the element lasts to the part's end) it stays at full strength. */
+function opacityOf(e: { t0: number; t1: number }, t: number, holdEnd = false): number {
+  if (t < e.t0 || (t >= e.t1 && !holdEnd)) return 0;
+  const out = holdEnd ? 1 : clamp01((e.t1 - t) / FADE);
+  return Math.round(Math.min(clamp01((t - e.t0) / FADE), out) * 1e6) / 1e6;
 }
 
 function wrap(text: string, font: string, maxWidth?: number): string[] {
@@ -177,14 +180,16 @@ function arrowOps(
   }
   if (label && segs.length) {
     const mid = segs[Math.floor(segs.length / 2)]!;
+    // Beside a steep segment, above a flat one: the line never runs through its own label.
+    const steep = Math.abs(mid.b[1] - mid.a[1]) > Math.abs(mid.b[0] - mid.a[0]);
     ops.push({
       type: "text",
-      x: (mid.a[0] + mid.b[0]) / 2,
-      y: (mid.a[1] + mid.b[1]) / 2 - 16,
+      x: (mid.a[0] + mid.b[0]) / 2 + (steep ? 18 : 0),
+      y: (mid.a[1] + mid.b[1]) / 2 + (steep ? 12 : -16),
       text: label,
       font: smallCaps(36),
       letterSpacing: 2.5,
-      align: "center",
+      align: steep ? "left" : "center",
       color: activeTheme().muted,
       opacity,
     });
@@ -300,7 +305,8 @@ function diagramOps(e: Extract<TimedElement, { type: "diagram" }>, t: number, o:
   const ops: DrawOp[] = [];
   for (const edge of e.edges) {
     if (t < edge.t0) continue;
-    ops.push(...arrowOps(edge.points, theme.muted, o, clamp01((t - edge.t0) / GROW), edge.dashed, edge.label));
+    const color = edge.color ? colorOf(edge.color) : theme.muted;
+    ops.push(...arrowOps(edge.points, color, o, clamp01((t - edge.t0) / GROW), edge.dashed, edge.label));
   }
   for (const n of e.nodes) {
     if (t < n.t0) continue;
@@ -308,12 +314,15 @@ function diagramOps(e: Extract<TimedElement, { type: "diagram" }>, t: number, o:
     ops.push(...outlineOps(n.x, n.y, n.w, n.h, colorOf(n.color ?? "ink"), no, clamp01((t - n.t0) / GROW)));
     const twoLines = n.sub !== undefined;
     const cy = n.y + n.h / 2;
+    // As large as the node allows (validation guarantees the smallest size fits), the second line in proportion.
+    const size = labelSizeFor(n.label, n) ?? NODE_LABEL_SIZE;
+    const subSize = Math.max(32, Math.round(size * 0.78));
     ops.push({
       type: "text",
       x: n.x + n.w / 2,
-      y: twoLines ? cy - 6 : cy + 14,
+      y: twoLines ? cy - size * 0.15 : cy + size * 0.35,
       text: n.label,
-      font: smallCaps(40),
+      font: smallCaps(size),
       letterSpacing: 3,
       align: "center",
       color: theme.ink,
@@ -323,9 +332,9 @@ function diagramOps(e: Extract<TimedElement, { type: "diagram" }>, t: number, o:
       ops.push({
         type: "text",
         x: n.x + n.w / 2,
-        y: cy + 40,
+        y: cy + size * 0.35 + subSize,
         text: n.sub,
-        font: regular(34),
+        font: regular(subSize),
         align: "center",
         color: theme.muted,
         opacity: no,
@@ -385,7 +394,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
     }
     case "box": {
       ops.push(...outlineOps(e.x, e.y, e.w, e.h, colorOf(e.color), o, clamp01((t - e.t0) / GROW)));
-      text(e.x + 24, e.y + 60, e.title, 40, theme.ink, { font: smallCaps(40), letterSpacing: 3 });
+      if (e.title) text(e.x + 24, e.y + 60, e.title, 40, theme.ink, { font: smallCaps(40), letterSpacing: 3 });
       if (e.sub) text(e.x + 24, e.y + 114, e.sub, 36, theme.muted);
       break;
     }
@@ -492,7 +501,8 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
 export function frameAt(part: TimedPart, t: number, level: number, speaking = true): DrawOp[] {
   const ops: DrawOp[] = presence(level, part, t, speaking);
   part.elements.forEach((e, i) => {
-    const o = opacityOf(e, t);
+    // An element that lasts to the end holds there, so a closing pause question stays readable (#39).
+    const o = opacityOf(e, t, e.t1 >= part.durationSec - 1e-3);
     if (o > 0) ops.push(...drawElement(e, t, o, (j) => clipKey(part.n, i, j)));
   });
   ops.push(...captionOps(part, t, measure));
