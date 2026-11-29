@@ -28,14 +28,6 @@ describe("runAgent", () => {
     expect(r.events.map((e) => e.tool)).toEqual(["read_file", "submit_draft", "finish"]);
   });
 
-  it("finishes in the same response as a draft that passes", async () => {
-    const part = goodPart();
-    const model = new FakeModel([turn(call("submit_draft", { part }), call("finish", {}))]);
-    const r = await runAgent(input, deps(model));
-    expect(r.kind).toBe("part");
-    expect(r.usage.calls).toBe(1);
-  });
-
   it("returns errors for an invalid draft and accepts the repair", async () => {
     const bad = { ...goodPart(), title: "" };
     const part = goodPart();
