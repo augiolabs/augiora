@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { compilePart } from "../src/scene/compile";
 import { parseNarration } from "../src/scene/narration";
 import { validatePart } from "../src/scene/validate";
+import { validateTheme, type Theme } from "../src/theme/validate";
 import { LocalWhisperAligner, RestAligner } from "../src/tts/align";
 import { AlignedTts } from "../src/tts/aligned";
 import { ElevenLabsTts } from "../src/tts/elevenlabs";
@@ -14,6 +15,7 @@ import { webCredit, type ClipEvent, type ClipLibrary } from "../src/scene/clip";
 import type { AuthoredPart, ClipSource, PhotoSource, TimedPart } from "../src/scene/types";
 import { loadClips } from "./clip";
 import { Mp3Tts } from "./mp3-tts";
+import { PlatformTts } from "./platform-tts";
 import { copyPhotos, loadPhotos } from "./photo";
 import type { PhotoLibrary } from "../src/scene/photo";
 import { DEFAULT_SLUG, contentPaths } from "./thread-check";
@@ -48,7 +50,18 @@ function readParts(
   });
 }
 
-/** Validates and compiles every authored part, then writes feed.json and one audio file per part. */
+/** The creator's look from augio.json next to the thread, checked as publish checks it; none when there is none. */
+function themeOf(threadPath: string): Theme | undefined {
+  const path = join(dirname(threadPath), "augio.json");
+  if (!existsSync(path)) return undefined;
+  const theme = (JSON.parse(readFileSync(path, "utf8")) as { theme?: unknown }).theme;
+  if (theme === undefined) return undefined;
+  const v = validateTheme(theme);
+  if (!v.ok) throw new Error(v.errors.map((e) => `augio.json: ${e}`).join("\n"));
+  return v.theme;
+}
+
+/** Validates and compiles every authored part, then writes feed.json (with the creator's theme) and one audio file per part. */
 export async function buildThread({
   threadPath,
   outDir,
@@ -57,6 +70,7 @@ export async function buildThread({
   photosDir,
   urlBase = "/feed",
 }: BuildOptions): Promise<{ parts: TimedPart[]; version: number; photos?: Record<string, PhotoSource> }> {
+  const theme = themeOf(threadPath);
   const dir = clipsDir ?? join(dirname(threadPath), "clips");
   const lib = loadClips(dir);
   const picDir = photosDir ?? join(dirname(threadPath), "photos");
@@ -83,13 +97,24 @@ export async function buildThread({
   const feedPath = join(outDir, "feed.json");
   let version = 1;
   if (existsSync(feedPath)) {
-    const prev = JSON.parse(readFileSync(feedPath, "utf8")) as { parts: unknown; version: number; photos?: unknown };
+    const prev = JSON.parse(readFileSync(feedPath, "utf8")) as {
+      parts: unknown;
+      version: number;
+      photos?: unknown;
+      theme?: unknown;
+    };
     const same =
       JSON.stringify(prev.parts) === JSON.stringify(parts) &&
-      JSON.stringify(prev.photos ?? {}) === JSON.stringify(photos);
+      JSON.stringify(prev.photos ?? {}) === JSON.stringify(photos) &&
+      JSON.stringify(prev.theme ?? null) === JSON.stringify(theme ?? null);
     version = same ? prev.version : prev.version + 1;
   }
-  const feed = Object.keys(photos).length ? { parts, version, photos } : { parts, version };
+  const feed = {
+    parts,
+    version,
+    ...(Object.keys(photos).length ? { photos } : {}),
+    ...(theme ? { theme } : {}),
+  };
   writeFileSync(feedPath, JSON.stringify(feed, null, 2) + "\n");
   return feed;
 }
@@ -227,8 +252,31 @@ export async function selectVoice(
     const el = new ElevenLabsTts({ apiKey, voiceId });
     return { tts: new CachedTts(el, join(root, ".cache/tts"), el.identity), label: "ElevenLabs" };
   }
+  if (voice === "platform") {
+    // The platform voices the script (POST /api/creator/speak): the creator's token and API, never a voice key.
+    const token = readVar(root, "AUGIO_TOKEN", [".env.augio"]);
+    const api = arg(argv, "--api") ?? readVar(root, "AUGIO_API", [".env.augio"]);
+    if (!token || !api) {
+      console.error("AUGIO_TOKEN and AUGIO_API must be set (env or .env.augio) for --voice platform");
+      process.exitCode = 2;
+      return null;
+    }
+    const language = arg(argv, "--lang") ?? over.language ?? (process.env.AGU_LANGUAGE || "en");
+    const pv = new PlatformTts({
+      api,
+      token,
+      language,
+      voice: {
+        id: over.voice ?? DEFAULT_GEMINI_VOICE,
+        style: over.style ?? DEFAULT_VOICE_STYLE,
+        model: over.model ?? GEMINI_TTS_MODEL,
+      },
+    });
+    const cache = new CachedTts(pv, join(root, ".cache/tts"), pv.identity);
+    return { tts: cache, label: `platform (${pv.identity.split("|")[1]})`, cache };
+  }
   if (voice !== "gemini") {
-    console.error(`unknown voice ${JSON.stringify(voice)}; use fake, gemini or elevenlabs`);
+    console.error(`unknown voice ${JSON.stringify(voice)}; use fake, gemini, elevenlabs or platform`);
     process.exitCode = 2;
     return null;
   }

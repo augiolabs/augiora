@@ -3,6 +3,7 @@ import type { TtsProvider } from "../tts/types";
 import { TtsTimingError } from "../tts/types";
 import { CLIP_BOX, resolveCameraRect, type ClipEvent } from "./clip";
 import { CREDIT_BAND, creditLine, photoBox } from "./photo";
+import { layoutDiagram } from "./diagram";
 import type { AuthoredPart, ClipSource, Element, PhotoSource, TimedElement, TimedPart } from "./types";
 
 /**
@@ -147,6 +148,24 @@ function timedElement(
     const h = el.h ?? CLIP_BOX.y + CLIP_BOX.h - (credits.length ? CREDIT_BAND : 0) - y;
     if (!credits.length) return { ...el, h, t0, t1, panes };
     return { ...el, h, t0, t1, panes, credit: credits.join(" · ") };
+  }
+  if (el.type === "diagram") {
+    // A node shows from its own marker (never before the diagram); an arrow once both its nodes are shown, or later.
+    const { nodes, edges } = layoutDiagram(el);
+    const box = new Map(nodes.map((b) => [b.id, b]));
+    const shown = new Map(el.nodes.map((n) => [n.id, Math.max(t0, n.at ? resolve(n.at) : t0)]));
+    return {
+      ...el,
+      t0,
+      t1,
+      nodes: el.nodes.map((n) => ({ ...n, ...box.get(n.id)!, t0: shown.get(n.id)! })),
+      edges: el.edges.flatMap((e) => {
+        const path = edges.find((p) => p.from === e.from && p.to === e.to);
+        if (!path) return [];
+        const after = Math.max(shown.get(e.from)!, shown.get(e.to)!);
+        return [{ ...e, points: path.points, t0: e.at ? Math.max(after, resolve(e.at)) : after }];
+      }),
+    };
   }
   if (el.type === "code" && el.highlight) {
     return { ...el, t0, t1, highlight: el.highlight.map((h) => ({ ...h, t0: resolve(h.at) })) };

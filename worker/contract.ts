@@ -13,6 +13,7 @@ import { CONTRAST_FLOORS } from "../src/theme/validate";
 import { CONTENT_TYPES, LIMITS } from "./augio";
 import { MAX_CURATED_BYTES, TEXT_FILE_BYTES } from "./creator-api";
 import { LANGUAGES } from "./publish-compile";
+import { DEFAULT_SPEAK_DAILY_LIMIT, MAX_SPEAK_CHARS } from "./speak";
 
 /**
  * The platform's rules as data, for the creator's local skills (augio-skills): what a version may hold and what a
@@ -22,7 +23,7 @@ import { LANGUAGES } from "./publish-compile";
 export const CONTRACT_VERSION = 1;
 
 /** Element types a follow-up may draw: the validator's types without `clip` (follow-ups have no recordings yet). */
-const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "photo"] as const;
+const FOLLOWUP_ELEMENTS = ["text", "box", "pill", "arrow", "code", "diagram", "photo"] as const;
 
 export function contract() {
   return {
@@ -47,6 +48,7 @@ export function contract() {
       servedToBrowsers: false,
     },
     theme: { fonts: FONT_MENU, contrastFloors: CONTRAST_FLOORS },
+    speak: { scope: "voice", maxChars: MAX_SPEAK_CHARS, dailyCallsDefault: DEFAULT_SPEAK_DAILY_LIMIT },
     followups: {
       tools: TOOLS.map((t) => t.name),
       elements: FOLLOWUP_ELEMENTS,

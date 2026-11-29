@@ -15,6 +15,8 @@ export type TextElement = Timing & {
   color: Color;
   maxWidth?: number;
   align?: "left" | "center" | "right";
+  /** "bold" sets the text in the serif's 500 weight, for a title card. */
+  weight?: "regular" | "bold";
 };
 
 export type BoxElement = Timing & {
@@ -44,6 +46,9 @@ export type ArrowElement = Timing & {
   label?: string;
 };
 
+/** Languages the code panel colours; anything else is shown as plain text. */
+export type CodeLang = "ts" | "js" | "json" | "sh" | "sql" | "yaml" | "md" | "text";
+
 export type CodeElement = Timing & {
   type: "code";
   x: number;
@@ -51,6 +56,30 @@ export type CodeElement = Timing & {
   w: number;
   lines: string[];
   highlight?: { at: string; from: number; to: number }[];
+  /** The file the lines come from, shown as the panel's header. */
+  file?: string;
+  /** Line number of the first line; when set, numbers run down a gutter. */
+  start?: number;
+  lang?: CodeLang;
+};
+
+/** A box of a diagram; it appears on `at` (default: the diagram's own). */
+export type DiagramNode = { id: string; label: string; sub?: string; at?: string; color?: Color };
+/** An arrow of a diagram; it grows on `at` (default: when both its nodes are shown). */
+export type DiagramEdge = { from: string; to: string; label?: string; at?: string; dashed?: boolean };
+
+/**
+ * Boxes and arrows the platform lays out in layers (src/scene/diagram.ts), top to bottom, filling the region (default
+ * the safe area under a title line), so an author names what connects to what and never places a box by hand.
+ */
+export type DiagramElement = Timing & {
+  type: "diagram";
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
 };
 
 /**
@@ -106,7 +135,15 @@ export type PhotoElement = Timing & {
   camera?: PhotoCameraKey[];
 };
 
-export type Element = TextElement | BoxElement | PillElement | ArrowElement | CodeElement | ClipElement | PhotoElement;
+export type Element =
+  | TextElement
+  | BoxElement
+  | PillElement
+  | ArrowElement
+  | CodeElement
+  | DiagramElement
+  | ClipElement
+  | PhotoElement;
 
 /** `at` is a marker: a phrase that appears verbatim in the part's narration. */
 export type AuthoredScene = { at: string; elements: Element[] };
@@ -173,6 +210,9 @@ export type PhotoSource = {
   credit: PhotoCredit;
 };
 
+export type TimedDiagramNode = DiagramNode & { x: number; y: number; w: number; h: number; t0: number };
+export type TimedDiagramEdge = DiagramEdge & { points: [number, number][]; t0: number };
+
 /** An element with its visible window in seconds; code highlights also carry a start time. */
 export type TimedElement = Element extends infer E
   ? E extends CodeElement
@@ -200,7 +240,9 @@ export type TimedElement = Element extends infer E
               credit: string;
               camera: (TimedCameraKey & { dur?: number })[];
             }
-        : E & Times
+        : E extends DiagramElement
+          ? Omit<E, "nodes" | "edges"> & Times & { nodes: TimedDiagramNode[]; edges: TimedDiagramEdge[] }
+          : E & Times
   : never;
 
 export type TimedPart = {

@@ -76,7 +76,13 @@ async function readAugio(req: Request, env: Env, a: LiveAugio, now: Date, full: 
   const parts = [...feed.parts, ...(sid ? await followups(env, a, sid, lastMain(feed)) : [])];
   if (!full) return json({ parts });
   return json({
-    config: { title: a.config.title, language: a.config.language, version: a.version, creator: a.creatorName },
+    config: {
+      title: a.config.title,
+      language: a.config.language,
+      version: a.version,
+      creator: a.creatorName,
+      ...(a.config.theme ? { theme: a.config.theme } : {}),
+    },
     parts,
     photos: feed.photos ?? {},
   });

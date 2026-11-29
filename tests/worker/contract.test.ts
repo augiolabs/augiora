@@ -9,6 +9,7 @@ import { CONTENT_TYPES, LIMITS, contentTypeFor } from "../../worker/augio";
 import { CONTRACT_VERSION, contract } from "../../worker/contract";
 import { MAX_CURATED_BYTES, TEXT_FILE_BYTES } from "../../worker/creator-api";
 import { routeRequest } from "../../worker/router";
+import { DEFAULT_SPEAK_DAILY_LIMIT, MAX_SPEAK_CHARS } from "../../worker/speak";
 import { makeEnv } from "./helpers";
 
 describe("GET /api/contract", () => {
@@ -35,6 +36,11 @@ describe("GET /api/contract", () => {
     expect(c.notes).toEqual({ folder: "curated/", totalBytes: MAX_CURATED_BYTES });
     expect(c.knowledge).toMatchObject({ file: KNOWLEDGE_PATH, bundleBytes: KNOWLEDGE_FILE_BYTES, ...KNOWLEDGE_LIMITS });
     expect(c.theme).toEqual({ fonts: FONT_MENU, contrastFloors: CONTRAST_FLOORS });
+    expect(c.speak).toEqual({
+      scope: "voice",
+      maxChars: MAX_SPEAK_CHARS,
+      dailyCallsDefault: DEFAULT_SPEAK_DAILY_LIMIT,
+    });
     expect(c.followups).toMatchObject({
       maxModelCalls: MAX_MODEL_CALLS,
       maxSearches: MAX_SEARCHES,

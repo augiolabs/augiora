@@ -1,6 +1,6 @@
 import type { TimedPart } from "../scene/types";
 import { MONOGRAM_BOTTOM, MONOGRAM_BOX } from "./monogram";
-import { THEME } from "./theme";
+import { activeTheme } from "./theme";
 import type { DrawOp, TextMeasurer } from "./frame";
 
 export type Word = TimedPart["captions"][number];
@@ -20,7 +20,7 @@ export const CAPTION_SIZE = 54;
 export const CAPTION_LEAD = 66;
 /** Captions share the bottom band with the monogram: from the left safe edge to just before the monogram's halo. */
 export const CAPTION_BOX = { x0: 60, x1: MONOGRAM_BOX.x0 - 8, baseline: MONOGRAM_BOTTOM } as const;
-const fontOf = (size: number) => `italic ${size}px ${THEME.serif}`;
+const fontOf = (size: number) => `italic ${size}px ${activeTheme().serif}`;
 
 const sentenceEnd = (w: Word) => /[.!?…:;]["'”’)]*$/.test(w.text);
 const comma = (w: Word) => /[,–—]["'”’)]*$/.test(w.text);
@@ -149,7 +149,7 @@ export function captionOps(part: TimedPart, t: number, measure: TextMeasurer): D
         text: w.text,
         font,
         align: "left",
-        color: k === c.active ? THEME.emphasis : THEME.ink,
+        color: k === c.active ? activeTheme().emphasis : activeTheme().ink,
         opacity: 1,
       });
       before += `${w.text} `;
