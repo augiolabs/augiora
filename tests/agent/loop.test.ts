@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MODEL_CALLS, runAgent } from "../../src/agent/loop";
+import { MAX_GREPS, MAX_MODEL_CALLS, runAgent } from "../../src/agent/loop";
 import { FakeModel, FakeSearch } from "../../src/agent/fakes";
 import { call, goodPart, researchPart } from "./helpers";
 
-const input = { question: "How does it work?", curated: [{ id: "doc1", text: "Curated text about X." }] };
+const input = { question: "How does it work?", files: [{ path: "notes/doc1.md", text: "Curated text about X." }] };
 const turn = (...toolCalls: ReturnType<typeof call>[]) => ({ toolCalls });
 
 function deps(
@@ -17,7 +17,7 @@ describe("runAgent", () => {
   it("reads, drafts, reviews and finishes into a part", async () => {
     const part = goodPart();
     const model = new FakeModel([
-      turn(call("read_curated", { id: "doc1" })),
+      turn(call("read_file", { path: "notes/doc1.md" })),
       turn(call("submit_draft", { part })),
       turn(call("review_draft", { part })),
       turn(call("finish", {})),
@@ -26,7 +26,7 @@ describe("runAgent", () => {
     expect(r.kind).toBe("part");
     if (r.kind === "part") expect(r.part).toEqual(part);
     expect(r.usage.calls).toBe(4);
-    expect(r.events.map((e) => e.tool)).toEqual(["read_curated", "submit_draft", "review_draft", "finish"]);
+    expect(r.events.map((e) => e.tool)).toEqual(["read_file", "submit_draft", "review_draft", "finish"]);
   });
 
   it("returns errors for an invalid draft and accepts the repair", async () => {
@@ -44,7 +44,7 @@ describe("runAgent", () => {
   });
 
   it("never makes a model call past the cap and refuses", async () => {
-    const model = new FakeModel(Array.from({ length: 30 }, () => turn(call("read_curated", { id: "doc1" }))));
+    const model = new FakeModel(Array.from({ length: 30 }, () => turn(call("read_file", { path: "notes/doc1.md" }))));
     const r = await runAgent(input, deps(model));
     expect(model.calls.length).toBe(MAX_MODEL_CALLS);
     expect(r.kind).toBe("refusal");
@@ -147,24 +147,24 @@ describe("runAgent", () => {
   });
 
   it("turns malformed tool arguments into a tool error", async () => {
-    const model = new FakeModel([turn(call("read_curated", "{not json")), turn(call("refuse", { message: "x" }))]);
+    const model = new FakeModel([turn(call("read_file", "{not json")), turn(call("refuse", { message: "x" }))]);
     const r = await runAgent(input, deps(model));
     expect(r.kind).toBe("refusal");
     expect(model.calls[1]!.messages.at(-1)!.content).toMatch(/error/i);
     expect(r.usage.calls).toBe(2);
   });
 
-  it("errors on unknown curated ids", async () => {
-    const model = new FakeModel([turn(call("read_curated", { id: "nope" })), turn(call("refuse", { message: "x" }))]);
+  it("errors on an unknown path and tells the model how to find one", async () => {
+    const model = new FakeModel([turn(call("read_file", { path: "nope.md" })), turn(call("refuse", { message: "x" }))]);
     await runAgent(input, deps(model));
-    expect(model.calls[1]!.messages.at(-1)!.content).toMatch(/unknown/i);
+    expect(model.calls[1]!.messages.at(-1)!.content).toMatch(/no file .*list_files/);
   });
 
   it("wraps each model and tool call in a deterministic step", async () => {
     const part = goodPart();
     const names: string[] = [];
     const model = new FakeModel([
-      turn(call("read_curated", { id: "doc1" }), call("run_script", { code: "1+1" })),
+      turn(call("read_file", { path: "notes/doc1.md" }), call("run_script", { code: "1+1" })),
       turn(call("submit_draft", { part })),
       turn(call("review_draft", { part })),
       turn(call("finish", {})),
@@ -249,9 +249,61 @@ describe("runAgent", () => {
     expect(r.usage.calls).toBe(3);
   });
 
+  it("lists notes and thread paths and counts knowledge files in the question block", async () => {
+    const model = new FakeModel([turn(call("refuse", { message: "x" }))]);
+    const files = [
+      { path: "notes/source.md", text: "post" },
+      { path: "thread/part-1.md", text: "# Part 1" },
+      { path: "knowledge/a.ts", text: "a" },
+      { path: "knowledge/b.ts", text: "b" },
+    ];
+    await runAgent({ question: "q", files }, deps(model));
+    const block = JSON.parse(model.calls[0]!.messages[1]!.content!.split("\n")[1]!);
+    expect(block.files).toEqual(["notes/source.md", "thread/part-1.md"]);
+    expect(block.knowledge_files).toBe(2);
+  });
+
+  it("adds the reader block only when it holds a position or earlier questions", async () => {
+    const reader = {
+      position: { part: 2, kind: "main" as const, title: "Two", second: 14, said: "the second idea" },
+      earlier: [{ question: "What is X?", status: "done", answer: { title: "X", narration: "X is a thing." } }],
+    };
+    const withReader = new FakeModel([turn(call("refuse", { message: "x" }))]);
+    await runAgent({ ...input, reader }, deps(withReader));
+    const first = withReader.calls[0]!.messages[1]!.content!;
+    expect(first).toContain("<<<DATA reader>>>");
+    expect(JSON.parse(first.split("<<<DATA reader>>>\n")[1]!.split("\n")[0]!)).toEqual(reader);
+    const empty = new FakeModel([turn(call("refuse", { message: "x" }))]);
+    await runAgent({ ...input, reader: { earlier: [] } }, deps(empty));
+    expect(empty.calls[0]!.messages[1]!.content).not.toContain("<<<DATA reader>>>");
+  });
+
+  it("lets run_script read the tree", async () => {
+    const model = new FakeModel([
+      turn(call("run_script", { code: 'files.read("notes/doc1.md").length' })),
+      turn(call("refuse", { message: "x" })),
+    ]);
+    await runAgent(input, deps(model));
+    expect(model.calls[1]!.messages.at(-1)!.content).toContain(`"value":${"Curated text about X.".length}`);
+  });
+
+  it("caps grep at MAX_GREPS per run, counted across turns", async () => {
+    const model = new FakeModel([
+      turn(...Array.from({ length: 8 }, (_, i) => call("grep", { pattern: "X" }, `g${i}`))),
+      turn(...Array.from({ length: 8 }, (_, i) => call("grep", { pattern: "X" }, `h${i}`))),
+      turn(...Array.from({ length: 5 }, (_, i) => call("grep", { pattern: "X" }, `k${i}`))),
+      turn(call("refuse", { message: "x" })),
+    ]);
+    await runAgent(input, deps(model));
+    const tools = model.calls[3]!.messages.filter((m) => m.role === "tool");
+    expect(tools[0]!.content).toContain('"line":1');
+    expect(tools[MAX_GREPS - 1]!.content).toContain('"line":1');
+    expect(tools[MAX_GREPS]!.content).toMatch(/limited to 20 searches/);
+  });
+
   it("runs at most 8 tool calls per response", async () => {
     const model = new FakeModel([
-      turn(...Array.from({ length: 10 }, (_, i) => call("read_curated", { id: "doc1" }, `r${i}`))),
+      turn(...Array.from({ length: 10 }, (_, i) => call("read_file", { path: "notes/doc1.md" }, `r${i}`))),
       turn(call("refuse", { message: "x" })),
     ]);
     const r = await runAgent(input, deps(model));

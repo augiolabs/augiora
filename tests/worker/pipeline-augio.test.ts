@@ -70,11 +70,11 @@ async function setup(
     slug: "intro",
     files: await augioFilesFromContent("stand-in", config),
   });
-  const ask = async (id: string, text: string, sid = "a".repeat(32)) => {
+  const ask = async (id: string, text: string, sid = "a".repeat(32), part = 1, second = 0) => {
     await made.env.DB.prepare(
-      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, ?, 1, 0, ?, ?, 1)",
+      "INSERT INTO questions (id, text, part, second, augio_id, session_id, version) VALUES (?, ?, ?, ?, ?, ?, 1)",
     )
-      .bind(id, text, seeded.augioId, sid)
+      .bind(id, text, part, second, seeded.augioId, sid)
       .run();
   };
   return { ...made, ...seeded, ask };
@@ -97,14 +97,79 @@ function spies() {
   };
 }
 
+/** The reader block of the agent's first call, or undefined. */
+function readerBlock(seen: Message[][]): any {
+  const first = seen[0]![1]!.content!;
+  const at = first.indexOf("<<<DATA reader>>>\n");
+  return at < 0 ? undefined : JSON.parse(first.slice(at).split("\n")[1]!);
+}
+
+describe("the reader's context (#1)", () => {
+  it("brings the part and second the reader paused at to the first call, with what was being said", async () => {
+    const t = await setup();
+    await t.ask(Q1, "What did you mean there?", "a".repeat(32), 2, 6);
+    const s = spies();
+    await processQuestion(t.env, Q1, direct, s.deps);
+    const r = readerBlock(s.seen);
+    expect(r.position).toMatchObject({ part: 2, kind: "main", title: "Give it the context", second: 6 });
+    expect(r.position.said.length).toBeGreaterThan(10);
+    expect(r.earlier).toBeUndefined();
+  });
+
+  it("includes this session's earlier follow-up and never another session's", async () => {
+    const t = await setup();
+    const mine = "a".repeat(32);
+    await t.ask(Q1, "How does the loop work?", mine);
+    await processQuestion(t.env, Q1, direct, spies().deps);
+    await t.ask(Q2, "Someone else's question", "b".repeat(32));
+    await processQuestion(t.env, Q2, direct, spies().deps);
+    await t.ask(Q3, "And then?", mine);
+    const s = spies();
+    await processQuestion(t.env, Q3, direct, s.deps);
+    const r = readerBlock(s.seen);
+    expect(r.earlier).toHaveLength(1);
+    expect(r.earlier[0]).toMatchObject({ question: "How does the loop work?", status: "done" });
+    expect(r.earlier[0].answer.title).toBe("How the loop runs");
+    expect(JSON.stringify(r)).not.toContain("Someone else's question");
+  });
+
+  it("maps a part past the main thread to this session's follow-up and drops a number it cannot place", async () => {
+    const t = await setup();
+    const mine = "a".repeat(32);
+    await t.ask(Q1, "How does the loop work?", mine);
+    await processQuestion(t.env, Q1, direct, spies().deps);
+    // The player numbers this session's first follow-up 3 + 1 = 4.
+    await t.ask(Q2, "Why that order?", mine, 4, 2);
+    const s = spies();
+    await processQuestion(t.env, Q2, direct, s.deps);
+    expect(readerBlock(s.seen).position).toMatchObject({ part: 4, kind: "followup", title: "How the loop runs" });
+    // Another session has no follow-up 4, and part 99 is nowhere.
+    await t.ask(Q3, "Why that order?", "b".repeat(32), 4, 2);
+    const other = spies();
+    await processQuestion(t.env, Q3, direct, other.deps);
+    expect(readerBlock(other.seen)).toBeUndefined();
+  });
+
+  it("lists the main thread as files the agent can read", async () => {
+    const t = await setup();
+    const ctx = await loadAugioContext(t.env, t.augioId, 1);
+    expect(ctx.thread.map((p) => p.title)).toEqual([
+      "Install it in five minutes",
+      "Give it the context",
+      "Start small, then scale",
+    ]);
+    expect(ctx.thread[0]!.narration.length).toBeGreaterThan(50);
+  });
+});
+
 describe("processQuestion for an augio", () => {
   it("shows the agent the version's curated notes and voices the AI line first, in the augio's language", async () => {
     const t = await setup();
     await t.ask(Q1, "How does the loop work?");
     const s = spies();
     await processQuestion(t.env, Q1, direct, s.deps);
-    const first = JSON.parse(s.seen[0]![1]!.content!.split("\n")[1]!) as { curated_ids: string[] };
-    expect(first.curated_ids).toEqual(["source"]);
+    const first = JSON.parse(s.seen[0]![1]!.content!.split("\n")[1]!) as { files: string[] };
+    expect(first.files).toEqual(["notes/source.md", "thread/part-1.md", "thread/part-2.md", "thread/part-3.md"]);
     expect(s.spoken).toHaveLength(1);
     expect(
       s.spoken[0]!.startsWith("Ezt a választ mesterséges intelligencia készítette. Forrás: fuszti anyagai. "),
@@ -239,8 +304,8 @@ describe("processQuestion for an augio", () => {
     await seedAugio(t.env, { handle: "fuszti", slug: "intro", files: v2, version: 2, token: t.token });
     const s = spies();
     await processQuestion(t.env, Q1, direct, s.deps);
-    const ids = (JSON.parse(s.seen[0]![1]!.content!.split("\n")[1]!) as { curated_ids: string[] }).curated_ids;
-    expect(ids).toEqual(["source"]);
+    const files = (JSON.parse(s.seen[0]![1]!.content!.split("\n")[1]!) as { files: string[] }).files;
+    expect(files.filter((f) => f.startsWith("notes/"))).toEqual(["notes/source.md"]);
     const ctx = await loadAugioContext(t.env, t.augioId, 2);
     expect(ctx.curated.map((c) => c.id).sort()).toEqual(["extra", "source"]);
     expect(ctx.mainLast).toBe(3);

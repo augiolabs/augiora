@@ -103,7 +103,10 @@ export async function main(root: string, argv = process.argv.slice(2)) {
   for (const [i, question] of QUESTIONS.entries()) {
     const m = budgeted(createOpenRouterModel({ baseUrl, apiKey: key, model }), total);
     try {
-      const r = await runAgent({ question, curated }, { model: m, search });
+      const r = await runAgent(
+        { question, files: curated.map((d) => ({ path: `notes/${d.id}.md`, text: d.text })) },
+        { model: m, search },
+      );
       console.log(
         `#${i + 1} ${r.kind}  calls=${r.usage.calls} tokens=${r.usage.promptTokens}+${r.usage.completionTokens} total=$${total.spent.toFixed(4)}`,
       );

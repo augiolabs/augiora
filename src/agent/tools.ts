@@ -2,12 +2,16 @@ import type { PhotoLibrary } from "../scene/photo";
 import { validatePart } from "../scene/validate";
 import type { AuthoredPart } from "../scene/types";
 import { FIXED_REFUSAL } from "./prompt";
-import { runScript } from "./sandbox";
+import { grepFiles, runScript } from "./sandbox";
+import { MAX_READ_LINES, type FileTree } from "./tree";
 import type { SearchProvider, SearchResult, ToolCall, ToolSpec } from "./types";
 
-export const MAX_MODEL_CALLS = 12;
+/** Raised from 12 when the agent started reading files by range (ADR 0002); not yet measured on a live run. */
+export const MAX_MODEL_CALLS = 20;
 export const MAX_SEARCHES = 1;
 export const MAX_SCRIPTS = 5;
+export const MAX_GREPS = 20;
+const MAX_PATTERN = 200;
 export const MAX_CALLS_PER_TURN = 8;
 export const MAX_SCRIPT_OUTPUT = 20_000;
 export const MAX_REFUSAL = 500;
@@ -17,9 +21,28 @@ const partSchema = { type: "object", description: "The full part object." };
 
 export const TOOLS: ToolSpec[] = [
   {
-    name: "read_curated",
-    description: "Read one curated document by id.",
-    parameters: obj({ id: { type: "string" } }, ["id"]),
+    name: "list_files",
+    description: `List file paths in the tree with their line counts, at most 200. A glob without "/" matches file names.`,
+    parameters: obj({ glob: { type: "string", description: 'e.g. "knowledge/src/**/*.ts" or "*.md"' } }, []),
+  },
+  {
+    name: "read_file",
+    description: `Read numbered lines of one file, at most ${MAX_READ_LINES} per call. Read only the range you need.`,
+    parameters: obj(
+      {
+        path: { type: "string" },
+        offset: { type: "integer", description: "first line, from 1" },
+        limit: { type: "integer", description: `lines, at most ${MAX_READ_LINES}` },
+      },
+      ["path"],
+    ),
+  },
+  {
+    name: "grep",
+    description: "Search lines with a JavaScript regular expression. Returns at most 50 matches with path and line.",
+    parameters: obj({ pattern: { type: "string" }, glob: { type: "string" }, ignore_case: { type: "boolean" } }, [
+      "pattern",
+    ]),
   },
   {
     name: "search",
@@ -28,7 +51,8 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "run_script",
-    description: "Run JavaScript in a sandbox (no network). The last expression is returned.",
+    description:
+      "Run JavaScript in a sandbox (no network). files.list(glob) and files.read(path) read the tree. The last expression is returned.",
     parameters: obj({ code: { type: "string" } }, ["code"]),
   },
   {
@@ -51,7 +75,7 @@ export const TOOLS: ToolSpec[] = [
 
 /** What the loop knows between tool calls. Rebuilt from effects, so cached steps replay correctly. */
 export type ToolState = {
-  curated: Record<string, string>;
+  tree: FileTree;
   /** Library photos a draft may place by name. */
   photos: PhotoLibrary;
   draft?: AuthoredPart;
@@ -64,6 +88,7 @@ export type ToolState = {
   reviewedAt?: number;
   searchUrls: string[];
   scripts: number;
+  greps: number;
 };
 
 export type Effect =
@@ -71,6 +96,7 @@ export type Effect =
   | { kind: "reviewed" }
   | { kind: "searched"; urls: string[] }
   | { kind: "script" }
+  | { kind: "grep" }
   | { kind: "done" }
   | { kind: "refuse"; message: string };
 
@@ -87,6 +113,7 @@ export function applyEffect(s: ToolState, e: Effect | undefined): void {
     s.searched = e.urls.length > 0;
     s.searchUrls = e.urls;
   } else if (e.kind === "script") s.scripts++;
+  else if (e.kind === "grep") s.greps++;
 }
 
 export function stable(v: unknown): string {
@@ -159,13 +186,36 @@ export async function executeTool(
   const a = p.args;
   try {
     switch (c.name) {
-      case "read_curated": {
-        if (typeof a.id !== "string") return err("id must be a string");
-        if (!Object.hasOwn(s.curated, a.id))
-          return err(
-            `unknown curated id ${JSON.stringify(a.id)}; known ids: ${Object.keys(s.curated).join(", ") || "none"}`,
-          );
-        return { output: { id: a.id, text: s.curated[a.id] } };
+      case "list_files": {
+        const glob = a.glob ?? "";
+        if (typeof glob !== "string" || glob.length > MAX_PATTERN)
+          return err(`glob must be a string of at most ${MAX_PATTERN} characters`);
+        return { output: s.tree.list(glob) };
+      }
+      case "read_file": {
+        if (typeof a.path !== "string") return err("path must be a string");
+        const offset = a.offset ?? 1;
+        const limit = a.limit ?? MAX_READ_LINES;
+        if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 1)
+          return err("offset must be a whole number from 1");
+        if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1)
+          return err(`limit must be a whole number from 1 to ${MAX_READ_LINES}`);
+        const r = s.tree.read(a.path, offset, limit);
+        return "error" in r ? err(r.error) : { output: r };
+      }
+      case "grep": {
+        if (typeof a.pattern !== "string" || a.pattern === "" || a.pattern.length > MAX_PATTERN)
+          return err(`pattern must be a non-empty string of at most ${MAX_PATTERN} characters`);
+        if (a.glob !== undefined && (typeof a.glob !== "string" || a.glob.length > MAX_PATTERN))
+          return err(`glob must be a string of at most ${MAX_PATTERN} characters`);
+        if (a.ignore_case !== undefined && typeof a.ignore_case !== "boolean")
+          return err("ignore_case must be true or false");
+        if (s.greps >= MAX_GREPS) return err(`grep is limited to ${MAX_GREPS} searches per run`);
+        const r = await grepFiles(s.tree, a.pattern, {
+          ...(a.glob !== undefined ? { glob: a.glob as string } : {}),
+          ignoreCase: a.ignore_case === true,
+        });
+        return { output: "error" in r ? { error: r.error } : r, effect: { kind: "grep" } };
       }
       case "search": {
         if (typeof a.q !== "string" || a.q.trim() === "" || a.q.length > 300)
@@ -182,7 +232,7 @@ export async function executeTool(
       case "run_script": {
         if (typeof a.code !== "string") return err("code must be a string");
         if (s.scripts >= MAX_SCRIPTS) return err(`run_script is limited to ${MAX_SCRIPTS} scripts per run`);
-        const r = await runScript(a.code);
+        const r = await runScript(a.code, s.tree);
         const json = JSON.stringify(r) ?? '{"ok":false}';
         const out =
           json.length > MAX_SCRIPT_OUTPUT ? { ok: r.ok, truncated: true, output: json.slice(0, MAX_SCRIPT_OUTPUT) } : r;

@@ -2,7 +2,7 @@ import { runAgent } from "../src/agent/loop";
 import type { ModelProvider, SearchProvider, StepRunner } from "../src/agent/types";
 import { compilePart } from "../src/scene/compile";
 import { parseNarration } from "../src/scene/narration";
-import type { AuthoredPart, PhotoSource } from "../src/scene/types";
+import type { AuthoredPart, PhotoSource, TimedPart } from "../src/scene/types";
 import type { TtsProvider } from "../src/tts/types";
 import { aiLine, withAiLine } from "./ai-line";
 import { versionPrefix } from "./augio";
@@ -11,6 +11,7 @@ import { curatedFor } from "./content";
 import { providersFor, type VoiceConfig } from "./fakes";
 import { mainPartsStrict, photoLibrary } from "./feed";
 import type { AugioConfig } from "./publish-compile";
+import { noteFiles, readerContext, threadFiles, threadOf, type ThreadPart } from "./reader";
 
 /** Cloudflare Workflows persists at most 1 MiB (2^20 bytes) per step result; stay clearly under it. */
 export const MAX_STEP_BYTES = 900_000;
@@ -61,9 +62,10 @@ export function pipelineDeps(env: Env, cfg?: VoiceConfig): PipelineDeps {
   };
 }
 
-/** Everything one augio version gives a follow-up: its notes, its photo library, its voice settings and where its main thread ends. */
+/** Everything one augio version gives a follow-up: its notes, its main thread, its photo library, its voice settings and where its main thread ends. */
 export type AugioContext = {
   curated: { id: string; text: string }[];
+  thread: ThreadPart[];
   photos: Record<string, PhotoSource>;
   config: AugioConfig;
   handle: string;
@@ -103,9 +105,10 @@ export async function loadAugioContext(env: Env, augioId: string, version: numbe
   );
   const feedObj = await env.AUDIO.get(`${prefix}feed.json`);
   if (!feedObj) throw new Error(`version ${version} of augio ${augioId} has no feed.json`);
-  const feed = (await feedObj.json()) as { parts: { n: number }[]; photos?: Record<string, PhotoSource> };
+  const feed = (await feedObj.json()) as { parts: TimedPart[]; photos?: Record<string, PhotoSource> };
   const ctx: AugioContext = {
     curated,
+    thread: threadOf(feed.parts),
     photos: feed.photos ?? {},
     config: JSON.parse(row.config) as AugioConfig,
     handle: row.handle,
@@ -129,7 +132,15 @@ function audioKind(b: Uint8Array): { ext: string; mime: string } {
   return { ext: "bin", mime: "application/octet-stream" };
 }
 
-type Loaded = { text: string; augioId: string; sessionId: string; version: number | null };
+/** `part` and `second` are where the player says the reader paused; absent in a step cached before they were loaded. */
+type Loaded = {
+  text: string;
+  augioId: string;
+  sessionId: string;
+  version: number | null;
+  part?: number;
+  second?: number;
+};
 
 /**
  * Runs one question: every model and tool call is its own step, so a retried Workflow replays cached results.
@@ -146,11 +157,27 @@ export async function processQuestion(
   const step = guardSteps(rawStep);
   try {
     const q: Loaded = await step("load", async () => {
-      const row = await env.DB.prepare("SELECT text, augio_id, session_id, version FROM questions WHERE id = ?")
+      const row = await env.DB.prepare(
+        "SELECT text, augio_id, session_id, version, part, second FROM questions WHERE id = ?",
+      )
         .bind(id)
-        .first<{ text: string; augio_id: string; session_id: string; version: number | null }>();
+        .first<{
+          text: string;
+          augio_id: string;
+          session_id: string;
+          version: number | null;
+          part: number;
+          second: number;
+        }>();
       if (!row) throw new Error(`question ${id} not found`);
-      return { text: row.text, augioId: row.augio_id, sessionId: row.session_id, version: row.version };
+      return {
+        text: row.text,
+        augioId: row.augio_id,
+        sessionId: row.session_id,
+        version: row.version,
+        part: row.part,
+        second: row.second,
+      };
     });
     const text = q.text;
     const inAugio = q.augioId !== "";
@@ -169,9 +196,14 @@ export async function processQuestion(
     };
     const d = typeof deps === "function" ? deps(cfg) : deps;
     const photos = ctx ? ctx.photos : await step("photos", () => photoLibrary(env));
-    const curated = ctx ? ctx.curated : d.curated;
+    const files = ctx ? [...noteFiles(ctx.curated), ...threadFiles(ctx.thread)] : noteFiles(d.curated);
+    // Only an augio question has a reading session; legacy questions all share an empty one, so they get no history.
+    const reader =
+      ctx && q.sessionId !== ""
+        ? await step("reader", () => readerContext(env, { ...q, id }, ctx!.thread, ctx!.mainLast))
+        : undefined;
     const result = await runAgent(
-      { question: text, curated, photos },
+      { question: text, files, photos, ...(reader ? { reader } : {}) },
       {
         model: d.model,
         search: d.search,

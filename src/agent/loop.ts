@@ -9,10 +9,11 @@ import {
   executeTool,
   type ToolState,
 } from "./tools";
+import { FileTree } from "./tree";
 import type { AgentDeps, AgentEvent, AgentInput, AgentResult, Message, RunUsage } from "./types";
 
 export { SYSTEM_PROMPT } from "./prompt";
-export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS } from "./tools";
+export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS, MAX_GREPS } from "./tools";
 
 /** Wraps untrusted text in a delimiter it cannot close: angle brackets are JSON-escaped. */
 export function dataBlock(label: string, value: unknown): string {
@@ -24,14 +25,16 @@ const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
 
 export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentResult> {
   const step = deps.stepRunner ?? runDirect;
+  const tree = new FileTree(input.files);
   const state: ToolState = {
-    curated: Object.fromEntries(input.curated.map((d) => [d.id, d.text])),
+    tree,
     photos: input.photos ?? {},
     reviewed: false,
     searchUsed: false,
     searched: false,
     searchUrls: [],
     scripts: 0,
+    greps: 0,
   };
   const usage: RunUsage = { calls: 0, promptTokens: 0, completionTokens: 0, cost: 0 };
   const events: AgentEvent[] = [];
@@ -41,13 +44,18 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     return { ...r, usage: u, events };
   };
 
+  // Notes and thread paths are listed; knowledge/ can hold thousands, so only its count is (list_files finds them).
+  const paths = tree.paths();
+  const knowledge = paths.filter((p) => p.startsWith("knowledge/")).length;
+  const reader = input.reader && (input.reader.position || input.reader.earlier?.length) ? input.reader : undefined;
   const messages: Message[] = [
     { role: "system", content: SYSTEM_PROMPT },
     {
       role: "user",
-      content: dataBlock("question", {
+      content: `${dataBlock("question", {
         question: input.question,
-        curated_ids: input.curated.map((d) => d.id),
+        files: paths.filter((p) => !p.startsWith("knowledge/")),
+        ...(knowledge ? { knowledge_files: knowledge } : {}),
         ...(input.photos && Object.keys(input.photos).length
           ? {
               photos: Object.entries(input.photos).map(([name, p]) => ({
@@ -58,7 +66,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
               })),
             }
           : {}),
-      }),
+      })}${reader ? `\n\n${dataBlock("reader", reader)}` : ""}`,
     },
   ];
 
