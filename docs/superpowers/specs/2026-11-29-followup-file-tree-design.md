@@ -1,6 +1,6 @@
 # The follow-up agent reads a file tree (design)
 
-2026-11-29. Agreed with the owner in conversation the same day ("you can implement"). Closes #1 in slice 1.
+2026-11-29. The owner approved the direction in conversation the same day ("you can implement"); the decisions below are the builder's and await the owner's review in the PR. Closes #1 in slice 1.
 
 ## Intent and why
 
@@ -72,8 +72,10 @@ instead of a local augiora checkout.
      a parsed bundle, its cache and a 32 MB QuickJS heap (16 MB before, raised so a script can hold a 1 MB file) inside a Worker's 128 MB.
    - Path rule of its own: relative, `/`-separated, no `..` or empty segments, at most 300 characters. Upper case and
      dot files are allowed (`README.md`, `.github/workflows/main.yml`).
-   - Refused names: `.env*`, `*.pem`, `*.key`, `id_rsa*`, `.dev.vars`. Refused text: private key blocks and the
-     narrow token shapes of AWS, GitHub, Slack, Google and Stripe. Each refusal names the path and line.
+   - Refused names: `.env` and `.env.*` (not `.example`, `.sample`, `.template`, `.dist`), `*.pem`, `*.key`, SSH
+     private keys, `.dev.vars`. Refused text: private key blocks and the narrow token shapes of AWS, GitHub, Slack,
+     Google and Stripe. Each refusal names the path and line. The CLI leaves files with refused names out (and names
+     them), so a repository copy with a local `.env` still packs; a token inside a file stops it.
    - Never served to browsers. Loaded lazily inside a tool step, never returned from a step (the 900,000-byte step
      limit), and cached per isolate with a 32 MB total.
    - The CLI packs `<augio>/knowledge/**` with the same validator before any upload.

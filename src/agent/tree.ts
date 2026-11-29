@@ -19,37 +19,96 @@ export type ReadResult =
   | { path: string; from: number; to: number; lines_total: number; text: string; next_offset?: number }
   | { error: string };
 
-const escapeRe = (s: string) => s.replace(/[.+^$()|[\]\\]/g, "\\$&");
+/** A longer glob matches nothing; tools refuse it with a message first. */
+export const MAX_GLOB = 200;
+/** Alternatives a glob's `{a,b}` groups may expand to. */
+const MAX_ALTERNATIVES = 32;
 
-/** `**` spans folders, `*` and `?` stay inside one, `{a,b}` picks one. A glob without `/` matches the file name anywhere. */
-export function globMatcher(glob: string): (path: string) => boolean {
-  let re = "";
+/** Expands `{a,b}` groups (not nested) into plain globs; a `{` without its `}` stays a literal character. */
+function expandBraces(glob: string): string[] {
+  const open = glob.indexOf("{");
+  const close = open < 0 ? -1 : glob.indexOf("}", open);
+  if (close < 0) return [glob];
+  const out: string[] = [];
+  for (const alt of glob.slice(open + 1, close).split(","))
+    for (const rest of expandBraces(glob.slice(close + 1))) {
+      out.push(glob.slice(0, open) + alt + rest);
+      if (out.length >= MAX_ALTERNATIVES) return out;
+    }
+  return out;
+}
+
+type GlobNode = { eps: number[]; edges: { test: (c: string) => boolean; to: number }[] };
+const ANY = () => true;
+const NOT_SLASH = (c: string) => c !== "/";
+const SLASH = (c: string) => c === "/";
+
+/** A glob as a small automaton: `*` and `**` loop on their own node instead of backtracking. */
+function compileGlob(glob: string): { nodes: GlobNode[]; accept: number } {
+  const nodes: GlobNode[] = [{ eps: [], edges: [] }];
+  const add = () => nodes.push({ eps: [], edges: [] }) - 1;
+  let cur = 0;
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
+    const next = add();
     if (c === "*" && glob[i + 1] === "*") {
-      i++;
+      while (glob[i + 1] === "*") i++;
       if (glob[i + 1] === "/") {
+        // "**/": no folders, or one or more whole folders.
         i++;
-        re += "(?:.*/)?";
-      } else re += ".*";
-    } else if (c === "*") re += "[^/]*";
-    else if (c === "?") re += "[^/]";
-    else if (c === "{") {
-      const end = glob.indexOf("}", i);
-      if (end < 0) re += "\\{";
-      else {
-        re += `(?:${glob
-          .slice(i + 1, end)
-          .split(",")
-          .map(escapeRe)
-          .join("|")})`;
-        i = end;
+        const inside = add();
+        nodes[cur]!.eps.push(next);
+        nodes[cur]!.edges.push({ test: ANY, to: inside });
+        nodes[inside]!.edges.push({ test: ANY, to: inside }, { test: SLASH, to: next });
+      } else {
+        nodes[cur]!.eps.push(next);
+        nodes[cur]!.edges.push({ test: ANY, to: cur });
       }
-    } else re += escapeRe(c);
+    } else if (c === "*") {
+      nodes[cur]!.eps.push(next);
+      nodes[cur]!.edges.push({ test: NOT_SLASH, to: cur });
+    } else if (c === "?") nodes[cur]!.edges.push({ test: NOT_SLASH, to: next });
+    else nodes[cur]!.edges.push({ test: (x) => x === c, to: next });
+    cur = next;
   }
-  const full = new RegExp(`^${re}$`);
-  if (glob.includes("/")) return (p) => full.test(p);
-  return (p) => full.test(p) || full.test(p.slice(p.lastIndexOf("/") + 1));
+  return { nodes, accept: cur };
+}
+
+function closure(nodes: GlobNode[], from: Iterable<number>): Set<number> {
+  const seen = new Set(from);
+  const stack = [...seen];
+  while (stack.length) {
+    for (const e of nodes[stack.pop()!]!.eps) {
+      if (seen.has(e)) continue;
+      seen.add(e);
+      stack.push(e);
+    }
+  }
+  return seen;
+}
+
+/** Runs the automaton over `s`, keeping the set of live nodes: linear in its length, whatever the glob. */
+function accepts(g: { nodes: GlobNode[]; accept: number }, s: string): boolean {
+  let live = closure(g.nodes, [0]);
+  for (const ch of s) {
+    const next = new Set<number>();
+    for (const n of live) for (const e of g.nodes[n]!.edges) if (e.test(ch)) next.add(e.to);
+    if (next.size === 0) return false;
+    live = closure(g.nodes, next);
+  }
+  return live.has(g.accept);
+}
+
+/**
+ * `**` spans folders, `*` and `?` stay inside one, `{a,b}` picks one. A glob without `/` matches the file name anywhere.
+ * No regular expression: a glob can come from a model or a script, and backtracking on `*a*a*a…b` takes seconds.
+ */
+export function globMatcher(glob: string): (path: string) => boolean {
+  if (glob.length > MAX_GLOB) return () => false;
+  const globs = expandBraces(glob).map(compileGlob);
+  const full = (p: string) => globs.some((g) => accepts(g, p));
+  if (glob.includes("/")) return full;
+  return (p) => full(p) || full(p.slice(p.lastIndexOf("/") + 1));
 }
 
 function linesOf(text: string): string[] {

@@ -27,7 +27,7 @@ const MAX_ERRORS = 50;
 
 /** File names that usually hold secrets, matched on the last path segment. */
 const SECRET_NAMES: { re: RegExp; what: string }[] = [
-  { re: /^\.env(\..*)?$/, what: "an environment file" },
+  { re: /^\.env(?!\.(?:example|sample|template|dist)$)(\..*)?$/, what: "an environment file" },
   { re: /^\.dev\.vars$/, what: "a Wrangler secrets file" },
   { re: /\.(pem|key)$/, what: "a key file" },
   { re: /^id_(rsa|dsa|ecdsa|ed25519)$/, what: "an SSH private key" },
@@ -57,10 +57,15 @@ export function knowledgePathError(path: string): string | null {
   for (const seg of path.split("/")) {
     if (seg === "" || seg === "." || seg === "..") return "path has an empty, . or .. segment";
   }
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  const secret = SECRET_NAMES.find((s) => s.re.test(name));
-  if (secret) return `looks like ${secret.what}, which usually holds secrets; leave it out`;
+  const secret = secretName(path);
+  if (secret) return `looks like ${secret}, which usually holds secrets; leave it out`;
   return null;
+}
+
+/** What kind of secret-holding file the path's name suggests (`an environment file`), or null. */
+export function secretName(path: string): string | null {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return SECRET_NAMES.find((s) => s.re.test(name))?.what ?? null;
 }
 
 /** `path:line: looks like ...` for each line holding a known token shape. */

@@ -7,7 +7,7 @@ import type { PhotoLibrary } from "../src/scene/photo";
 import type { AuthoredPart } from "../src/scene/types";
 import { validatePart } from "../src/scene/validate";
 import { validateTheme } from "../src/theme/validate";
-import { KNOWLEDGE_PATH, validateKnowledge, type KnowledgeBundle } from "../src/knowledge/validate";
+import { KNOWLEDGE_PATH, secretName, validateKnowledge, type KnowledgeBundle } from "../src/knowledge/validate";
 import type { TtsProvider } from "../src/tts/types";
 import { contentTypeFor, parseManifest, type VersionFile } from "../worker/augio";
 import { textSha256 } from "../worker/replay-tts";
@@ -55,7 +55,9 @@ const SKIPPED_DIRS = new Set([".git", "node_modules"]);
 
 /**
  * `<dir>/knowledge/**` as one bundle, checked with the Worker's own validator. Only text goes in: a file that is not
- * UTF-8 or holds a NUL byte is skipped and named. Symlinks are not followed. Null when there is no knowledge folder.
+ * UTF-8 or holds a NUL byte is skipped, and so is a file whose name usually holds secrets (`.env`, keys), so it never
+ * leaves the machine; each skipped file is named with its reason. A token inside a file stops the publish instead,
+ * since only the creator can tell what to cut. Symlinks are not followed. Null when there is no knowledge folder.
  */
 export function packKnowledge(dir: string): { bundle: KnowledgeBundle | null; skipped: string[] } {
   const base = join(dir, "knowledge");
@@ -69,14 +71,19 @@ export function packKnowledge(dir: string): { bundle: KnowledgeBundle | null; sk
       if (e.isDirectory()) {
         if (!SKIPPED_DIRS.has(e.name)) walk(path);
       } else if (e.isFile()) {
+        const secret = secretName(path);
+        if (secret) {
+          skipped.push(`${path} (${secret})`);
+          continue;
+        }
         let text: string;
         try {
           text = decoder.decode(readFileSync(join(base, path)));
         } catch {
-          skipped.push(path);
+          skipped.push(`${path} (not text)`);
           continue;
         }
-        if (text.includes("\u0000")) skipped.push(path);
+        if (text.includes("\u0000")) skipped.push(`${path} (not text)`);
         else files.push({ path, text });
       }
     }
@@ -294,8 +301,7 @@ async function run(root: string, argv: string[], fetchFn?: typeof fetch) {
     );
   }
   const { files, manifest, skipped } = await assembleVersion({ root, slug, tts: selected.tts, contentDir });
-  if (skipped.length)
-    console.log(`knowledge/: skipped ${skipped.length} file(s) that are not text: ${skipped.join(", ")}`);
+  if (skipped.length) console.log(`knowledge/: left out ${skipped.length} file(s): ${skipped.join(", ")}`);
   const parts = manifest.files.filter((f) => /^speech\/part-\d+\.json$/.test(f.path)).length;
   console.log(
     `content/${slug}: voiced ${parts} parts into ${manifest.files.length} files with the ${selected.label} voice`,

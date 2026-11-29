@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -109,22 +110,53 @@ describe("the knowledge folder", { timeout: 30_000 }, () => {
           { path: "src/agent/loop.ts", text: "export {};\n" },
         ],
       });
-      expect(r.skipped).toEqual(["logo.png"]);
+      expect(r.skipped).toEqual(["logo.png (not text)"]);
       expect(r.manifest.files.find((f) => f.path === "knowledge.json")?.contentType).toBe("application/json");
     } finally {
       k.done();
     }
   });
 
-  it("refuses an .env file before any voice call", async () => {
-    const k = withKnowledge({ "app/.env": "TOKEN=1" });
+  it("leaves out files named like secrets and names them, keeping templates like .env.example", async () => {
+    const k = withKnowledge({ "app/.env": "TOKEN=1", "app/.env.example": "TOKEN=", "keys/server.pem": "x" });
+    try {
+      const r = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts(), contentDir: k.contentDir });
+      const bundle = JSON.parse(new TextDecoder().decode(r.files.get("knowledge.json")!));
+      expect(bundle.files.map((f: { path: string }) => f.path)).toEqual(["app/.env.example"]);
+      expect(r.skipped).toEqual(["app/.env (an environment file)", "keys/server.pem (a key file)"]);
+    } finally {
+      k.done();
+    }
+  });
+
+  it("stops on a token inside a file before any voice call, naming the line", async () => {
+    const k = withKnowledge({ "src/conf.ts": `const ok = 1;\nconst key = "AKIA${"IOSFODNN7EXAMPLE"}";` });
     let voiced = 0;
     const tts = { synthesize: async (t: string) => (voiced++, new FakeTts().synthesize(t)) };
     try {
       await expect(assembleVersion({ root: ROOT, slug: "stand-in", tts, contentDir: k.contentDir })).rejects.toThrow(
-        "knowledge/: app/.env: looks like an environment file, which usually holds secrets; leave it out",
+        "knowledge/: src/conf.ts:2: looks like an AWS access key; remove it before uploading",
       );
       expect(voiced).toBe(0);
+    } finally {
+      k.done();
+    }
+  });
+
+  it("packs augiora's own repository, the codebase augio's material", async () => {
+    const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
+    const k = withKnowledge({});
+    try {
+      const dir = join(k.contentDir, "stand-in", "knowledge");
+      for (const p of tracked) {
+        mkdirSync(join(dir, p, ".."), { recursive: true });
+        cpSync(join(ROOT, p), join(dir, p));
+      }
+      const r = await assembleVersion({ root: ROOT, slug: "stand-in", tts: new FakeTts(), contentDir: k.contentDir });
+      const bundle = JSON.parse(new TextDecoder().decode(r.files.get("knowledge.json")!)) as { files: unknown[] };
+      expect(bundle.files.length + r.skipped.length).toBe(tracked.length);
+      expect(r.skipped.every((s) => s.endsWith("(not text)"))).toBe(true);
+      expect(bundle.files.length).toBeGreaterThan(200);
     } finally {
       k.done();
     }

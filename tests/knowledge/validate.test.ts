@@ -108,6 +108,8 @@ describe("knowledgePathError", () => {
     ])
       expect([p, knowledgePathError(p)]).toEqual([p, expect.stringMatching(/secrets/)]);
     expect(knowledgePathError("id_rsa.pub")).toBeNull();
+    expect(knowledgePathError(".env.example")).toBeNull();
+    expect(knowledgePathError("app/.env.sample")).toBeNull();
     expect(knowledgePathError("docs/env.md")).toBeNull();
   });
 });

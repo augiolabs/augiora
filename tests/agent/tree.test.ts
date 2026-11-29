@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { FileTree, MAX_LIST, MAX_LINE, MAX_READ_CHARS, MAX_READ_LINES, globMatcher } from "../../src/agent/tree";
+import {
+  FileTree,
+  MAX_GLOB,
+  MAX_LIST,
+  MAX_LINE,
+  MAX_READ_CHARS,
+  MAX_READ_LINES,
+  globMatcher,
+} from "../../src/agent/tree";
 
 const tree = new FileTree([
   { path: "notes/source.md", text: "# Post\n\nFirst line.\nSecond line.\n" },
@@ -22,6 +30,24 @@ describe("globMatcher", () => {
     expect(globMatcher("*.ts")("knowledge/src/agent/loop.ts")).toBe(true);
     expect(globMatcher("README.md")("knowledge/README.md")).toBe(true);
     expect(globMatcher("*.ts")("notes/source.md")).toBe(false);
+  });
+
+  it("expands braces that hold wildcards", () => {
+    expect(globMatcher("**/{*.ts,*.md}")("knowledge/src/loop.ts")).toBe(true);
+    expect(globMatcher("**/{*.ts,*.md}")("notes/source.md")).toBe(true);
+    expect(globMatcher("**/{*.ts,*.md}")("a/b.json")).toBe(false);
+  });
+
+  it("answers hostile globs in linear time, never by backtracking", () => {
+    const t0 = performance.now();
+    expect(globMatcher("*a".repeat(8) + "b")("a".repeat(300))).toBe(false);
+    expect(globMatcher("**/".repeat(40) + "zz")(Array.from({ length: 30 }, (_, i) => `d${i}`).join("/"))).toBe(false);
+    expect(globMatcher("**a".repeat(60) + "b")("a".repeat(300))).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("matches nothing with a glob longer than MAX_GLOB", () => {
+    expect(globMatcher("*".repeat(MAX_GLOB + 1))("a")).toBe(false);
   });
 
   it("treats regex characters in a glob literally", () => {

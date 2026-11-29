@@ -31,6 +31,8 @@ export async function loadKnowledge(env: Env, creatorId: string, slug: string, v
     if (typeof f?.path === "string" && typeof f.text === "string")
       files.push({ path: `knowledge/${f.path}`, text: f.text });
   }
+  const again = cache.get(key); // another question of this version may have loaded it meanwhile
+  if (again) return again.files;
   const bytes = text.length;
   while (cachedBytes + bytes > KNOWLEDGE_CACHE_BYTES && cache.size > 0) {
     const [k, v] = cache.entries().next().value!;
