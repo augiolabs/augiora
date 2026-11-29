@@ -46,7 +46,7 @@ export const labelWidth = (label: string, size = NODE_LABEL_SIZE): number =>
 /** The largest label size (NODE_LABEL_SIZE up to MAX_LABEL_SIZE) whose label fits its node; null when even the smallest does not. */
 export function labelSizeFor(label: string, box: { w: number; h: number }): number | null {
   const tallest = Math.max(NODE_LABEL_SIZE, Math.min(MAX_LABEL_SIZE, Math.floor(box.h * 0.32)));
-  for (let size = tallest; size >= NODE_LABEL_SIZE; size -= 2)
+  for (let size = tallest; size >= NODE_LABEL_SIZE; size--)
     if (labelWidth(label, size) + 2 * NODE_PAD <= box.w) return size;
   return null;
 }
@@ -103,7 +103,8 @@ export function layoutDiagram(input: DiagramInput): { nodes: NodeBox[]; edges: E
   // An edge back up (a cycle) or within a layer runs in a gutter on the right, so the nodes leave it free.
   const goesUp = input.edges.some((e) => e.from !== e.to && (layer.get(e.to) ?? 0) <= (layer.get(e.from) ?? 0));
   const width = goesUp ? box.w - GUTTER : box.w;
-  const nodeH = Math.min(MAX_NODE_H, Math.max(90, box.h / count - MIN_GAP_Y));
+  const pitch = box.h / count;
+  const nodeH = Math.min(MAX_NODE_H, Math.max(90, pitch - MIN_GAP_Y));
   const gap = count === 1 ? 0 : Math.min(MAX_GAP_Y, (box.h - nodeH * count) / (count - 1));
   // A short diagram keeps compact layers and sits in the middle of its region.
   const top0 = box.y + (box.h - (nodeH * count + gap * (count - 1))) / 2;

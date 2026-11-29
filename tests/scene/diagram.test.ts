@@ -214,6 +214,8 @@ describe("board polish", () => {
     expect(labelSizeFor("Worker", { w: 620, h: 170 })).toBe(54);
     expect(labelSizeFor("A rather long label", { w: 300, h: 170 })).toBeNull();
     expect(labelSizeFor("Medium label", { w: 460, h: 90 })).toBe(40);
+    // From an odd starting size the search still reaches 40: this label fits at 40 (465 px) but not at 41.
+    expect(labelSizeFor("A fifteen-char.", { w: 466, h: 147 })).toBe(40);
   });
 
   it("refuses a node whose marker comes after its scene, and accepts a box without a title", async () => {

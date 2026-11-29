@@ -345,7 +345,7 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
       const { x, y } = xy(c, v, path);
       c.num(v, "w", path, 1, SAFE.x1 - SAFE.x0);
       c.num(v, "h", path, 1, SAFE.y1 - SAFE.y0);
-      c.str(v, "title", path, false); // without a title it is a plain frame, e.g. a stand-in for a control
+      c.str(v, "title", path, false);
       c.str(v, "sub", path, false);
       c.color(v, path);
       return elementExtent(c, v, path, x, y);
