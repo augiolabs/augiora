@@ -52,8 +52,7 @@ sentences it draws on.
 - A marker is `[name]` (letters and digits) placed before the word it times. `s` and `end` are reserved: an element
   with `at: "s"` appears with its scene, `until: "end"` is the default.
 - Each scene starts on a marker; an element appears on the marker of the word that names it. Two or more scenes per part.
-- Canvas 1080×1920, safe area x 60-1020, y 60-1560 (below it, the caption phrases and the monogram share one bottom band). Text size ≥ 36; estimated width
-  0.5 × size × characters must fit. Code: ≤ 40 characters per line, 44 px per line. ≤ 40 elements per part.
+- Canvas 1080×1920, safe area x 60-1020, y 60-1560 (below it, the caption phrases and the monogram share one bottom band). Text size ≥ 36. Estimated width is 0.5 × size × characters. Without `maxWidth` that width must fit from x to 1020. With `maxWidth` the text wraps on spaces: every word must fit in `maxWidth`, each line stays inside x 60-1020, and baselines step 1.3 × size down from y and must not pass 1560. Code: ≤ 40 characters per line, 44 px per line. ≤ 40 elements per part.
 - Colours are chalk: `ink` for content, `muted` for asides, `emphasis` (yellow) for the one thing to remember,
   `link` (blue) for names of tools or links. Never draw on or near the monogram (bottom-right, 22 % of the width, below y 1560).
 - Patterns that work (see the stand-in): a title card (size 150 + muted subtitle), a ✓ list (✓ at x 60 in

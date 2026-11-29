@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AuthoredPart } from "../../src/scene/types";
-import { validatePart } from "../../src/scene/validate";
+import { estimateTextWidth } from "../../src/scene/photo";
+import { TEXT_LINE, type AuthoredPart } from "../../src/scene/types";
+import { SAFE, validatePart } from "../../src/scene/validate";
 
 function part(): any {
   return {
@@ -34,7 +35,7 @@ describe("validatePart", () => {
         type: "text",
         at: "install",
         until: "config",
-        x: 60,
+        x: 540,
         y: 180,
         text: "Hi",
         size: 40,
@@ -268,7 +269,7 @@ describe("validatePart", () => {
     expect(validatePart(p).ok).toBe(true);
   });
 
-  it("rejects text wider than its maxWidth", () => {
+  it("rejects a word wider than its maxWidth", () => {
     const p = part();
     p.scenes[0].elements[0] = {
       type: "text",
@@ -280,7 +281,93 @@ describe("validatePart", () => {
       color: "ink",
       maxWidth: 300,
     };
-    expectError(p, "scenes[0].elements[0].text");
+    const r = validatePart(p);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.some((e) => e.includes("scenes[0].elements[0].text"))).toBe(true);
+      expect(r.errors.join("\n")).toContain("longest word is about 400 px wide, past maxWidth 300");
+    }
+  });
+
+  it("accepts text that wraps inside maxWidth and the safe area", () => {
+    const p = part();
+    p.scenes[0].elements[0] = {
+      type: "text",
+      at: "s",
+      x: 104,
+      y: 320,
+      text: "Recent macOS, Ubuntu or Windows with WSL",
+      size: 56,
+      color: "ink",
+      maxWidth: 500,
+    };
+    const r = validatePart(p);
+    expect(r.ok ? [] : r.errors).toEqual([]);
+  });
+
+  it("still rejects that label when maxWidth is omitted, because the renderer will not wrap it", () => {
+    const p = part();
+    p.scenes[0].elements[0] = {
+      type: "text",
+      at: "s",
+      x: 104,
+      y: 320,
+      text: "Recent macOS, Ubuntu or Windows with WSL",
+      size: 56,
+      color: "ink",
+    };
+    const r = validatePart(p);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join("\n")).toContain("set a larger maxWidth");
+  });
+
+  it("accepts wrapped text whose last baseline lands on 1560 and rejects one line more", () => {
+    const p = part();
+    const text = "alpha beta gamma";
+    const size = 40;
+    const step = size * TEXT_LINE;
+    p.scenes[0].elements[0] = {
+      type: "text",
+      at: "s",
+      x: 60,
+      y: SAFE.y1 - 2 * step,
+      text,
+      size,
+      color: "ink",
+      maxWidth: estimateTextWidth("alpha beta", size) - 1,
+    };
+    expect(validatePart(p).ok).toBe(true);
+    p.scenes[0].elements[0].y = SAFE.y1 - step;
+    const r = validatePart(p);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join("\n")).toContain(`below ${SAFE.y1}`);
+  });
+
+  it("rejects a wrapped line that runs past the safe area, for left, center and right", () => {
+    const text = "hello world";
+    const size = 40;
+    const width = estimateTextWidth(text, size);
+    const label = (x: number, align?: string) => {
+      const p = part();
+      p.scenes[0].elements[0] = {
+        type: "text",
+        at: "s",
+        x,
+        y: 180,
+        text,
+        size,
+        color: "ink",
+        maxWidth: width,
+        ...(align ? { align } : {}),
+      };
+      return p;
+    };
+    expect(validatePart(label(SAFE.x1 - width)).ok).toBe(true);
+    expectError(label(SAFE.x1 - width + 1), "scenes[0].elements[0].text");
+    expect(validatePart(label(SAFE.x0 + width / 2, "center")).ok).toBe(true);
+    expectError(label(SAFE.x0 + width / 2 - 1, "center"), "scenes[0].elements[0].text");
+    expect(validatePart(label(SAFE.x0 + width, "right")).ok).toBe(true);
+    expectError(label(SAFE.x0 + width - 1, "right"), "scenes[0].elements[0].text");
   });
 
   it("rejects an arrow point outside the safe area", () => {
