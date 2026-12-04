@@ -77,29 +77,83 @@ export function estimateSeconds(narration: string): number {
 
 // ---- grounding ----------------------------------------------------------------------------------
 
-/** Spoken number words and the digits a source may use instead. "one" is left out: it is mostly "the one thing". */
-const NUMBER_WORDS: Record<string, string> = {
-  two: "2",
-  three: "3",
-  four: "4",
-  five: "5",
-  six: "6",
-  seven: "7",
-  eight: "8",
-  nine: "9",
-  ten: "10",
-  eleven: "11",
-  twelve: "12",
-  fifteen: "15",
-  twenty: "20",
-  thirty: "30",
-  fifty: "50",
-  hundred: "100",
-  thousand: "1000",
-};
+/**
+ * English number words and the digits a source may use instead, so a label `81` and a post that says
+ * "eighty-one" are the same fact. "one" is left out on its own: it is mostly "the one thing". It stays as the
+ * unit of a compound. Hundred and thousand are not multiplied ("two hundred" stays 2 and 100): joining them
+ * would also read "two hundred-page books" as 200.
+ */
+const UNITS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"] as const;
+const TEENS = [
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+] as const;
+const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"] as const;
+
+const BARE_NUMBERS: Record<string, string> = { zero: "0", hundred: "100", thousand: "1000" };
+const HYPHEN_COMPOUNDS: Record<string, string> = {};
+const SPACE_COMPOUNDS: Record<string, string> = {};
+UNITS.forEach((word, i) => {
+  if (i > 0) BARE_NUMBERS[word] = String(i + 1);
+});
+TEENS.forEach((word, i) => {
+  BARE_NUMBERS[word] = String(10 + i);
+});
+TENS.forEach((word, i) => {
+  const tens = (i + 2) * 10;
+  BARE_NUMBERS[word] = String(tens);
+  UNITS.forEach((unit, j) => {
+    const digit = String(tens + j + 1);
+    HYPHEN_COMPOUNDS[`${word}-${unit}`] = digit;
+    SPACE_COMPOUNDS[`${word} ${unit}`] = digit;
+  });
+});
+const NUMBER_WORDS: Record<string, string> = { ...BARE_NUMBERS, ...HYPHEN_COMPOUNDS, ...SPACE_COMPOUNDS };
 
 const flat = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Hyphens a post may use between tens and units: ASCII, the Unicode dash block, and the minus sign. */
+const DASHES = /[\u2010\u2011\u2012\u2013\u2014\u2212]/g;
+const foldNumbers = (s: string) => flat(s).replace(DASHES, "-");
+const byLength = (words: string[]) => [...words].sort((a, b) => b.length - a.length || a.localeCompare(b));
+const alt = (words: string[]) => byLength(words).map(esc).join("|");
+
+/**
+ * Longest form first. A hyphenated or spaced tens-unit is one number ("eighty-one" is 81, not 80).
+ * The spaced form does not swallow a following hyphen, so "twenty one-off" is not 21.
+ * A bare word still matches before a hyphen ("five-minute" is 5).
+ */
+const NUMBER_WORD_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:` +
+    `(?:${alt(Object.keys(HYPHEN_COMPOUNDS))})(?![\\p{L}\\p{N}])|` +
+    `(?:${alt(Object.keys(SPACE_COMPOUNDS))})(?![\\p{L}\\p{N}-])|` +
+    `(?:${alt(Object.keys(BARE_NUMBERS))})(?![\\p{L}\\p{N}])` +
+    `)`,
+  "gu",
+);
+
+/** A fresh regex: a global one's lastIndex would otherwise leak between the corpus and the thread. */
+const numberWordRe = () => new RegExp(NUMBER_WORD_RE.source, "gu");
+
+/** The text with every number word replaced by its digits. Terms and code lines keep the raw corpus. */
+function spellDigits(text: string): string {
+  return foldNumbers(text).replace(numberWordRe(), (word) => NUMBER_WORDS[word] ?? word);
+}
+
+function numberWordsIn(text: string): { word: string; digit: string }[] {
+  return [...foldNumbers(text).matchAll(numberWordRe())].flatMap((m) => {
+    const digit = NUMBER_WORDS[m[0]];
+    return digit === undefined ? [] : [{ word: m[0], digit }];
+  });
+}
 
 /** A visible or spoken piece of the thread that names a fact, and where it came from. */
 type Item = { where: string; text: string };
@@ -133,6 +187,7 @@ function terms(sentence: string): string[] {
     // Wrapping quotes include «», „” and Spanish ¿¡. The trailing class also drops sentence punctuation.
     const t = raw.replace(/^[("'“‘«„‹¿¡]+|[)"'”’»›.,;:?!]+$/g, "");
     if (t.length < 2 || /^[A-Z][a-z]*'[a-z]+$/.test(t)) return; // I'm, That's
+    if (NUMBER_WORDS[foldNumbers(t)] !== undefined) return; // "Forty" is a number, not a name
     const technical =
       (/[./@_~]/.test(t) ||
         /\p{Ll}\p{Lu}/u.test(t) ||
@@ -178,22 +233,23 @@ function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item
  * The judgment half (does the sentence say what the source says) is the claim table in `claimTable`.
  */
 export function groundingProblems(thread: AuthoredPart[], sources: string | GroundingSource[]): string[] {
-  const corpus = asSources(sources)
-    .map((s) => flat(s.text))
-    .join("\n");
+  const texts = asSources(sources).map((s) => s.text);
+  // Terms and code lines stay literal. Numbers read a copy where spelled numbers are digits, per source so a
+  // word at the end of one file cannot join a word at the start of the next.
+  const corpus = texts.map(flat).join("\n");
+  const spelled = texts.map(spellDigits).join("\n");
   const errors: string[] = [];
   thread.forEach((part, i) => {
     const { sentences, labels, code } = items(part, `part ${i + 1}`);
     for (const it of [...sentences, ...labels]) {
       for (const n of numbers(it.text))
-        if (!hasNumber(corpus, n)) errors.push(`${it.where}: number ${n} is not in the source ("${it.text}")`);
+        if (!hasNumber(spelled, n)) errors.push(`${it.where}: number ${n} is not in the source ("${it.text}")`);
       for (const t of terms(it.text))
         if (!hasTerm(corpus, t)) errors.push(`${it.where}: "${t}" is not in the source ("${it.text}")`);
-      // Number words are letters ("five"); digits are handled above. `\p{L}` keeps "fiveó" from being read as "five".
-      for (const w of it.text.toLowerCase().match(/\p{L}+/gu) ?? []) {
-        const d = NUMBER_WORDS[w];
-        if (d !== undefined && !hasTerm(corpus, w) && !hasNumber(corpus, d)) {
-          errors.push(`${it.where}: "${w}" (${d}) is not in the source ("${it.text}")`);
+      // The same map, the other way. A compound is one word, and "fiveó" is not "five".
+      for (const { word, digit } of numberWordsIn(it.text)) {
+        if (!hasNumber(spelled, digit)) {
+          errors.push(`${it.where}: "${word}" (${digit}) is not in the source ("${it.text}")`);
         }
       }
     }
