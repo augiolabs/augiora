@@ -13,7 +13,7 @@ Rules for every agu narration: main threads drafted by the local skill and AI fo
 - Write the way you talk: short sentences, concrete facts. The interesting fact carries the excitement.
 - No hype words: amazing, incredible, game-changer, mind-blowing, insane.
 - No CAPS for emphasis.
-- At most one exclamation mark per part. End statements with a period, so the voice does not rise at the end of every sentence.
+- At most one exclamation mark per part, unless the augio sets `style.maxExclamations` in `augio.json` to an integer from 0 to 32. End statements with a period, so the voice does not rise at the end of every sentence.
 - A beat before a key point is an ellipsis or a sentence break, not an effect.
 - Emotion must match the content: no cheerfulness on a warning or a failure.
 
@@ -28,7 +28,7 @@ Rules for every agu narration: main threads drafted by the local skill and AI fo
 
 ## Checks
 
-Scene validation (`lintNarration` in `src/scene/style.ts`) rejects a part that breaks these rules: a tag outside the list above, a word of two or more capitals outside a `{written|spoken}` pair (except known acronyms such as API, CLI, MCP, URL), more than one `!`, or a hype word.
+Scene validation (`lintNarration` in `src/scene/style.ts`) rejects a part that breaks these rules: a tag outside the list above, a word of two or more capitals outside a `{written|spoken}` pair (except known acronyms such as API, CLI, MCP, URL), more exclamation marks than the augio allows, or a hype word. The allowance is `style.maxExclamations` in `augio.json` when that is an integer from 0 to 32, and 1 when the field is omitted. `npm run thread:check`, the local build and publish all read it. AI follow-ups stay on the house limit of one: their system prompt is fixed.
 
 ## Sources
 

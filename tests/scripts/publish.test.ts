@@ -250,6 +250,32 @@ describe("assembleVersion", { timeout: 30_000 }, () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("refuses two exclamation marks until augio.json raises the limit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "agu-bang-publish-"));
+    const slug = "loud";
+    const dir = join(root, "content", slug);
+    mkdirSync(dir, { recursive: true });
+    const narration = "[a]It works! Really!";
+    writeFileSync(
+      join(dir, "thread.json"),
+      JSON.stringify([{ title: "Go", narration, scenes: [{ at: "a", elements: [] }] }]),
+    );
+    const augio = {
+      title: "Loud",
+      language: "en",
+      voice: { id: "Sulafat", style: "", model: "gemini-3.8-flash-tts" },
+    };
+    writeFileSync(join(dir, "augio.json"), JSON.stringify(augio));
+    const contentDir = join(root, "content");
+    expect(await messageOf(assembleVersion({ root, slug, tts: new FakeTts(), contentDir }))).toMatch(
+      /2 exclamation marks; at most 1/,
+    );
+    writeFileSync(join(dir, "augio.json"), JSON.stringify({ ...augio, style: { maxExclamations: 2 } }));
+    const { files } = await assembleVersion({ root, slug, tts: new FakeTts(), contentDir });
+    const speech = JSON.parse(new TextDecoder().decode(files.get("speech/part-1.json")!)) as { textSha256: string };
+    expect(speech.textSha256).toBe(await textSha256(parseNarration(narration).spoken));
+  });
 });
 
 describe("uploadVersion", () => {

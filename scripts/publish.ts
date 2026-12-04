@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { ClipLibrary } from "../src/scene/clip";
 import { parseNarration } from "../src/scene/narration";
 import type { PhotoLibrary } from "../src/scene/photo";
@@ -13,7 +13,7 @@ import { textSha256 } from "../worker/replay-tts";
 import { arg, charsToSpend, readVar, selectVoice } from "./build-thread";
 import { loadClips } from "./clip";
 import { loadPhotos } from "./photo";
-import { DEFAULT_SLUG, contentBase, contentPaths } from "./thread-check";
+import { DEFAULT_SLUG, contentBase, contentPaths, exclamationLimitFrom } from "./thread-check";
 
 const EXT: Record<string, string> = { "audio/mpeg": "mp3", "audio/wav": "wav" };
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -41,9 +41,11 @@ function assetPaths(dir: string): string[] {
 
 /** Validates thread.json the way `npm run thread` does, so a broken part reads the same before any upload. */
 function readParts(threadPath: string, clips: ClipLibrary, photos: PhotoLibrary): AuthoredPart[] {
+  const style = exclamationLimitFrom(join(dirname(threadPath), "augio.json"));
+  if (style.errors.length) throw new Error(style.errors.join("\n"));
   const authored = JSON.parse(readFileSync(threadPath, "utf8")) as unknown[];
   return authored.map((raw, i) => {
-    const v = validatePart(raw, { clips, photos });
+    const v = validatePart(raw, { clips, photos, maxExclamations: style.maxExclamations });
     if (!v.ok) throw new Error(`part ${i + 1} is invalid:\n${v.errors.join("\n")}`);
     return v.part;
   });

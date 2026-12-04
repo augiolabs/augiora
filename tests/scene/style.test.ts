@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compilePart } from "../../src/scene/compile";
 import { narrationMarkers, narrationTags, parseNarration } from "../../src/scene/narration";
-import { lintNarration } from "../../src/scene/style";
+import { MAX_EXCLAMATIONS_CAP, lintNarration } from "../../src/scene/style";
 import { validatePart } from "../../src/scene/validate";
 import { FakeTts } from "../../src/tts/fake";
 
@@ -88,6 +90,28 @@ describe("lintNarration", () => {
   it("allows at most one exclamation mark", () => {
     expect(lintNarration("It works!")).toEqual([]);
     expect(lintNarration("It works! Really!").join("\n")).toMatch(/2 exclamation marks/);
+  });
+
+  it("uses an augio's maxExclamations and keeps the house limit for a bad option", () => {
+    expect(lintNarration("It works! Really!", { maxExclamations: 2 })).toEqual([]);
+    expect(lintNarration("It works! Really! Again!", { maxExclamations: 2 }).join("\n")).toMatch(
+      /3 exclamation marks; at most 2/,
+    );
+    expect(lintNarration("It works!", { maxExclamations: 0 }).join("\n")).toMatch(/1 exclamation mark; at most 0/);
+    expect(lintNarration("It works! Really!", { maxExclamations: 1.5 }).join("\n")).toMatch(/at most 1/);
+  });
+
+  it("passes the augio limit through validatePart", () => {
+    const input = { title: "T", narration: "[a]It works! Really!", scenes: [{ at: "a", elements: [] }] };
+    const blocked = validatePart(input);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.errors.join("\n")).toMatch(/2 exclamation marks/);
+    expect(validatePart(input, { maxExclamations: 2 }).ok).toBe(true);
+  });
+
+  it("names the same cap the narration style guide documents", () => {
+    const doc = readFileSync(join(import.meta.dirname, "..", "..", "docs", "narration-style.md"), "utf8");
+    expect(doc).toContain(`integer from 0 to ${MAX_EXCLAMATIONS_CAP}`);
   });
 
   it("rejects hype words", () => {

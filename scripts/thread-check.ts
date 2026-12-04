@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseNarration } from "../src/scene/narration";
 import { clipLegibility, clipWarnings, validatePart } from "../src/scene/validate";
+import { parseAugioConfig } from "../worker/publish-compile";
 import { MIN_PHONE_TEXT_PX, type ClipLibrary } from "../src/scene/clip";
 import { loadClips } from "./clip";
 import { loadPhotos } from "./photo";
@@ -311,7 +312,32 @@ export function claimTable(thread: AuthoredPart[], sources: string | GroundingSo
 
 // ---- whole-thread check ---------------------------------------------------------------------------
 
-export type CheckOptions = { parts?: number; clips?: ClipLibrary; photos?: PhotoLibrary };
+export type CheckOptions = {
+  parts?: number;
+  clips?: ClipLibrary;
+  photos?: PhotoLibrary;
+  /** From augio.json style.maxExclamations. Omitted means the house limit of one. */
+  maxExclamations?: number;
+};
+
+/**
+ * The exclamation limit in augio.json, when the creator set one. A missing file keeps the house default.
+ * A file that does not parse is reported, so a typo in style.maxExclamations cannot silently leave the house limit in place.
+ */
+export function exclamationLimitFrom(augioPath: string): { maxExclamations?: number; errors: string[] } {
+  if (!existsSync(augioPath)) return { errors: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(augioPath, "utf8")) as unknown;
+  } catch {
+    return { errors: ["augio.json is not valid JSON"] };
+  }
+  const v = parseAugioConfig(parsed);
+  if (!v.ok) return { errors: v.errors.map((e) => `augio.json: ${e}`) };
+  const maxExclamations = v.config.style?.maxExclamations;
+  return maxExclamations === undefined ? { errors: [] } : { maxExclamations, errors: [] };
+}
+
 export type PartSummary = { n: number; title: string; seconds: number; chars: number; scenes: number; tags: number };
 export type CheckResult = {
   errors: string[];
@@ -332,7 +358,11 @@ export function checkThread(raw: unknown, source: string | GroundingSource[], op
   const valid: AuthoredPart[] = [];
   const parts: PartSummary[] = [];
   raw.forEach((p, i) => {
-    const v = validatePart(p, { clips: opts.clips ?? {}, photos: opts.photos ?? {} });
+    const v = validatePart(p, {
+      clips: opts.clips ?? {},
+      photos: opts.photos ?? {},
+      maxExclamations: opts.maxExclamations,
+    });
     if (!v.ok) {
       errors.push(...v.errors.map((e) => `part ${i + 1} ${e}`));
       return;
@@ -376,13 +406,15 @@ export function main(root: string, argv = process.argv.slice(2)) {
   const paths = contentPaths(root, slug);
   const lib = loadClips(paths.clips);
   const pics = loadPhotos(paths.photos);
+  const style = exclamationLimitFrom(join(paths.dir, "augio.json"));
   const sources = groundingSources(root, slug);
   const res = checkThread(JSON.parse(readFileSync(paths.thread, "utf8")), sources, {
     parts: want === undefined ? undefined : Number(want),
     clips: lib.clips,
     photos: pics.photos,
+    maxExclamations: style.maxExclamations,
   });
-  res.errors.unshift(...lib.errors, ...pics.errors);
+  res.errors.unshift(...lib.errors, ...pics.errors, ...style.errors);
   console.log(`content/${slug}/thread.json, grounded in ${sources.map((s) => s.file).join(", ")}`);
   for (const p of res.parts)
     console.log(

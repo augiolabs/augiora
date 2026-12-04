@@ -42,7 +42,19 @@ export const KNOWN_ACRONYMS = [
   "UI",
   "URL",
 ];
+/** House default: at most one exclamation mark per part. */
 export const MAX_EXCLAMATIONS = 1;
+/**
+ * Highest `style.maxExclamations` an augio.json may set. High enough that an energetic part (a few bangs, which
+ * is why the house default is overridable) is never clipped, and low enough that a typo cannot switch the check off.
+ */
+export const MAX_EXCLAMATIONS_CAP = 32;
+
+/** A non-negative integer override, or the house limit. Anything else keeps the default, so a bad option cannot turn the check off. */
+function exclamationAllowance(n: number | undefined): number {
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return MAX_EXCLAMATIONS;
+  return n;
+}
 
 /** Problems with a tag's wording, or none. */
 export function tagProblem(tag: string): string | undefined {
@@ -55,8 +67,11 @@ export function tagProblem(tag: string): string | undefined {
   return undefined;
 }
 
-/** Narration style rules from docs/narration-style.md; returns one message per problem. */
-export function lintNarration(narration: string): string[] {
+/**
+ * Narration style rules from docs/narration-style.md; returns one message per problem.
+ * `maxExclamations` is the augio's style.maxExclamations; omitted means MAX_EXCLAMATIONS.
+ */
+export function lintNarration(narration: string, opts: { maxExclamations?: number } = {}): string[] {
   const errors: string[] = [];
   const tags = narrationTags(narration);
   for (const t of tags) {
@@ -99,9 +114,12 @@ export function lintNarration(narration: string): string[] {
     if (new RegExp(`\\b${escape(h)}\\b`).test(lower))
       errors.push(`hype word "${h}"; let the fact carry the excitement`);
   }
+  const limit = exclamationAllowance(opts.maxExclamations);
   const bangs = (parsed.spoken.match(/!/g) ?? []).length;
-  if (bangs > MAX_EXCLAMATIONS)
-    errors.push(`${bangs} exclamation marks; at most ${MAX_EXCLAMATIONS} per part, end statements with a period`);
+  if (bangs > limit) {
+    const marks = bangs === 1 ? "exclamation mark" : "exclamation marks";
+    errors.push(`${bangs} ${marks}; at most ${limit} per part, end statements with a period`);
+  }
   return errors;
 }
 
