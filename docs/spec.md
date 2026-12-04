@@ -85,6 +85,7 @@ Decided 2026-10-31. Each provider is real when its key or binding is present and
 - Speech-to-text: Cloudflare Workers AI `@cf/openai/whisper-large-v3-turbo` through the `AI` binding. Noise transcripts such as "Thank you." count as no question.
 - Curated material: every `.md` in `content/<AGU_SLUG>/` (default `stand-in`), listed at build time by `npm run content`.
 - Voice: Gemini TTS (`GEMINI_VOICE`, a prebuilt name or a stored custom voice id; `GEMINI_TTS_MODEL`; `AGU_VOICE_STYLE`), timed by Workers AI Whisper with `AGU_LANGUAGE` (default `en`) through the `AI` binding (`LOCAL_STT_URL` in local dev). Real mode needs `GEMINI_API_KEY` and a Whisper; without them the Worker answers 503.
+- Pace: a main-thread part is 30-60 seconds of narration. The draft check and the silent fake voice turn spoken characters into seconds at `voice.charsPerSec` from `augio.json` when that field is set, otherwise at 15.5. The number is from 8 to 25. A calm voice sets a lower rate and a quick voice a higher one, so the same 30-60 second window matches how long that voice takes. Real Gemini audio is timed by Whisper. The field sizes the draft and the silent preview, which is the player and the frame sheet.
 - Daily limits: 3 questions overall and 2 per visitor at launch (50 and 20 on the dev environment); raise from measured Gemini cost (q17).
 
 ## Still open

@@ -4,7 +4,7 @@ import { contextOf, MAX_JSON_BYTES, readCapped, validText } from "./ask-shared";
 import { versionPrefix } from "./augio";
 import { getLiveAugio, type LiveAugio } from "./augios";
 import type { Env } from "./env";
-import { providersFor } from "./fakes";
+import { providersFor, voiceConfigOf } from "./fakes";
 import { MAX_AUDIO_BYTES, augioLimitsFrom, limitsFrom, releaseMany, reserveMany, utcDay, visitorKey } from "./limits";
 import { serveObject } from "./range";
 import { issueSession, verifySession } from "./session";
@@ -91,12 +91,7 @@ async function ask(req: Request, env: Env, a: LiveAugio, deps: ApiDeps, now: Dat
   const sid = await sessionOf(req, env, a, now);
   if (!sid) return json({ error: "session" }, 401);
   // Fail before any count is spent when the real voice or model is not set up.
-  const providers = providersFor(env, {
-    language: a.config.language,
-    voice: a.config.voice.id,
-    style: a.config.voice.style,
-    model: a.config.voice.model,
-  });
+  const providers = providersFor(env, voiceConfigOf(a.config));
   if (!providers) return json({ error: "not_configured" }, 503);
   const ctx = contextOf(req);
   if (!ctx) return json({ error: "bad_context" }, 400);

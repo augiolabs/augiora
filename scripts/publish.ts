@@ -9,6 +9,7 @@ import { validatePart } from "../src/scene/validate";
 import { validateTheme } from "../src/theme/validate";
 import type { TtsProvider } from "../src/tts/types";
 import { contentTypeFor, parseManifest, type VersionFile } from "../worker/augio";
+import { parseAugioConfig } from "../worker/publish-compile";
 import { textSha256 } from "../worker/replay-tts";
 import { arg, charsToSpend, readVar, selectVoice } from "./build-thread";
 import { loadClips } from "./clip";
@@ -198,9 +199,6 @@ export async function nextVersion(api: string, token: string, slug: string, fetc
   return (rows.find((r) => r.slug === slug)?.version ?? 0) + 1;
 }
 
-/** The voice and language fields of content/<slug>/augio.json that decide the synthesis. */
-type AugioVoice = { language?: string; voice?: { id?: string; style?: string; model?: string } };
-
 /**
  * `npm run publish -- --slug <slug> [--content-dir <dir>] [--api <url>] [--voice fake|gemini|elevenlabs] [--lang <tag>] [--aligner cloudflare|local] [--dry]`:
  * assembles content/<slug>/ (default stand-in) into the files of a version, voiced the way the folder's augio.json says,
@@ -226,12 +224,21 @@ async function run(root: string, argv: string[], fetchFn?: typeof fetch) {
   const augioFile = join(paths.dir, "augio.json");
   if (!existsSync(augioFile))
     throw new Error(`no augio.json at ${augioFile}; publish takes the voice and language from it`);
-  const augio = JSON.parse(readFileSync(augioFile, "utf8")) as AugioVoice;
+  let augioJson: unknown;
+  try {
+    augioJson = JSON.parse(readFileSync(augioFile, "utf8"));
+  } catch (e) {
+    throw new Error(`augio.json is not valid JSON: ${(e as Error).message}`);
+  }
+  const parsed = parseAugioConfig(augioJson);
+  if (!parsed.ok) throw new Error(parsed.errors.map((e) => `augio.json: ${e}`).join("\n"));
+  const augio = parsed.config;
   const selected = await selectVoice(root, argv, {
-    voice: augio.voice?.id,
-    model: augio.voice?.model,
-    style: augio.voice?.style,
+    voice: augio.voice.id,
+    model: augio.voice.model,
+    style: augio.voice.style,
     language: augio.language,
+    charsPerSec: augio.voice.charsPerSec,
   });
   if (!selected) return; // selectVoice already said what is missing
   if (argv.includes("--dry")) {

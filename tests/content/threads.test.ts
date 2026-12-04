@@ -9,6 +9,7 @@ import {
   contentPaths,
   estimateSeconds,
   groundingSources,
+  speakingRateAt,
   threadSlugs,
 } from "../../scripts/thread-check";
 import { narrationMarkers, narrationTags } from "../../src/scene/narration";
@@ -29,11 +30,19 @@ describe.each(slugs)("content/%s", (slug) => {
   const sources = groundingSources(root, slug);
   const raw = JSON.parse(readFileSync(paths.thread, "utf8")) as unknown;
   const thread = raw as AuthoredPart[];
+  const pace = speakingRateAt(paths.dir);
+
+  it("reads a pace from augio.json", () => {
+    expect(pace.errors).toEqual([]);
+  });
 
   it("passes validatePart, lintNarration, 30-60 s per part and grounding in its sources", () => {
     expect(
-      checkThread(raw, sources, { clips: loadClips(paths.clips).clips, photos: loadPhotos(paths.photos).photos })
-        .errors,
+      checkThread(raw, sources, {
+        clips: loadClips(paths.clips).clips,
+        photos: loadPhotos(paths.photos).photos,
+        charsPerSec: pace.charsPerSec,
+      }).errors,
     ).toEqual([]);
   });
 
@@ -45,7 +54,7 @@ describe.each(slugs)("content/%s", (slug) => {
   });
 
   it.each(thread.map((p, i) => [i + 1, p] as const))("part %i lasts 30-60 s and markers drive its scenes", (_n, p) => {
-    const s = estimateSeconds(p.narration);
+    const s = estimateSeconds(p.narration, pace.charsPerSec);
     expect(s).toBeGreaterThanOrEqual(PART_SECONDS.min);
     expect(s).toBeLessThanOrEqual(PART_SECONDS.max);
     const markers = narrationMarkers(p.narration);

@@ -8,7 +8,7 @@ import { aiLine, withAiLine } from "./ai-line";
 import { versionPrefix } from "./augio";
 import type { Env } from "./env";
 import { curatedFor } from "./content";
-import { providersFor, type VoiceConfig } from "./fakes";
+import { providersFor, voiceConfigOf, type VoiceConfig } from "./fakes";
 import { mainPartsStrict, photoLibrary } from "./feed";
 import type { AugioConfig } from "./publish-compile";
 
@@ -161,12 +161,7 @@ export async function processQuestion(
       ctx = await step("context", () => loadAugioContext(env, q.augioId, version));
     }
     // Resolved inside the try, so a missing setup marks the question failed instead of leaving it pending with its quota spent.
-    const cfg: VoiceConfig | undefined = ctx && {
-      language: ctx.config.language,
-      voice: ctx.config.voice.id,
-      style: ctx.config.voice.style,
-      model: ctx.config.voice.model,
-    };
+    const cfg: VoiceConfig | undefined = ctx && voiceConfigOf(ctx.config);
     const d = typeof deps === "function" ? deps(cfg) : deps;
     const photos = ctx ? ctx.photos : await step("photos", () => photoLibrary(env));
     const curated = ctx ? ctx.curated : d.curated;

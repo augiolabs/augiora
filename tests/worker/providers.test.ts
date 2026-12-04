@@ -20,6 +20,17 @@ describe("providersFor", () => {
     expect(providersFor(makeEnv(VOICE).env)!.tts).toBeInstanceOf(FakeTts);
   });
 
+  it("times that fake voice at the augio's pace", async () => {
+    const slow = providersFor(makeEnv({ USE_FAKES: "true" }).env, {
+      language: "en",
+      voice: "Sulafat",
+      charsPerSec: 10,
+    })!;
+    const plain = providersFor(makeEnv({ USE_FAKES: "true" }).env)!;
+    expect((await slow.tts.synthesize("hello")).durationSec).toBeCloseTo(0.5, 5);
+    expect((await plain.tts.synthesize("hello")).durationSec).toBeCloseTo(5 / 15.5, 5);
+  });
+
   it("uses Gemini timed by Whisper for the voice when USE_FAKES is off and the model is real too", () => {
     expect(providersFor(makeEnv({ USE_FAKES: "false", OPENROUTER_API_KEY: "k", ...VOICE }).env)!.tts).toBeInstanceOf(
       AlignedTts,

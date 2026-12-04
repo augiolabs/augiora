@@ -9,10 +9,15 @@ import {
   checkThread,
   claimTable,
   contentPaths,
+  estimateSeconds,
+  formatRate,
   groundingProblems,
   groundingSources,
+  paceTts,
+  speakingRateAt,
   threadSlugs,
 } from "../../scripts/thread-check";
+import { parseNarration } from "../../src/scene/narration";
 import type { AuthoredPart } from "../../src/scene/types";
 
 const SOURCE = `# Setup
@@ -494,6 +499,222 @@ describe("npm run thread:check", () => {
     expect(output).toContain(`1.00  ${quote}`);
     expect(output).toContain(`<- source.md: ${quote}`);
     expect(output).toMatch(/\n1 problems:\n/);
+  });
+});
+
+const RIVER = "The river is wide. ";
+const WALK = "Plan for a slow walk along the river. ";
+const RIVER_SOURCE = `${RIVER.trim()}\n${WALK.trim()}\n`;
+
+/** The narration reproduced against main: markers stripped, this many walks, two scenes. */
+function riverNarration(walks: number): string {
+  return `[a]${RIVER}[b]${WALK.repeat(walks).trimEnd()}`;
+}
+
+function riverPart(walks: number): AuthoredPart {
+  return part(riverNarration(walks), [
+    { at: "a", elements: [] },
+    { at: "b", elements: [] },
+  ]);
+}
+
+describe("speaking pace", () => {
+  // 18 walks is the narration timed on main: 702 spoken characters, reported as 45.3 s at 15.5.
+  const walks = 18;
+  const narration = riverNarration(walks);
+  const spoken = parseNarration(narration).spoken.length;
+
+  it("matches the fixed-rate count the length check used before a pace existed", () => {
+    expect(spoken).toBe(702);
+    expect(estimateSeconds(narration)).toBeCloseTo(702 / 15.5, 8);
+    const r = checkThread([riverPart(walks)], RIVER_SOURCE, { parts: 1 });
+    expect(r.errors).toEqual([]);
+    expect(r.parts[0]!.seconds).toBe(45.3);
+  });
+
+  it("fails a calm pace whose real reading runs past a minute, and passes it for a fast pace", () => {
+    const calm = checkThread([riverPart(walks)], RIVER_SOURCE, { parts: 1, charsPerSec: 10 });
+    expect(calm.parts[0]!.seconds).toBe(70.2);
+    expect(calm.errors.join("\n")).toContain(
+      "about 70 s of narration at 10 characters per second, keep it within 30-60 s",
+    );
+    const fast = checkThread([riverPart(walks)], RIVER_SOURCE, { parts: 1, charsPerSec: 20 });
+    expect(fast.parts[0]!.seconds).toBe(35.1);
+    expect(fast.errors).toEqual([]);
+  });
+
+  it("lets a calm voice pass a shorter part that the default rate calls too short", () => {
+    const shorter = riverNarration(10);
+    const chars = parseNarration(shorter).spoken.length;
+    expect(estimateSeconds(shorter)).toBeLessThan(30);
+    expect(estimateSeconds(shorter, 10)).toBeGreaterThanOrEqual(30);
+    expect(estimateSeconds(shorter, 10)).toBeCloseTo(chars / 10, 8);
+    expect(checkThread([riverPart(10)], RIVER_SOURCE, { charsPerSec: 10 }).errors).toEqual([]);
+    expect(checkThread([riverPart(10)], RIVER_SOURCE).errors.join("\n")).toContain("30-60 s");
+  });
+
+  it("lets a fast voice pass a longer part that the default rate calls too long", () => {
+    const longer = riverNarration(26);
+    expect(estimateSeconds(longer)).toBeGreaterThan(60);
+    expect(estimateSeconds(longer, 20)).toBeLessThanOrEqual(60);
+    expect(checkThread([riverPart(26)], RIVER_SOURCE, { charsPerSec: 20 }).errors).toEqual([]);
+    expect(checkThread([riverPart(26)], RIVER_SOURCE).errors.join("\n")).toContain("30-60 s");
+  });
+
+  it("reads voice.charsPerSec from augio.json and refuses a pace outside the window", async () => {
+    const root = mkdtempSync(join(tmpdir(), "agu-pace-"));
+    const dir = join(root, "content", "calm");
+    mkdirSync(dir, { recursive: true });
+    const augio = {
+      title: "Calm walk",
+      language: "en",
+      voice: {
+        id: "Sulafat",
+        style: "Warm, calm, clear teacher; knowledgeable, not salesy.",
+        model: "gemini-3.8-flash-tts",
+        charsPerSec: 10,
+      },
+    };
+    writeFileSync(join(dir, "augio.json"), JSON.stringify(augio));
+    expect(speakingRateAt(dir)).toEqual({ charsPerSec: 10, errors: [] });
+    const spoken = parseNarration(riverNarration(walks)).spoken;
+    expect((await paceTts(dir).synthesize(spoken)).durationSec).toBeCloseTo(spoken.length / 10, 8);
+
+    writeFileSync(join(dir, "augio.json"), JSON.stringify({ ...augio, voice: { ...augio.voice, charsPerSec: 7 } }));
+    expect(speakingRateAt(dir).errors.join("\n")).toMatch(/voice\.charsPerSec must be a number from 8 to 25/);
+    expect(() => paceTts(dir)).toThrow(/8 to 25/);
+
+    const bare = join(root, "content", "bare");
+    mkdirSync(bare, { recursive: true });
+    expect(speakingRateAt(bare)).toEqual({ charsPerSec: 15.5, errors: [] });
+    expect(formatRate(15.5)).toBe("15.5");
+    expect(formatRate(10)).toBe("10");
+  });
+});
+
+describe("npm run thread:check with a pace", () => {
+  const root = join(import.meta.dirname, "..", "..");
+
+  function writeSlug(base: string, slug: string, walks: number, charsPerSec?: number): void {
+    const dir = join(base, slug);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "source.md"), RIVER_SOURCE);
+    const voice: Record<string, unknown> = {
+      id: "Sulafat",
+      style: "Warm, calm, clear teacher; knowledgeable, not salesy.",
+      model: "gemini-3.8-flash-tts",
+    };
+    if (charsPerSec !== undefined) voice.charsPerSec = charsPerSec;
+    writeFileSync(join(dir, "augio.json"), JSON.stringify({ title: slug, language: "en", voice }));
+    writeFileSync(
+      join(dir, "thread.json"),
+      JSON.stringify([
+        {
+          title: "Along the river",
+          narration: riverNarration(walks),
+          scenes: [
+            { at: "a", elements: [] },
+            { at: "b", elements: [] },
+          ],
+        },
+      ]),
+    );
+  }
+
+  function run(base: string, slug: string): { status: number; output: string } {
+    const env = { ...process.env, AUGIO_CONTENT_DIR: base };
+    try {
+      const output = execFileSync("npm", ["run", "thread:check", "--", "--slug", slug], {
+        cwd: root,
+        encoding: "utf8",
+        env,
+      });
+      return { status: 0, output };
+    } catch (e) {
+      const err = e as { status?: number; stdout?: string; stderr?: string };
+      return { status: err.status ?? 1, output: `${err.stderr ?? ""}${err.stdout ?? ""}` };
+    }
+  }
+
+  it("reports the calm reading as too long and the same text at the default rate as 45.3 s", () => {
+    const base = mkdtempSync(join(tmpdir(), "agu-pace-cli-"));
+    writeSlug(base, "calm", 18, 10);
+    writeSlug(base, "plain", 18);
+    const calm = run(base, "calm");
+    expect(calm.status).toBe(1);
+    expect(calm.output).toContain("70.2 s");
+    expect(calm.output).toContain("702 chars");
+    expect(calm.output).toContain("(10 spoken characters per second)");
+    expect(calm.output).toContain("about 70 s of narration at 10 characters per second");
+    const plain = run(base, "plain");
+    expect(plain.status).toBe(0);
+    expect(plain.output).toContain("45.3 s");
+    expect(plain.output).toContain("(15.5 spoken characters per second)");
+    expect(plain.output).toContain("OK: valid, 30-60 s per part at 15.5 characters per second");
+  });
+
+  it("accepts the shorter calm part and the longer fast part that the fixed rate rejected", () => {
+    const base = mkdtempSync(join(tmpdir(), "agu-pace-cli-"));
+    writeSlug(base, "short-calm", 10, 10);
+    writeSlug(base, "long-fast", 26, 20);
+    const short = run(base, "short-calm");
+    expect(short.status).toBe(0);
+    expect(short.output).toContain("OK:");
+    const long = run(base, "long-fast");
+    expect(long.status).toBe(0);
+    expect(long.output).toContain("(20 spoken characters per second)");
+    expect(long.output).toContain("OK:");
+  });
+});
+
+describe("npm run thread at the augio pace", () => {
+  it("writes a feed whose duration follows voice.charsPerSec", async () => {
+    const { main } = await import("../../scripts/build-thread");
+    const repo = join(import.meta.dirname, "..", "..");
+    const base = mkdtempSync(join(tmpdir(), "agu-pace-build-"));
+    const dir = join(base, "calm");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "source.md"), RIVER_SOURCE);
+    writeFileSync(
+      join(dir, "augio.json"),
+      JSON.stringify({
+        title: "Calm walk",
+        language: "en",
+        voice: {
+          id: "Sulafat",
+          style: "Warm, calm, clear teacher; knowledgeable, not salesy.",
+          model: "gemini-3.8-flash-tts",
+          charsPerSec: 10,
+        },
+      }),
+    );
+    writeFileSync(
+      join(dir, "thread.json"),
+      JSON.stringify([
+        {
+          title: "Along the river",
+          narration: riverNarration(18),
+          scenes: [
+            { at: "a", elements: [] },
+            { at: "b", elements: [] },
+          ],
+        },
+      ]),
+    );
+    const out = mkdtempSync(join(tmpdir(), "agu-pace-out-"));
+    const prev = process.env.AUGIO_CONTENT_DIR;
+    process.env.AUGIO_CONTENT_DIR = base;
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await main(repo, ["--slug", "calm", "--out", out]);
+    } finally {
+      console.log = log;
+      if (prev === undefined) delete process.env.AUGIO_CONTENT_DIR;
+      else process.env.AUGIO_CONTENT_DIR = prev;
+    }
+    const feed = JSON.parse(readFileSync(join(out, "feed.json"), "utf8")) as { parts: { durationSec: number }[] };
+    expect(feed.parts[0]!.durationSec).toBeCloseTo(702 / 10, 5);
   });
 });
 
