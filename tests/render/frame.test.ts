@@ -3,7 +3,8 @@ import { frameAt, setTextMeasurer, type DrawOp } from "../../src/render/frame";
 import { MONOGRAM_BOTTOM, MONOGRAM_BOX } from "../../src/render/monogram";
 import { paint } from "../../src/render/paint";
 import { THEME } from "../../src/render/theme";
-import { CODE_LINE_HEIGHT, type TimedElement, type TimedPart } from "../../src/scene/types";
+import { estimateTextWidth, wrapWords } from "../../src/scene/photo";
+import { CODE_LINE_HEIGHT, TEXT_LINE, type TimedElement, type TimedPart } from "../../src/scene/types";
 
 function part(elements: TimedElement[]): TimedPart {
   return {
@@ -101,6 +102,29 @@ describe("frameAt", () => {
       expect(r.y1).toBeGreaterThan(lineTop);
       expect(r.y1).toBeLessThan(lineTop + CODE_LINE_HEIGHT);
     }
+  });
+
+  it("wraps text to maxWidth on the same lines and baseline step validation uses", () => {
+    const text = "Recent macOS, Ubuntu or Windows with WSL";
+    const size = 56;
+    const maxWidth = 500;
+    const el: TimedElement = {
+      type: "text",
+      at: "s",
+      x: 104,
+      y: 320,
+      text,
+      size,
+      color: "ink",
+      maxWidth,
+      t0: 0,
+      t1: 9,
+    };
+    const drawn = texts(frameAt(part([el]), 1, 0)).filter((o) => o.font.startsWith(`${size}px`));
+    const expected = wrapWords(text, maxWidth, (s) => estimateTextWidth(s, size));
+    expect(drawn.map((o) => o.text)).toEqual(expected);
+    expect(drawn[1]!.y - drawn[0]!.y).toBeCloseTo(size * TEXT_LINE);
+    expect(expected.length).toBeGreaterThan(1);
   });
 
   it("uses code lines in mono at CODE_LINE_HEIGHT spacing", () => {

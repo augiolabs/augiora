@@ -29,6 +29,13 @@ Agu is a narrated explainer thread. A viewer stops it, asks a question aloud or 
 - Turnstile, a per-visitor daily limit and a global daily limit, with no sign-in. At the limit: "Back tomorrow", and the thread still plays.
 - The blog stays script-free. Embed by iframe with the microphone delegated only to agu.fuszti.com, or link from the post if that fails on a real iPhone.
 
+## Drawn text
+
+A `text` element is one label. `size` is at least 36 px. Width is estimated at half an em per character, because validation runs in the Worker without a canvas; the player uses the same estimate until the font has loaded, then measures the face.
+
+- Without `maxWidth` the label is one line, and that estimate must fit from `x` to the right safe edge (1020).
+- With `maxWidth` the label wraps on spaces, the same way the player draws it. Each word must fit in `maxWidth`. The widest line must stay inside x 60-1020, measured from `x` for left, center or right alignment. Baselines step by 1.3 × `size`, and the last one must not pass y 1560.
+
 ## Clips
 
 Decided 2026-10-31. A `clip` element plays a screen recording inside the blackboard frame: a thin chalk-line border, no shadow. The frame defaults to the scene safe area (y 60-1560), clear of the caption band and the monogram. Layout `single`, or `stacked` with the terminal on top (40 %) and the browser below (60 %), each its own recording.

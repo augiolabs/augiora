@@ -2,6 +2,8 @@ export type Color = "ink" | "muted" | "emphasis" | "link";
 
 /** Line height in px that the renderer must use for code elements. */
 export const CODE_LINE_HEIGHT = 44;
+/** Baseline step for wrapped `text`, as a multiple of `size`. The renderer and the validator both use it. */
+export const TEXT_LINE = 1.3;
 
 /** `at`/`until` are marker names from the narration, or the reserved `s` and `end`. */
 type Timing = { at: string; until?: string };

@@ -12,6 +12,7 @@ describe("SYSTEM_PROMPT", () => {
     expect(SYSTEM_PROMPT).toMatch(/scene\.at is a marker name from the narration and never s or end/);
     expect(SYSTEM_PROMPT).toMatch(/element at\/until is a marker name from the narration, or the reserved s/);
     // code and photo elements take no colour.
+    expect(SYSTEM_PROMPT).toMatch(/With maxWidth the text wraps on spaces/);
     expect(SYSTEM_PROMPT).toMatch(/code \{[^}]*\}[^:]*\(no color\)/);
     expect(SYSTEM_PROMPT).toMatch(/photo \{.*\(no color\)/);
   });

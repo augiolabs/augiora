@@ -12,7 +12,7 @@ PART FORMAT (JSON): {title, narration, scenes:[{at, elements:[...]}], followup?:
 - Audio tags set the voice's tone and are not spoken or captioned. Write them in angle brackets, never square brackets: <warmly>, <curious>, <thoughtful>, <lightly amused>, or a short description such as <warm, conversational tone>. Use one only where the tone really changes, at most two in a row. Never laughs, woo or mischievously; <excited> at most once, at the real payoff.
 - Every scene.at is a marker name from the narration and never s or end, so begin the narration with a marker for the first scene, like "[a] First idea...". Every element at/until is a marker name from the narration, or the reserved s (the start of its scene) or end (the start of the next scene, or the end of the narration). Text appears when its marker is spoken, so use markers to reveal items as they are narrated.
 - Elements, at most 40 per part. Colors: ink, muted, emphasis (yellow, one thing at a time), link. Every element has type and at (required, never omitted), optional until, and a color unless it says "(no color)" below.
-  text {x,y,text,size,color,maxWidth?,align?}: size 36 px minimum; width is about 0.5*size*characters, so keep it short.
+  text {x,y,text,size,color,maxWidth?,align?}: size 36 px minimum. Width is about 0.5*size*characters. Without maxWidth that width must fit from x to 1020. With maxWidth the text wraps on spaces: every word must fit in maxWidth, each line must stay inside x 60..1020, and baselines step 1.3*size down from y and must not pass 1560.
   box {x,y,w,h,title,sub?,color}: x+w <= 1020, y+h <= 1560.
   pill {x,y,text,color}.
   arrow {points:[[x,y],...], color, dashed?, label?}: at least 2 points.

@@ -1,6 +1,6 @@
 import { cameraAt, clipBox, clipTime, displayUrl, ellipsize, paneRects, viewRects } from "../scene/clip";
-import { CREDIT_LINE, CREDIT_SIZE, CREDIT_SPACING, CREDIT_TOP, wrapWords } from "../scene/photo";
-import { CODE_LINE_HEIGHT, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
+import { CREDIT_LINE, CREDIT_SIZE, CREDIT_SPACING, CREDIT_TOP, estimateTextWidth, wrapWords } from "../scene/photo";
+import { CODE_LINE_HEIGHT, TEXT_LINE, type TimedClipPane, type TimedElement, type TimedPart } from "../scene/types";
 import { captionOps } from "./captions";
 import { monogram } from "./monogram";
 import { THEME, colorOf } from "./theme";
@@ -63,8 +63,9 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smallCaps = (size: number) => `small-caps 500 ${size}px ${THEME.serif}`;
 /** Width in px of `text` set in `font` with `letterSpacing` px between letters. */
 export type TextMeasurer = (text: string, font: string, letterSpacing: number) => number;
-// Without a measurer (tests, node) text is estimated at 0.5em per character.
-const estimate: TextMeasurer = (text, font) => text.length * (Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 0) * 0.5);
+// Without a measurer (tests, node) text uses the same half-em estimate as validation.
+const estimate: TextMeasurer = (text, font) =>
+  estimateTextWidth(text, Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 0));
 let measure: TextMeasurer = estimate;
 /** The player injects a canvas-backed measurer once the fonts are loaded; `null` restores the estimate. */
 export function setTextMeasurer(m: TextMeasurer | null): void {
@@ -79,16 +80,7 @@ function opacityOf(e: { t0: number; t1: number }, t: number): number {
 
 function wrap(text: string, font: string, maxWidth?: number): string[] {
   if (!maxWidth) return [text];
-  const lines: string[] = [];
-  let cur = "";
-  for (const w of text.split(/\s+/)) {
-    if (cur && measure(`${cur} ${w}`, font, 0) > maxWidth) {
-      lines.push(cur);
-      cur = w;
-    } else cur = cur ? `${cur} ${w}` : w;
-  }
-  if (cur) lines.push(cur);
-  return lines;
+  return wrapWords(text, maxWidth, (s) => measure(s, font, 0));
 }
 
 function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) => string): DrawOp[] {
@@ -134,7 +126,7 @@ function drawElement(e: TimedElement, t: number, o: number, key: (pane: number) 
       }
       const align = e.align ?? "left";
       wrap(e.text, regular(e.size), e.maxWidth).forEach((l, i) =>
-        text(e.x, e.y + i * e.size * 1.3, l, e.size, colorOf(e.color), { align }),
+        text(e.x, e.y + i * e.size * TEXT_LINE, l, e.size, colorOf(e.color), { align }),
       );
       break;
     }

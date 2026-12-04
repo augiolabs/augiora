@@ -86,6 +86,9 @@ export const MAX_PHOTO_MOVE = 30;
 /** Width estimate for small caps with letter spacing (conservative, as validation runs without a canvas). */
 export const estimateCreditWidth = (text: string) => text.length * (0.6 * CREDIT_SIZE + CREDIT_SPACING);
 
+/** Width of `text` at `size` px with no canvas: half an em per character. Validation and the renderer's fallback share it. */
+export const estimateTextWidth = (text: string, size: number) => text.length * size * 0.5;
+
 /** Words of `text` wrapped to `maxWidth` with `measure`. */
 export function wrapWords(text: string, maxWidth: number, measure: (s: string) => number): string[] {
   const lines: string[] = [];

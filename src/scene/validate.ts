@@ -17,13 +17,14 @@ import {
   MAX_PHOTO_MOVE,
   creditLine,
   estimateCreditWidth,
+  estimateTextWidth,
   licenseVerdict,
   photoBox,
   wrapWords,
   type PhotoLibrary,
 } from "./photo";
 import { lintNarration } from "./style";
-import { CODE_LINE_HEIGHT, type AuthoredPart, type ValidationResult } from "./types";
+import { CODE_LINE_HEIGHT, TEXT_LINE, type AuthoredPart, type ValidationResult } from "./types";
 
 export const SAFE = { x0: 60, x1: 1020, y0: 60, y1: 1560 } as const;
 export const MAX_CODE_LINE = 40;
@@ -156,6 +157,69 @@ function xy(c: Ctx, o: Obj, path: string) {
   const x = c.num(o, "x", path, SAFE.x0, SAFE.x1);
   const y = c.num(o, "y", path, SAFE.y0, SAFE.y1);
   return { x, y };
+}
+
+/** A px length for an error, rounded to 0.1 so `1.3 * size` does not spill binary noise. */
+function px(n: number): string {
+  const r = Math.round(n * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+/** True when a line of `width` drawn at `x` with `align` stays inside the safe area. */
+function textLineInside(x: number, width: number, align: "left" | "center" | "right"): boolean {
+  if (align === "center") return x - width / 2 >= SAFE.x0 && x + width / 2 <= SAFE.x1;
+  if (align === "right") return x - width >= SAFE.x0;
+  return x + width <= SAFE.x1;
+}
+
+/**
+ * Fit of a text label. Without `maxWidth` the renderer draws one line, so the whole string must fit from `x` to
+ * the right safe edge. With `maxWidth` it wraps on spaces (the same `wrapWords` and half-em estimate), so the
+ * longest word must fit in `maxWidth`, the widest line must stay inside the safe area, and the baselines
+ * (`TEXT_LINE * size` apart) must not pass the bottom of it.
+ */
+function textFit(
+  c: Ctx,
+  path: string,
+  text: string,
+  size: number,
+  x: number,
+  y: number | undefined,
+  maxWidth: number | undefined,
+  align: "left" | "center" | "right",
+) {
+  const measure = (s: string) => estimateTextWidth(s, size);
+  if (maxWidth === undefined) {
+    const limit = SAFE.x1 - x;
+    const est = measure(text);
+    if (est > limit)
+      c.err(
+        `${path}.text`,
+        `estimated width ${est} exceeds ${limit}; shorten it, reduce size or set a larger maxWidth`,
+      );
+    return;
+  }
+  const lines = wrapWords(text, maxWidth, measure);
+  const longest = text.split(/\s+/).reduce((m, w) => Math.max(m, measure(w)), 0);
+  if (longest > maxWidth)
+    c.err(
+      `${path}.text`,
+      `longest word is about ${px(longest)} px wide, past maxWidth ${px(maxWidth)}; break it, reduce size or set a larger maxWidth`,
+    );
+  const widest = lines.reduce((m, line) => Math.max(m, measure(line)), 0);
+  if (widest > 0 && !textLineInside(x, widest, align))
+    c.err(
+      `${path}.text`,
+      `a wrapped line about ${px(widest)} px wide at x ${px(x)} (${align}) leaves the safe area x ${SAFE.x0}..${SAFE.x1}; move it or set a smaller maxWidth`,
+    );
+  if (y !== undefined && lines.length > 1) {
+    const last = Math.round((y + (lines.length - 1) * size * TEXT_LINE) * 10) / 10;
+    if (last > SAFE.y1)
+      c.err(
+        `${path}.text`,
+        `${lines.length} wrapped lines from y ${px(y)} end at ${px(last)}, below ${SAFE.y1}; shorten it, reduce size, widen maxWidth or move it up`,
+      );
+  }
 }
 
 function clip(c: Ctx, m: Markers, v: Obj, path: string, clips: ClipLibrary | undefined) {
@@ -306,22 +370,16 @@ function element(c: Ctx, m: Markers, v: unknown, path: string, opts: ValidateOpt
     case "text": {
       c.known(v, path, [...base, "x", "y", "text", "size", "color", "maxWidth", "align"]);
       timing(c, m, v, path, scene);
-      const { x } = xy(c, v, path);
+      const { x, y } = xy(c, v, path);
       const text = c.str(v, "text", path);
       const size = c.num(v, "size", path, MIN_TEXT_SIZE, 200);
       const maxWidth = c.num(v, "maxWidth", path, 1, SAFE.x1 - SAFE.x0, false);
       c.color(v, path);
       if (v.align !== undefined && !ALIGNS.includes(v.align as string))
         c.err(`${path}.align`, `must be one of ${ALIGNS.join(", ")}`);
-      if (text !== undefined && size !== undefined && x !== undefined) {
-        const limit = maxWidth ?? SAFE.x1 - x;
-        const est = 0.5 * size * text.length;
-        if (est > limit)
-          c.err(
-            `${path}.text`,
-            `estimated width ${est} exceeds ${limit}; shorten it, reduce size or set a larger maxWidth`,
-          );
-      }
+      const align = v.align === "center" || v.align === "right" ? v.align : "left";
+      if (text !== undefined && size !== undefined && x !== undefined)
+        textFit(c, path, text, size, x, y, maxWidth, align);
       return;
     }
     case "box": {
