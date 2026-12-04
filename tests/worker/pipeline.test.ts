@@ -44,6 +44,21 @@ describe("scripted fakes", () => {
   });
 });
 
+describe("legacy questions and the reader block", () => {
+  it("never show one reader another's questions: legacy questions share an empty session", async () => {
+    const { env } = makeEnv();
+    await ask(env, "11111111-1111-1111-1111-111111111111", "first reader's question");
+    await processQuestion(env, "11111111-1111-1111-1111-111111111111", direct, deps());
+    await ask(env, "22222222-2222-2222-2222-222222222222", "second reader's question");
+    const p = fakeProviders();
+    const seen: string[] = [];
+    const model = { chat: async (m: any[], t: any) => (seen.push(m[1].content), p.model.chat(m, t)) };
+    await processQuestion(env, "22222222-2222-2222-2222-222222222222", direct, { ...deps(), model });
+    expect(seen[0]).not.toContain("<<<DATA reader>>>");
+    expect(seen[0]).not.toContain("first reader's question");
+  });
+});
+
 describe("processQuestion", () => {
   it("in scope: publishes part 4 after the three main parts, with audio in R2 and a sandbox step", async () => {
     const { env, r2 } = makeEnv();
@@ -110,8 +125,7 @@ describe("processQuestion", () => {
         "model-2",
         "tool-2-0",
         "model-3",
-        "model-4",
-        "tool-4-0",
+        "tool-3-0",
         "publish",
       ]),
     );
@@ -232,7 +246,6 @@ describe("follow-ups and the photo library", () => {
     const model = new FakeModel([
       turn(call("submit_draft", { part: part("nope") })),
       turn(call("submit_draft", { part: part("arts") })),
-      turn(call("review_draft", { part: part("arts") })),
       turn(call("finish", {})),
     ]);
     await processQuestion(env, "p1", direct, { ...deps(), model });

@@ -36,12 +36,12 @@ function toolData(messages: Message[], label: string): any {
   return undefined;
 }
 
-function questionOf(messages: Message[]): { question: string; ids: string[] } {
+function questionOf(messages: Message[]): { question: string; files: string[] } {
   try {
     const j = JSON.parse((messages.find((m) => m.role === "user")?.content ?? "").split("\n")[1] ?? "");
-    return { question: String(j.question ?? ""), ids: Array.isArray(j.curated_ids) ? j.curated_ids.map(String) : [] };
+    return { question: String(j.question ?? ""), files: Array.isArray(j.files) ? j.files.map(String) : [] };
   } catch {
-    return { question: "", ids: [] };
+    return { question: "", files: [] };
   }
 }
 
@@ -91,7 +91,7 @@ function draft(messages: Message[], research: boolean, question: string): Author
 /** Stateless scripted model: the turn is the number of assistant messages so far, so a Workflow replay behaves the same. */
 export class ScriptedModel implements ModelProvider {
   async chat(messages: Message[]): Promise<ModelResult> {
-    const { question, ids } = questionOf(messages);
+    const { question, files } = questionOf(messages);
     const turn = messages.filter((m) => m.role === "assistant").length;
     const scenario = scenarioFor(question);
     const done = (toolCalls: ToolCall[]): ModelResult => ({ toolCalls, usage: USAGE });
@@ -102,13 +102,15 @@ export class ScriptedModel implements ModelProvider {
       return done(
         research
           ? [call("search", { q: question.slice(0, 200) }, "s0")]
-          : [call("read_curated", { id: ids[0] ?? "post" }, "c0"), call("run_script", { code: SCRIPT }, "c1")],
+          : [
+              call("read_file", { path: files.find((f) => f.startsWith("notes/")) ?? "notes/post.md" }, "c0"),
+              call("run_script", { code: SCRIPT }, "c1"),
+            ],
       );
     }
     const part = draft(messages, research, question);
     if (turn === 1) return done([call("submit_draft", { part }, "d1")]);
-    if (turn === 2) return done([call("review_draft", { part }, "d2")]);
-    return done([call("finish", {}, "d3")]);
+    return done([call("finish", {}, "d2")]);
   }
 }
 

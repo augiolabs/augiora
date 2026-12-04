@@ -24,7 +24,10 @@ import {
 } from "./augio";
 import { checkPhotoLicenses } from "./commons";
 import type { Env } from "./env";
-import { compileVersion } from "./publish-compile";
+import { KNOWLEDGE_FILE_BYTES, KNOWLEDGE_PATH, validateKnowledge } from "../src/knowledge/validate";
+import { readCapped } from "./ask-shared";
+import { loadKnowledge } from "./knowledge";
+import { compileVersion, parseAugioConfig } from "./publish-compile";
 import { sessionLabel } from "./session";
 import { randomHex } from "./token";
 
@@ -79,12 +82,26 @@ export async function handleCreator(req: Request, env: Env, deps: CreatorDeps = 
   const publish = m === "POST" ? /^\/api\/creator\/augios\/([^/]+)\/versions\/(\d{1,6})\/publish$/.exec(path) : null;
   const hide = m === "POST" ? /^\/api\/creator\/augios\/([^/]+)\/hide$/.exec(path) : null;
   const questions = m === "GET" ? /^\/api\/creator\/augios\/([^/]+)\/questions$/.exec(path) : null;
+  const state = m === "GET" ? /^\/api\/creator\/augios\/([^/]+)\/state$/.exec(path) : null;
+  const check = m === "POST" && path === "/api/creator/check";
   const list = m === "GET" && path === "/api/creator/augios";
   const tokenList = m === "GET" && path === "/api/creator/tokens";
   const tokenNew = m === "POST" && path === "/api/creator/tokens";
   const tokenAct = m === "POST" ? /^\/api\/creator\/tokens\/([^/]+)\/(roll|pause|resume)$/.exec(path) : null;
   const tokenDel = m === "DELETE" ? /^\/api\/creator\/tokens\/([^/]+)$/.exec(path) : null;
-  if (!put && !publish && !hide && !questions && !list && !tokenList && !tokenNew && !tokenAct && !tokenDel)
+  if (
+    !put &&
+    !publish &&
+    !hide &&
+    !questions &&
+    !state &&
+    !check &&
+    !list &&
+    !tokenList &&
+    !tokenNew &&
+    !tokenAct &&
+    !tokenDel
+  )
     return fail(404, "not_found");
 
   const now = deps.now?.() ?? new Date();
@@ -94,6 +111,8 @@ export async function handleCreator(req: Request, env: Env, deps: CreatorDeps = 
 
   if (list) return need("read") ?? listAugios(env, who);
   if (questions) return need("read") ?? readQuestions(env, who, decodeURIComponent(questions[1]!));
+  if (state) return need("read") ?? readState(env, who, decodeURIComponent(state[1]!));
+  if (check) return need("read") ?? checkFile(req);
   if (hide) return need("publish") ?? hideAugio(env, who, decodeURIComponent(hide[1]!));
   if (put) return need("publish") ?? putFile(req, env, who, put[1]!, Number(put[2]), put[3]!);
   if (publish) return need("publish") ?? publishVersion(req, env, who, publish[1]!, Number(publish[2]), deps);
@@ -267,7 +286,8 @@ async function putFile(
   const lengthHeader = req.headers.get("content-length") ?? "";
   const size = /^\d{1,15}$/.test(lengthHeader) ? Number(lengthHeader) : NaN;
   if (Number.isNaN(size)) return fail(413, "length_required", { message: "send a Content-Length" });
-  if (size > (isText(path) ? TEXT_FILE_BYTES : LIMITS.fileBytes)) return fail(413, "file_too_large");
+  const cap = path === KNOWLEDGE_PATH ? KNOWLEDGE_FILE_BYTES : isText(path) ? TEXT_FILE_BYTES : LIMITS.fileBytes;
+  if (size > cap) return fail(413, "file_too_large");
 
   const opened = await openVersion(env, who, slug, version);
   if ("response" in opened) return opened.response;
@@ -346,10 +366,16 @@ async function publishVersion(
   const stray = stored.objects.map((o) => o.key).filter((k) => !listed.has(k));
   if (stray.length > 0) await env.AUDIO.delete(stray);
 
+  if (files.some((f) => f.path === KNOWLEDGE_PATH)) {
+    const errors = await checkKnowledge(env, prefix + KNOWLEDGE_PATH);
+    if (errors.length > 0) return fail(422, "invalid", { errors: errors.map((e) => `${KNOWLEDGE_PATH}: ${e}`) });
+  }
+
+  // The knowledge bundle is large and already checked; compile reads only the version's own JSON files.
   const texts = new Map<string, Uint8Array>();
   await Promise.all(
     files
-      .filter((f) => f.path.endsWith(".json"))
+      .filter((f) => f.path.endsWith(".json") && f.path !== KNOWLEDGE_PATH)
       .map(async (f) => {
         const obj = await env.AUDIO.get(prefix + f.path);
         if (obj) texts.set(f.path, new Uint8Array(await obj.arrayBuffer()));
@@ -382,6 +408,107 @@ async function publishVersion(
   ]);
   if ((first?.meta.changes ?? 0) === 0) return fail(409, "version_published");
   return json({ link: `/${who.handle}/${slug}`, version });
+}
+
+/** The stored knowledge bundle's errors, by the same validator the creator CLI runs before uploading. */
+async function checkKnowledge(env: Env, key: string): Promise<string[]> {
+  const obj = await env.AUDIO.get(key);
+  if (!obj) return ["not uploaded"];
+  return knowledgeErrors(await obj.text());
+}
+
+function knowledgeErrors(text: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return ["is not valid JSON"];
+  }
+  const v = validateKnowledge(parsed);
+  return v.ok ? [] : v.errors;
+}
+
+const CHECKED = [KNOWLEDGE_PATH, "augio.json"] as const;
+
+/**
+ * `POST /api/creator/check?path=<file>` with the file as the body: publish's own verdict on one file, in publish's
+ * words, before anything is uploaded. An avatar's existence is not checked; publish checks it against the version.
+ */
+async function checkFile(req: Request): Promise<Response> {
+  const path = new URL(req.url).searchParams.get("path") ?? "";
+  if (!(CHECKED as readonly string[]).includes(path))
+    return fail(400, "unsupported_path", { message: `check takes ${CHECKED.join(" or ")}` });
+  const bytes = await readCapped(req, path === KNOWLEDGE_PATH ? KNOWLEDGE_FILE_BYTES : TEXT_FILE_BYTES);
+  if (bytes === null) return fail(413, "file_too_large");
+  const text = new TextDecoder().decode(bytes);
+  if (path === KNOWLEDGE_PATH) {
+    const errors = knowledgeErrors(text);
+    if (errors.length) return json({ ok: false, errors: errors.map((e) => `${path}: ${e}`) });
+    return json(validateKnowledge(JSON.parse(text)));
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return json({ ok: false, errors: [`${path}: is not valid JSON`] });
+  }
+  const c = parseAugioConfig(parsed);
+  return json(c.ok ? { ok: true } : { ok: false, errors: c.errors.map((e) => `${path}: ${e}`) });
+}
+
+/** What a creator's augio holds right now: the live version's files by kind, and a version still uploading. */
+async function readState(env: Env, who: Principal, slug: string): Promise<Response> {
+  if (!validSlug(slug)) return fail(400, "bad_slug");
+  const augio = await env.DB.prepare(
+    "SELECT id, status, current_version AS version FROM augios WHERE creator_id = ? AND slug = ?",
+  )
+    .bind(who.creatorId, slug)
+    .first<{ id: string; status: string; version: number | null }>();
+  if (!augio) return fail(404, "not_found");
+  const up = await env.DB.prepare(
+    "SELECT version FROM augio_versions WHERE augio_id = ? AND status = 'uploading' ORDER BY version DESC LIMIT 1",
+  )
+    .bind(augio.id)
+    .first<{ version: number }>();
+  let live: Record<string, unknown> | null = null;
+  if (augio.version !== null) {
+    const v = await env.DB.prepare(
+      "SELECT manifest, published_at FROM augio_versions WHERE augio_id = ? AND version = ? AND status = 'published'",
+    )
+      .bind(augio.id, augio.version)
+      .first<{ manifest: string; published_at: string }>();
+    if (v) {
+      const files = (JSON.parse(v.manifest) as { files: VersionFile[] }).files;
+      const library = (dir: string) =>
+        files
+          .map((f) => f.path)
+          .filter((p) => p.startsWith(dir) && /^[^/]+\.json$/.test(p.slice(dir.length)))
+          .map((p) => p.slice(dir.length, -".json".length))
+          .sort();
+      const notes = files.filter((f) => f.path.startsWith("curated/"));
+      const k = files.find((f) => f.path === KNOWLEDGE_PATH);
+      live = {
+        version: augio.version,
+        publishedAt: v.published_at,
+        parts: files.filter((f) => /^speech\/part-\d+\.json$/.test(f.path)).length,
+        notes: {
+          files: notes.map((f) => f.path.slice("curated/".length)).sort(),
+          bytes: notes.reduce((n, f) => n + f.size, 0),
+        },
+        knowledge: k
+          ? { files: (await loadKnowledge(env, who.creatorId, slug, augio.version)).length, bytes: k.size }
+          : null,
+        clips: library("clips/"),
+        photos: library("photos/"),
+      };
+    }
+  }
+  return json({
+    slug,
+    status: augio.status === "hidden" ? "hidden" : live ? "live" : "unpublished",
+    uploading: up?.version ?? null,
+    live,
+  });
 }
 
 /** Each manifest file must be stored with the stated size and the hash R2 verified at upload. */

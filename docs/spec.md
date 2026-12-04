@@ -8,14 +8,16 @@ Agu is a narrated explainer thread. A viewer stops it, asks a question aloud or 
 - Nothing is published before launch. The first public agu is embedded in a blog post on fuszti.com.
 - The topic comes from a future blog post, and its raw contents become the thread's source and the curated material. Until then, development and tests use the "Claude Code setup guide" post as a stand-in.
 - Each agu has a content folder: the post plus extra background material the owner adds (notes, drafts, references). Every file in it is curated material the follow-up agent can read, and anything in it may be quoted publicly. Decided 2026-10-31.
+- A `knowledge/` folder in it (for example a codebase) ships with each version as one text bundle, `knowledge.json`: at most 10 MB of text, 5,000 files and 1 MB per file. The creator CLI leaves out files named like secrets (`.env` but not `.env.example`, key files, SSH keys) and names them, and stops on a well-known token shape inside a file; publish refuses both again. It is never served to browsers. Decided 2026-11-29 (docs/adr/0007-followups-read-a-file-tree.md).
 - A local skill with a strong model drafts the main thread's narration and scenes. The owner reviews before publishing.
 - Vertical everywhere, including desktop. Mobile web only, with no native app yet.
 - Questions can be spoken or typed. Answers appear in the feed within 1-3 minutes while the viewer keeps watching.
 
 ## Follow-ups
 
-- A cheap model does the work as an agent, not a single call: a hand-written loop on Cloudflare Workflows, with no framework, capped at 12 model calls (10 until 2026-11-19; the cheap model needed an 11th turn in about one run in four, and a turn costs about $0.001).
-- Tools: read curated content, one web search, write and run JavaScript in a sandbox, draft scenes, validate scenes including layout, review the draft against sources.
+- A cheap model does the work as an agent, not a single call: a hand-written loop on Cloudflare Workflows, with no framework, capped at 20 model calls (10 until 2026-11-19, 12 until 2026-11-29; the cheap model needed an 11th turn in about one run in four, and reading files by range takes more turns; a turn costs about $0.001).
+- Tools: list, read by line range and search (regular expression) a read-only file tree of the version's notes and main thread, one web search, write and run JavaScript in a sandbox that can read the same files, draft scenes, validate scenes including layout and that every code line on screen is copied from a file, then finish with the last draft that passed (docs/adr/0007-followups-read-a-file-tree.md).
+- Context: the first model call says where the reader paused (part, second, what was being said) and their last five questions in the same reading session with the answers; never another session's.
 - Sandbox: no network, no secrets, time and memory caps. Output must pass scene validation.
 - Out-of-scope questions get one search, then a follow-up marked as extra research with links, or a text refusal if nothing solid is found.
 - Disclosure, stated once: AI generates follow-ups from curated content, and questions go to third-party AI.

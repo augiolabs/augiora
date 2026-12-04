@@ -9,10 +9,11 @@ import {
   executeTool,
   type ToolState,
 } from "./tools";
+import { FileTree } from "./tree";
 import type { AgentDeps, AgentEvent, AgentInput, AgentResult, Message, RunUsage } from "./types";
 
 export { SYSTEM_PROMPT } from "./prompt";
-export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS } from "./tools";
+export { MAX_MODEL_CALLS, MAX_SEARCHES, MAX_SCRIPTS, MAX_GREPS } from "./tools";
 
 /** Wraps untrusted text in a delimiter it cannot close: angle brackets are JSON-escaped. */
 export function dataBlock(label: string, value: unknown): string {
@@ -21,17 +22,19 @@ export function dataBlock(label: string, value: unknown): string {
 }
 
 const runDirect: NonNullable<AgentDeps["stepRunner"]> = (_name, fn) => fn();
+const READS_TREE = new Set(["list_files", "read_file", "grep", "run_script", "submit_draft"]);
 
 export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<AgentResult> {
   const step = deps.stepRunner ?? runDirect;
   const state: ToolState = {
-    curated: Object.fromEntries(input.curated.map((d) => [d.id, d.text])),
+    tree: new FileTree(input.files),
     photos: input.photos ?? {},
-    reviewed: false,
+    draftOk: false,
     searchUsed: false,
     searched: false,
     searchUrls: [],
     scripts: 0,
+    greps: 0,
   };
   const usage: RunUsage = { calls: 0, promptTokens: 0, completionTokens: 0, cost: 0 };
   const events: AgentEvent[] = [];
@@ -41,13 +44,26 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
     return { ...r, usage: u, events };
   };
 
+  // The knowledge bundle joins the tree inside the first tool step that reads it (never as a step result).
+  let knowledgeLoaded = !input.knowledge;
+  const ensureTree = async (tool: string) => {
+    if (knowledgeLoaded || !READS_TREE.has(tool)) return;
+    state.tree = new FileTree([...input.files, ...(await input.knowledge!.load())]);
+    knowledgeLoaded = true;
+  };
+
+  // Notes and thread paths are listed; knowledge/ can hold thousands, so only its count is (list_files finds them).
+  const paths = input.files.map((f) => f.path).sort();
+  const knowledge = (input.knowledge?.count ?? 0) + paths.filter((p) => p.startsWith("knowledge/")).length;
+  const reader = input.reader && (input.reader.position || input.reader.earlier?.length) ? input.reader : undefined;
   const messages: Message[] = [
     { role: "system", content: SYSTEM_PROMPT },
     {
       role: "user",
-      content: dataBlock("question", {
+      content: `${dataBlock("question", {
         question: input.question,
-        curated_ids: input.curated.map((d) => d.id),
+        files: paths.filter((p) => !p.startsWith("knowledge/")),
+        ...(knowledge ? { knowledge_files: knowledge } : {}),
         ...(input.photos && Object.keys(input.photos).length
           ? {
               photos: Object.entries(input.photos).map(([name, p]) => ({
@@ -58,7 +74,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
               })),
             }
           : {}),
-      }),
+      })}${reader ? `\n\n${dataBlock("reader", reader)}` : ""}`,
     },
   ];
 
@@ -89,9 +105,11 @@ export async function runAgent(input: AgentInput, deps: AgentDeps): Promise<Agen
         messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, { error }) });
         continue;
       }
-      const out = await step(`tool-${n}-${i}`, () => executeTool(c, state, deps.search, n));
+      const out = await step(`tool-${n}-${i}`, async () => {
+        await ensureTree(c.name);
+        return executeTool(c, state, deps.search);
+      });
       applyEffect(state, out.effect);
-      if (out.effect?.kind === "reviewed") state.reviewedAt = n;
       messages.push({ role: "tool", toolCallId: c.id, content: dataBlock(label, out.output) });
       if (out.effect?.kind === "done" && state.draft) return done({ kind: "part", part: state.draft });
       if (out.effect?.kind === "refuse") return done({ kind: "refusal", message: out.effect.message });

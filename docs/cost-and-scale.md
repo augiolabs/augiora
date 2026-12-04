@@ -85,7 +85,7 @@ Prices checked 2026-11-20 on the vendors' pages.
 
 ## Scalability limits other than money
 
-- **Time to answer is 55 to 76 s.** Model calls run one after another (4 to 12 of them), then the voice and the timing. More readers do not slow one answer down; Workflows run up to 100 instances at once on Free and 50,000 on Paid.
+- **Time to answer is 55 to 76 s.** Model calls run one after another (4 to 12 of them when measured; the cap is 20 since 2026-11-29), then the voice and the timing. More readers do not slow one answer down; Workflows run up to 100 instances at once on Free and 50,000 on Paid.
 - **Gemini voice rate limits are not published** on the page I could read. Billing is prepaid; check the real-time limit for `gemini-3.8-flash-tts` in AI Studio before a traffic spike. Higher Gemini tiers need cumulative spend ($100 for tier 2).
 - **The Free plan is enough for a closed pilot, not for public traffic.** Publishing measured 16 to 36 ms of CPU against a documented 10 ms limit that has not been enforced so far, and a Workflow step has 10 ms of CPU on Free against 30 s on Paid. By request count alone Free handles about 2,500 follow-ups a day (the status polling dominates). $5 a month removes all of these at once, which is decision 1 in the close-out message.
 - **Follow-up audio and questions are kept forever.** At 6,000 follow-ups a month that is 14 GB of audio a month, $2.44 a month by month 12; at a million readers it is $26 a month and grows every month. An R2 lifecycle rule on `augios/*/*/followups/` (for example 90 days) caps it, and also limits how long a reader's questions stay stored. Not built yet.

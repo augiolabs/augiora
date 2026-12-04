@@ -44,34 +44,27 @@ export function validSlug(s: string): boolean {
 
 const SAFE_PATH_RE = /^[a-z0-9._/-]+$/;
 
+/** The only file types a version may hold, by lowercase extension. */
+export const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".md": "text/markdown",
+  ".json": "application/json",
+};
+
 /** Content type for a path's lowercase extension, or null when unknown. */
 export function contentTypeFor(path: string): string | null {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return null;
-  switch (name.slice(dot).toLowerCase()) {
-    case ".mp3":
-      return "audio/mpeg";
-    case ".wav":
-      return "audio/wav";
-    case ".mp4":
-      return "video/mp4";
-    case ".webm":
-      return "video/webm";
-    case ".webp":
-      return "image/webp";
-    case ".jpg":
-    case ".jpeg":
-      return "image/jpeg";
-    case ".png":
-      return "image/png";
-    case ".md":
-      return "text/markdown";
-    case ".json":
-      return "application/json";
-    default:
-      return null;
-  }
+  const ext = name.slice(dot).toLowerCase();
+  return Object.hasOwn(CONTENT_TYPES, ext) ? CONTENT_TYPES[ext]! : null;
 }
 
 /** Returns the path when it is safe to store and its type is allow-listed, else null. */

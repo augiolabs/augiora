@@ -21,7 +21,7 @@ export type AugioConfig = {
   theme?: Theme;
 };
 
-const LANGUAGES = ["en", "hu", "es"] as const;
+export const LANGUAGES = ["en", "hu", "es"] as const;
 const VOICE_ID = /^([A-Za-z]{3,20}|voice_[A-Za-z0-9]{6,64})$/;
 const VOICE_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] as const;
 

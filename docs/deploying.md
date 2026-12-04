@@ -161,6 +161,7 @@ Your augios live **outside this repo**, for example in `~/augio-content/<slug>/`
 - `npm run publish -- --content-dir ~/augio-content --slug <slug> --voice gemini` voices the augio, uploads every file (each checked by its SHA-256) and publishes it. The link is `<API>/<handle>/<slug>`.
 - `npm run codebase-source -- --dir ~/augio-content/codebase-tour [--check]` rebuilds the codebase tour's `source.md` from this repo's lines.
 - The creator API lives under `/api/creator/`, with the scopes `read`, `publish`, `voice` and `tokens`. To hide an augio, call `POST /api/creator/augios/<slug>/hide`. Publishing it again makes it live.
+- For the creator's skills: `GET /api/contract` (public) returns the rules the Worker enforces as JSON, with a `contract` number. With a `read` token, `POST /api/creator/check?path=knowledge.json|augio.json` returns publish's verdict on one file, and `GET /api/creator/augios/<slug>/state` lists what the live version holds.
 
 ## Smoke
 

@@ -5,7 +5,7 @@ import { DEFAULT_MODEL, OPENROUTER_BASE_URL, createOpenRouterModel } from "../..
 import { FIXED_REFUSAL } from "../../src/agent/prompt";
 import { call, goodPart } from "./helpers";
 
-const input = { question: "How does it work?", curated: [{ id: "doc1", text: "Curated text." }] };
+const input = { question: "How does it work?", files: [{ path: "notes/doc1.md", text: "Curated text." }] };
 const search = new FakeSearch([]);
 const priced = (cost?: number) => ({ promptTokens: 1, completionTokens: 1, ...(cost === undefined ? {} : { cost }) });
 
@@ -52,8 +52,8 @@ describe("runAgent spend cap", () => {
   it("refuses once reported spend passes maxCostUsd, without another model call", async () => {
     const part = goodPart();
     const model = new FakeModel([
+      { toolCalls: [call("read_file", { path: "notes/doc1.md" })], usage: priced(0.03) },
       { toolCalls: [call("submit_draft", { part })], usage: priced(0.03) },
-      { toolCalls: [call("review_draft", { part })], usage: priced(0.03) },
       { toolCalls: [call("finish", {})], usage: priced(0.001) },
     ]);
     const r = await runAgent(input, { model, search, maxCostUsd: 0.05 });
@@ -62,7 +62,7 @@ describe("runAgent spend cap", () => {
   });
 
   it("refuses when a response reports no cost, since the cap cannot be enforced", async () => {
-    const model = new FakeModel([{ toolCalls: [call("read_curated", { id: "doc1" })], usage: priced() }, {}]);
+    const model = new FakeModel([{ toolCalls: [call("read_file", { path: "notes/doc1.md" })], usage: priced() }, {}]);
     const r = await runAgent(input, { model, search, maxCostUsd: 0.05 });
     expect(r.kind).toBe("refusal");
     expect(model.calls).toHaveLength(1);
@@ -72,7 +72,6 @@ describe("runAgent spend cap", () => {
     const part = goodPart();
     const model = new FakeModel([
       { toolCalls: [call("submit_draft", { part })], usage: priced(0.001) },
-      { toolCalls: [call("review_draft", { part })], usage: priced(0.001) },
       { toolCalls: [call("finish", {})], usage: priced(0.001) },
     ]);
     expect((await runAgent(input, { model, search, maxCostUsd: 0.05 })).kind).toBe("part");

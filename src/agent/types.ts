@@ -1,5 +1,6 @@
 import type { PhotoLibrary } from "../scene/photo";
 import type { AuthoredPart } from "../scene/types";
+import type { TreeFile } from "./tree";
 
 export type ToolCall = { id: string; name: string; arguments: string };
 
@@ -29,11 +30,24 @@ export interface SearchProvider {
 /** Wraps one unit of work so a Workflow can cache it. Results must be JSON-serialisable. */
 export type StepRunner = <T>(name: string, fn: () => Promise<T>) => Promise<T>;
 
+/** Where the reader paused and what they asked before, in this reading session only (#1). Reader text, so DATA. */
+export type ReaderContext = {
+  position?: { part: number; kind: "main" | "followup"; title: string; second: number; said: string };
+  earlier?: { question: string; status: string; answer?: { title: string; narration: string }; refusal?: string }[];
+};
+
 export type AgentInput = {
   question: string;
-  curated: { id: string; text: string }[];
+  /** The read-only file tree: `notes/`, `thread/` and `knowledge/` paths with their text. */
+  files: TreeFile[];
   /** The agu's photo library (names to size, description, credit); a follow-up may place these photos, never new ones. */
   photos?: PhotoLibrary;
+  reader?: ReaderContext;
+  /**
+   * The version's knowledge bundle as `knowledge/<path>` files: counted for the first message, loaded inside the first
+   * tool step that reads the tree, so its text never becomes a step result.
+   */
+  knowledge?: { count: number; load: () => Promise<TreeFile[]> };
 };
 
 export type AgentDeps = {
