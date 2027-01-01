@@ -118,13 +118,19 @@ TENS.forEach((word, i) => {
 });
 const NUMBER_WORDS: Record<string, string> = { ...BARE_NUMBERS, ...HYPHEN_COMPOUNDS, ...SPACE_COMPOUNDS };
 
-const flat = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
+/** NFC so a decomposed accent (e + U+0301) is the same letter as é, then lowercase and collapse space. */
+const flat = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Hyphens a post may use between tens and units: ASCII, the Unicode dash block, and the minus sign. */
 const DASHES = /[\u2010\u2011\u2012\u2013\u2014\u2212]/g;
 const foldNumbers = (s: string) => flat(s).replace(DASHES, "-");
 const byLength = (words: string[]) => [...words].sort((a, b) => b.length - a.length || a.localeCompare(b));
 const alt = (words: string[]) => byLength(words).map(esc).join("|");
+/**
+ * Letters, combining marks and digits. `\p{L}` alone is not enough: a decomposed accent is `\p{M}`, so
+ * without it the lookbehind would still read "ten" inside NFD "héten".
+ */
+const WORD = String.raw`[\p{L}\p{M}\p{N}]`;
 
 /**
  * Longest form first. A hyphenated or spaced tens-unit is one number ("eighty-one" is 81, not 80).
@@ -132,10 +138,10 @@ const alt = (words: string[]) => byLength(words).map(esc).join("|");
  * A bare word still matches before a hyphen ("five-minute" is 5).
  */
 const NUMBER_WORD_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:` +
-    `(?:${alt(Object.keys(HYPHEN_COMPOUNDS))})(?![\\p{L}\\p{N}])|` +
-    `(?:${alt(Object.keys(SPACE_COMPOUNDS))})(?![\\p{L}\\p{N}-])|` +
-    `(?:${alt(Object.keys(BARE_NUMBERS))})(?![\\p{L}\\p{N}])` +
+  `(?<!${WORD})(?:` +
+    `(?:${alt(Object.keys(HYPHEN_COMPOUNDS))})(?!${WORD})|` +
+    `(?:${alt(Object.keys(SPACE_COMPOUNDS))})(?!${WORD}|-)|` +
+    `(?:${alt(Object.keys(BARE_NUMBERS))})(?!${WORD})` +
     `)`,
   "gu",
 );
@@ -176,18 +182,27 @@ function captionSentences(narration: string): string[] {
 }
 
 /**
+ * Well-formed Roman numerals in standard subtractive notation. List labels such as II and III match the
+ * acronym rule and are numbering, not names from the source. "I" is already skipped as a one-letter token.
+ * A few acronyms are also Roman numerals (CD, MIX); those are no longer required to appear in the source.
+ */
+const ROMAN_NUMERAL = /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
+const isRomanNumeral = (t: string) => t.length >= 2 && ROMAN_NUMERAL.test(t);
+
+/**
  * Terms a reader would take as a fact: names, versions, commands, paths.
  * Letter classes are Unicode, so Hungarian and Spanish are checked like English: `Kovács` and `José` are names,
  * and `MÁV` is an acronym. The contraction skip stays ASCII; it only drops English forms such as I'm and That's.
  */
 function terms(sentence: string): string[] {
   const out: string[] = [];
-  const tokens = sentence.split(/\s+/).filter(Boolean);
+  const tokens = sentence.normalize("NFC").split(/\s+/).filter(Boolean);
   tokens.forEach((raw, i) => {
     // Wrapping quotes include «», „” and Spanish ¿¡. The trailing class also drops sentence punctuation.
     const t = raw.replace(/^[("'“‘«„‹¿¡]+|[)"'”’»›.,;:?!]+$/g, "");
     if (t.length < 2 || /^[A-Z][a-z]*'[a-z]+$/.test(t)) return; // I'm, That's
     if (NUMBER_WORDS[foldNumbers(t)] !== undefined) return; // "Forty" is a number, not a name
+    if (isRomanNumeral(t)) return; // II, III: list labels, not technical terms
     const technical =
       (/[./@_~]/.test(t) ||
         /\p{Ll}\p{Lu}/u.test(t) ||
@@ -205,23 +220,27 @@ function numbers(text: string): string[] {
 }
 
 const hasNumber = (corpus: string, n: string) => new RegExp(`(?<![\\d.])${esc(n)}(?![\\d]|\\.\\d)`).test(corpus);
-// An accented letter is a word character, so "bor" is not found inside "boróka".
+// An accented letter is a word character, so "bor" is not found inside "boróka". Combining marks count too.
 const hasTerm = (corpus: string, t: string) =>
-  new RegExp(`(?<![\\p{L}\\p{N}])${esc(t.toLowerCase())}(?![\\p{L}\\p{N}])`, "u").test(corpus);
+  new RegExp(`(?<!${WORD})${esc(t.normalize("NFC").toLowerCase())}(?!${WORD})`, "u").test(corpus);
 
 function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item[]; code: Item[] } {
-  const sentences = captionSentences(part.narration).map((text) => ({ where: `${p} narration`, text }));
+  const sentences = captionSentences(part.narration).map((text) => ({
+    where: `${p} narration`,
+    text: text.normalize("NFC"),
+  }));
   const labels: Item[] = [];
   const code: Item[] = [];
   part.scenes.forEach((s, si) =>
     s.elements.forEach((e, ei) => {
       const where = `${p} scenes[${si}].elements[${ei}]`;
-      if (e.type === "text" || e.type === "pill") labels.push({ where, text: e.text });
+      if (e.type === "text" || e.type === "pill") labels.push({ where, text: e.text.normalize("NFC") });
       else if (e.type === "box") {
-        labels.push({ where, text: e.title });
-        if (e.sub) labels.push({ where, text: e.sub });
-      } else if (e.type === "arrow" && e.label) labels.push({ where, text: e.label });
-      else if (e.type === "code") for (const l of e.lines) if (l.trim()) code.push({ where, text: l.trim() });
+        labels.push({ where, text: e.title.normalize("NFC") });
+        if (e.sub) labels.push({ where, text: e.sub.normalize("NFC") });
+      } else if (e.type === "arrow" && e.label) labels.push({ where, text: e.label.normalize("NFC") });
+      else if (e.type === "code")
+        for (const l of e.lines) if (l.trim()) code.push({ where, text: l.trim().normalize("NFC") });
     }),
   );
   return { sentences, labels, code };
@@ -233,7 +252,7 @@ function items(part: AuthoredPart, p: string): { sentences: Item[]; labels: Item
  * The judgment half (does the sentence say what the source says) is the claim table in `claimTable`.
  */
 export function groundingProblems(thread: AuthoredPart[], sources: string | GroundingSource[]): string[] {
-  const texts = asSources(sources).map((s) => s.text);
+  const texts = asSources(sources).map((s) => s.text.normalize("NFC"));
   // Terms and code lines stay literal. Numbers read a copy where spelled numbers are digits, per source so a
   // word at the end of one file cannot join a word at the start of the next.
   const corpus = texts.map(flat).join("\n");
@@ -267,9 +286,12 @@ const STOP = new Set(
 );
 const content = (s: string) =>
   new Set(
-    (s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.'/-]*[\p{L}\p{N}]/gu) ?? []).filter(
-      (w) => w.length >= 4 && !STOP.has(w),
-    ),
+    (
+      s
+        .normalize("NFC")
+        .toLowerCase()
+        .match(/[\p{L}\p{N}][\p{L}\p{N}.'/-]*[\p{L}\p{N}]/gu) ?? []
+    ).filter((w) => w.length >= 4 && !STOP.has(w)),
   );
 
 export type ClaimRow = { part: number; sentence: string; best: string; file: string; overlap: number };

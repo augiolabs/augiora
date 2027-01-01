@@ -1,0 +1,17 @@
+[
+  {
+    "title": "Every week, three steps",
+    "narration": "[a]Minden héten találkozunk. First comes the welcome, then the walk, then the rest. The path stays flat beside the river, and the guide stops whenever the group wants a closer look at the old gate, the market clock, or the long wall of the archive. [b]The archive opens once the morning rush has passed and stays open until the light drops over the water, and a bench under the trees is there for anyone who wants to rest before the walk back to the square. The square stays quiet once the group has gone home for the day, and the river keeps the same slow pace.",
+    "scenes": [
+      {
+        "at": "a",
+        "elements": [
+          { "type": "text", "at": "s", "x": 60, "y": 400, "text": "II", "size": 80, "color": "ink" },
+          { "type": "text", "at": "s", "x": 60, "y": 520, "text": "III", "size": 80, "color": "ink" },
+          { "type": "box", "at": "s", "x": 60, "y": 680, "w": 400, "h": 160, "title": "II", "color": "ink" }
+        ]
+      },
+      { "at": "b", "elements": [] }
+    ]
+  }
+]
