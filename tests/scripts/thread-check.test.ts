@@ -139,6 +139,43 @@ describe("groundingProblems", () => {
     expect(groundingProblems([part("[a]Then fiveó remains.")], "no digits here")).toEqual([]);
   });
 
+  it("does not read ten inside Hungarian héten, including a decomposed accent", () => {
+    const nfc = "Minden héten találkozunk.";
+    expect(groundingProblems([part(`[a]${nfc}`)], "The group meets every week.")).toEqual([]);
+    expect(groundingProblems([part(`[a]${nfc.normalize("NFD")}`)], "The group meets every week.")).toEqual([]);
+  });
+
+  it("still flags the English number word ten when the source does not have it", () => {
+    expect(groundingProblems([part("[a]It takes ten minutes.")], "It takes a few minutes.")).toEqual([
+      expect.stringContaining('"ten" (10)'),
+    ]);
+  });
+
+  it("does not treat Roman numerals as named terms", () => {
+    const labels = part("[a]The list.", [
+      {
+        at: "a",
+        elements: [
+          text("II"),
+          text("III"),
+          { type: "box", at: "s", x: 60, y: 500, w: 400, h: 120, title: "IV", color: "ink" },
+        ],
+      },
+    ]);
+    expect(groundingProblems([labels], "First, then second, then third, then fourth.")).toEqual([]);
+    expect(groundingProblems([part("[a]Then II follows III.")], "First, then second, then third.")).toEqual([]);
+  });
+
+  it("still flags an invented acronym that is not a Roman numeral", () => {
+    expect(groundingProblems([part("[a]Then NASA arrived.")], "A space agency arrived.")).toEqual([
+      expect.stringContaining('"NASA"'),
+    ]);
+    // IIII is not standard Roman notation, so it stays an acronym.
+    expect(groundingProblems([part("[a]Then IIII arrived.")], "A space agency arrived.")).toEqual([
+      expect.stringContaining('"IIII"'),
+    ]);
+  });
+
   it("does not read the word one as the digit 1", () => {
     expect(groundingProblems([part("[a]The one thing that catches people.")], "Permissions catch people.")).toEqual([]);
   });
@@ -479,6 +516,15 @@ describe("npm run thread:check", () => {
     expect(status).toBe(1);
     expect(output).toContain('part 1 narration: "ninety-nine" (99) is not in the source');
     expect(output).toMatch(/\n1 problems:\n/);
+  });
+
+  it("accepts Hungarian héten and Roman list labels the source does not spell", () => {
+    const { status, output } = run("list-labels");
+    expect(status).toBe(0);
+    expect(output).toContain("OK: valid, 30-60 s per part, every number, term and code line is in the sources");
+    expect(output).not.toContain('"ten"');
+    expect(output).not.toContain('"II"');
+    expect(output).not.toContain('"III"');
   });
 
   it.each([
