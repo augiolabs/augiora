@@ -343,10 +343,21 @@ describe("checkThread", () => {
     const r = checkThread([part("[a]Short."), part("[a]Short and AMAZING!!"), { title: "x" }], SOURCE, { parts: 4 });
     const all = r.errors.join("\n");
     expect(all).toContain("3 parts, expected 4");
-    expect(all).toContain("keep it within 30-60 s");
+    expect(all).toContain("keep it within 15-60 s");
     expect(all).toContain("at least 2");
     expect(all).toContain("exclamation");
     expect(all).toContain("part 3 part.narration: required string");
+  });
+
+  it("accepts a 20 second part and refuses one of 14 or 61 seconds", () => {
+    // Spoken characters at 15.5 a second; the markers are not spoken.
+    const lasting = (seconds: number) =>
+      part(`[a]Then [b]${"install it and then ".repeat(60)}`.slice(0, Math.round(seconds * 15.5) + 5) + ".", scenes);
+    const lengthErrors = (seconds: number) =>
+      checkThread([lasting(seconds)], SOURCE).errors.filter((e) => e.includes("s of narration"));
+    expect(lengthErrors(20)).toEqual([]);
+    expect(lengthErrors(14)).toEqual(["part 1: about 14 s of narration, keep it within 15-60 s"]);
+    expect(lengthErrors(61)).toEqual(["part 1: about 61 s of narration, keep it within 15-60 s"]);
   });
 
   it("rejects a non-array thread", () => {
@@ -464,11 +475,11 @@ describe("npm run thread:check", () => {
   }
 
   // The first source line is a short accented sentence. The second is unaccented padding so the part still
-  // lasts 30-60 s; the only problem the command should report is the invented name.
+  // lasts 15-60 s; the only problem the command should report is the invented name.
   it("accepts a digit on screen when the source spells that number", () => {
     const { status, output } = run("number-grounding");
     expect(status).toBe(0);
-    expect(output).toContain("OK: valid, 30-60 s per part, every number, term and code line is in the sources");
+    expect(output).toContain("OK: valid, 15-60 s per part, every number, term and code line is in the sources");
     expect(output).not.toContain("number 81");
     expect(output).not.toContain('"forty"');
     expect(output).not.toContain('"sixty"');

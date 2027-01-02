@@ -23,7 +23,7 @@ Copy this checklist and tick it off:
 
 ```
 - [ ] 1 Outline      one idea per part, hook first; owner sees the outline only if asked
-- [ ] 2 Narration    per docs/narration-style.md, 30-60 s per part
+- [ ] 2 Narration    per docs/narration-style.md, 15-60 s per part
 - [ ] 3 Scenes       blackboard design, markers drive scenes
 - [ ] 4 Check        npm run thread:check -- --slug <slug> --parts <n>   -> OK
 - [ ] 5 Build        npm run thread -- --slug <slug>                     (fake voice)
@@ -38,7 +38,8 @@ fact, in the first sentence. One idea per part; the title (`title`) names it in 
 sentences it draws on.
 
 ### 2. Narration
-- 470-930 spoken characters per part (30-60 s at the build's 15.5 chars/s), at most 1200 raw characters.
+- 235-930 spoken characters per part (15-60 s at the build's 15.5 chars/s), at most 1200 raw characters.
+  The minimum is a limit, not a target: never add a line for length.
 - The friend-to-one-person voice of the style guide: short sentences, no hype words, no CAPS, at most one `!`.
 - 1-3 soft tags per part where the tone really changes: `<warmly>`, `<curious>`, `<thoughtful>`, `<lightly amused>`;
   `<excited>` at most once, at the real payoff.
@@ -64,7 +65,7 @@ sentences it draws on.
 
 ### 4-6. Check, build, look
 ```bash
-npm run thread:check -- --slug <slug> --parts 3   # schema, style lint, 30-60 s, grounding, claim table
+npm run thread:check -- --slug <slug> --parts 3   # schema, style lint, 15-60 s, grounding, claim table
 npm run thread -- --slug <slug>                   # fake voice, writes public/feed
 npm run sheet -- --slug <slug>                    # .superpowers/sheets/<slug>/part-N.png
 ```

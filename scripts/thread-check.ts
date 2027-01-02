@@ -9,8 +9,11 @@ import type { PhotoLibrary } from "../src/scene/photo";
 import { FAKE_CHARS_PER_SEC } from "../src/tts/fake";
 import type { AuthoredPart } from "../src/scene/types";
 
-/** Narration length a main-thread part must have, in seconds at the fake voice's rate. */
-export const PART_SECONDS = { min: 30, max: 60 } as const;
+/**
+ * Narration length a main-thread part must have, in seconds at the fake voice's rate. The minimum is low on purpose:
+ * at 30 s, writers padded or merged parts whose facts honestly fill about 20 s.
+ */
+export const PART_SECONDS = { min: 15, max: 60 } as const;
 export const DEFAULT_SLUG = "stand-in";
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -411,5 +414,8 @@ export function main(root: string, argv = process.argv.slice(2)) {
     console.log(`\n${res.errors.length} problems:`);
     for (const e of res.errors) console.log(`  ${e}`);
     process.exitCode = 1;
-  } else console.log("\nOK: valid, 30-60 s per part, every number, term and code line is in the sources");
+  } else
+    console.log(
+      `\nOK: valid, ${PART_SECONDS.min}-${PART_SECONDS.max} s per part, every number, term and code line is in the sources`,
+    );
 }
