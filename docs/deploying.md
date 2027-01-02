@@ -158,6 +158,7 @@ Your augios live **outside this repo**, for example in `~/augio-content/<slug>/`
 `stand-in` fixture. Point the scripts at your folder:
 
 - `AUGIO_CONTENT_DIR=~/augio-content npm run publish -- --slug <slug> --voice gemini --dry` prints how many characters a real run would voice. Cached parts cost nothing.
+- `AUGIO_CONTENT_DIR=~/augio-content npm run thread -- --slug <slug> --voice gemini --out <dir>` voices the augio locally with the voice and language in its `augio.json`, so you can listen before publishing. A publish then reuses the cached parts.
 - `npm run publish -- --content-dir ~/augio-content --slug <slug> --voice gemini` voices the augio, uploads every file (each checked by its SHA-256) and publishes it. The link is `<API>/<handle>/<slug>`.
 - `npm run codebase-source -- --dir ~/augio-content/codebase-tour [--check]` rebuilds the codebase tour's `source.md` from this repo's lines.
 - The creator API lives under `/api/creator/`, with the scopes `read`, `publish`, `voice` and `tokens`. To hide an augio, call `POST /api/creator/augios/<slug>/hide`. Publishing it again makes it live.
