@@ -30,7 +30,7 @@ describe.each(slugs)("content/%s", (slug) => {
   const raw = JSON.parse(readFileSync(paths.thread, "utf8")) as unknown;
   const thread = raw as AuthoredPart[];
 
-  it("passes validatePart, lintNarration, 30-60 s per part and grounding in its sources", () => {
+  it("passes validatePart, lintNarration, 15-60 s per part and grounding in its sources", () => {
     expect(
       checkThread(raw, sources, { clips: loadClips(paths.clips).clips, photos: loadPhotos(paths.photos).photos })
         .errors,
@@ -44,7 +44,7 @@ describe.each(slugs)("content/%s", (slug) => {
     for (const p of thread) expect(p.followup).toBeUndefined();
   });
 
-  it.each(thread.map((p, i) => [i + 1, p] as const))("part %i lasts 30-60 s and markers drive its scenes", (_n, p) => {
+  it.each(thread.map((p, i) => [i + 1, p] as const))("part %i lasts 15-60 s and markers drive its scenes", (_n, p) => {
     const s = estimateSeconds(p.narration);
     expect(s).toBeGreaterThanOrEqual(PART_SECONDS.min);
     expect(s).toBeLessThanOrEqual(PART_SECONDS.max);
