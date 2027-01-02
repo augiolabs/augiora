@@ -199,6 +199,24 @@ export function arg(argv: string[], name: string): string | undefined {
 /** What a creator's augio.json may decide about the Gemini voice; each field wins over the environment default. */
 export type VoiceOverride = { voice?: string; model?: string; style?: string; language?: string };
 
+/** The voice and language `augio.json` next to a thread names, for `selectVoice`; none when the folder has no such file. */
+export function augioVoice(dir: string): VoiceOverride {
+  const path = join(dir, "augio.json");
+  if (!existsSync(path)) return {};
+  let augio: { language?: string; voice?: { id?: string; style?: string; model?: string } };
+  try {
+    augio = JSON.parse(readFileSync(path, "utf8")) as typeof augio;
+  } catch (e) {
+    throw new Error(`${path} is not valid JSON: ${(e as Error).message}`);
+  }
+  return {
+    voice: augio.voice?.id,
+    model: augio.voice?.model,
+    style: augio.voice?.style,
+    language: augio.language,
+  };
+}
+
 /** The voice `selectVoice` settled on: the provider to synthesize with, the paid-voice cache when there is one, and its label. */
 export type SelectedVoice = { tts: TtsProvider; cache?: CachedTts; label: string };
 
@@ -283,7 +301,8 @@ export async function selectVoice(
  * with the fake voice, Gemini TTS (or AGU_VOICE=gemini) or ElevenLabs. Gemini returns no word times, so the audio is timed by Whisper:
  * `--aligner cloudflare` (default) calls Workers AI with CF_ACCOUNT_ID and CF_AI_TOKEN from the environment or .env.cloudflare, and
  * `--aligner local` calls `npm run whisper:local` (LOCAL_WHISPER_URL, default http://127.0.0.1:8792/words). `--lang` (or AGU_LANGUAGE,
- * default en) is the narration language. Voice: GEMINI_VOICE (default Sulafat), GEMINI_TTS_MODEL, AGU_VOICE_STYLE.
+ * default en) is the narration language. Voice: GEMINI_VOICE (default Sulafat), GEMINI_TTS_MODEL, AGU_VOICE_STYLE. The voice and language
+ * in the folder's augio.json win over these variables, as in `npm run publish`, so a build previews the voice a publish uses.
  * `--dry` with a paid voice only prints the characters a build would spend.
  */
 export async function main(root: string, argv = process.argv.slice(2)) {
@@ -302,7 +321,15 @@ export async function main(root: string, argv = process.argv.slice(2)) {
     return;
   }
   const voice = arg(argv, "--voice") ?? process.env.AGU_VOICE ?? "fake";
-  const selected = await selectVoice(root, argv);
+  let over: VoiceOverride;
+  try {
+    over = augioVoice(dirname(threadPath));
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 2;
+    return;
+  }
+  const selected = await selectVoice(root, argv, over);
   if (!selected) return; // selectVoice already said what is missing
   const { tts, cache, label } = selected;
   if (cache) {
